@@ -39,3 +39,14 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+const numberFmts = new Map<number, Intl.NumberFormat>();
+/** Número con los decimales indicados, en formato de Costa Rica (coma decimal). */
+export function formatNumber(value: number, decimals = 1): string {
+  let fmt = numberFmts.get(decimals);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat('es-CR', { minimumFractionDigits: 0, maximumFractionDigits: decimals });
+    numberFmts.set(decimals, fmt);
+  }
+  return fmt.format(value);
+}

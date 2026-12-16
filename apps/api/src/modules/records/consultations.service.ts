@@ -93,6 +93,17 @@ export class ConsultationsService {
     return row;
   }
 
+  /** La consulta existe y es de ese cliente. Uso interno: quien llama ya verificó el acceso. */
+  async belongsTo(orgId: string, clientId: string, id: string): Promise<boolean> {
+    const [row] = await this.db
+      .tx()
+      .select({ id: consultations.id })
+      .from(consultations)
+      .where(and(eq(consultations.organizationId, orgId), eq(consultations.clientId, clientId), eq(consultations.id, id)))
+      .limit(1);
+    return !!row;
+  }
+
   async get(actor: Actor, clientId: string, id: string): Promise<Consultation> {
     await this.clients.assertAccess(actor, clientId);
     const [dto] = await this.toDtos(actor.orgId, [await this.row(actor.orgId, clientId, id)]);

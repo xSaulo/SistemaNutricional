@@ -1,0 +1,470 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  ageAt,
+  type BmrFormula,
+  computeDerived,
+  ERROR_CODES,
+  FORMULA_SET_VERSION,
+  LatestMetricValue,
+  MeasurementInput,
+  MeasurementListQuery,
+  MeasurementSession,
+  MeasurementUpdate,
+  MeasurementValue,
+  MetricCategory,
+  MetricDefinition,
+  MetricSeries,
+  Page,
+  SeriesQuery,
+} from '@sn/shared';
+import type { Actor } from '../../common/context/request-context';
+import { ApiError } from '../../common/http/api-error';
+import { DatabaseService } from '../../database/database.service';
+import { measurementSessions, measurementValues, metricDefinitions } from '../../database/schema';
+import { ClientsService } from '../clients/clients.service';
+import { CustomFieldsService } from '../clients/custom-fields.service';
+import { IamService } from '../iam/iam.service';
+import { ConsultationsService } from '../records/consultations.service';
+import { RecordsService } from '../records/records.service';
+
+type SessionRow = typeof measurementSessions.$inferSelect;
+type Catalog = { byCode: Map<string, MetricDefinition>; byId: Map<string, MetricDefinition> };
+
+/** Puntos máximos por métrica en un gráfico. */
+const SERIES_LIMIT = 500;
+const DEFAULT_BMR: BmrFormula = 'mifflin_st_jeor';
+const BMR_FORMULA_CODES: readonly string[] = ['mifflin_st_jeor', 'harris_benedict'];
+
+function encodeCursor(r: SessionRow): string {
+  return Buffer.from(JSON.stringify([r.measuredAt.toISOString(), r.id])).toString('base64url');
+}
+
+function decodeCursor(cursor: string): [string, string] | null {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'string' && !Number.isNaN(Date.parse(v[0]))) {
+      return v as [string, string];
+    }
+  } catch {
+    // cursor dañado
+  }
+  return null;
+}
+
+const invalid = (fields: Record<string, string>) => new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
+
+/** Fórmula de GEB usada en una sesión, leída del valor guardado. */
+function bmrFormulaOf(values: readonly MeasurementValue[]): BmrFormula | null {
+  const code = values.find((v) => v.code === 'bmr')?.formulaCode;
+  return code && BMR_FORMULA_CODES.includes(code) ? (code as BmrFormula) : null;
+}
+
+/**
+ * Sesiones de medidas del cliente. Se guardan las medidas tomadas y, en la
+ * misma transacción, los indicadores calculados con la fórmula usada en cada
+ * uno. Las mediciones no se borran; cada corrección queda en la bitácora.
+ */
+@Injectable()
+export class MeasurementsService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly clients: ClientsService,
+    private readonly records: RecordsService,
+    private readonly consultations: ConsultationsService,
+    private readonly customFields: CustomFieldsService,
+    private readonly iam: IamService,
+  ) {}
+
+  // ---------------------------------------------------------------------------
+  // Catálogo
+  // ---------------------------------------------------------------------------
+
+  /** Métricas activas: las de la plataforma y las propias. Una propia con el mismo código reemplaza a la de la plataforma. */
+  private async catalog(orgId: string): Promise<Catalog> {
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(metricDefinitions)
+      .where(and(eq(metricDefinitions.isActive, true), or(isNull(metricDefinitions.organizationId), eq(metricDefinitions.organizationId, orgId))))
+      .orderBy(asc(metricDefinitions.displayOrder), asc(metricDefinitions.name));
+    const byCode = new Map<string, MetricDefinition>();
+    for (const r of rows) {
+      const isPlatform = r.organizationId === null;
+      if (isPlatform && byCode.has(r.code)) continue;
+      byCode.set(r.code, {
+        id: r.id,
+        code: r.code,
+        name: r.name,
+        category: r.category as MetricCategory,
+        unit: r.unit,
+        decimals: r.decimals,
+        minValue: r.minValue ?? null,
+        maxValue: r.maxValue ?? null,
+        isCalculated: r.isCalculated,
+        formulaCode: r.formulaCode ?? null,
+        displayOrder: r.displayOrder,
+        isPlatform,
+      });
+    }
+    return { byCode, byId: new Map([...byCode.values()].map((m) => [m.id, m])) };
+  }
+
+  async definitions(actor: Actor): Promise<MetricDefinition[]> {
+    return [...(await this.catalog(actor.orgId)).byCode.values()];
+  }
+
+  /** Revisa que cada medida exista, no sea calculada y esté en su rango. */
+  private checkMeasured(catalog: Catalog, values: Record<string, number | undefined>): void {
+    const fields: Record<string, string> = {};
+    for (const [code, value] of Object.entries(values)) {
+      const def = catalog.byCode.get(code);
+      if (!def) fields[`values.${code}`] = 'Esa medida no existe.';
+      else if (def.isCalculated) fields[`values.${code}`] = 'Este valor se calcula solo.';
+      else if (value !== undefined && def.minValue !== null && value < def.minValue)
+        fields[`values.${code}`] = `Debe ser al menos ${def.minValue} ${def.unit}.`;
+      else if (value !== undefined && def.maxValue !== null && value > def.maxValue)
+        fields[`values.${code}`] = `Debe ser como máximo ${def.maxValue} ${def.unit}.`;
+    }
+    if (Object.keys(fields).length) throw invalid(fields);
+  }
+
+  private async checkConsultation(orgId: string, clientId: string, consultationId: string | null | undefined): Promise<void> {
+    if (consultationId && !(await this.consultations.belongsTo(orgId, clientId, consultationId))) {
+      throw invalid({ consultationId: 'Esa consulta no es de este cliente.' });
+    }
+  }
+
+  /** Última talla anterior a la fecha, para el IMC y el GEB cuando hoy no se midió. Usa el índice de series. */
+  private async lastHeight(orgId: string, clientId: string, catalog: Catalog, before: Date, excludeSession?: string): Promise<number | null> {
+    const height = catalog.byCode.get('height');
+    if (!height) return null;
+    const conditions = [
+      eq(measurementValues.organizationId, orgId),
+      eq(measurementValues.clientId, clientId),
+      eq(measurementValues.metricId, height.id),
+      lt(measurementValues.measuredAt, before),
+    ];
+    if (excludeSession) conditions.push(sql`${measurementValues.sessionId} <> ${excludeSession}::uuid`);
+    const [row] = await this.db
+      .tx()
+      .select({ value: measurementValues.value })
+      .from(measurementValues)
+      .where(and(...conditions))
+      .orderBy(desc(measurementValues.measuredAt))
+      .limit(1);
+    return row?.value ?? null;
+  }
+
+  /** Calcula los indicadores de una sesión con los datos del cliente a esa fecha. */
+  private async derive(
+    actor: Actor,
+    clientId: string,
+    catalog: Catalog,
+    measured: Record<string, number>,
+    measuredAt: Date,
+    bmrFormula: BmrFormula,
+    sessionId?: string,
+  ) {
+    const profile = await this.clients.formulaProfile(actor, clientId);
+    const [activityLevel, fallbackHeightCm] = await Promise.all([
+      this.records.activityLevel(actor.orgId, clientId),
+      measured.height === undefined ? this.lastHeight(actor.orgId, clientId, catalog, measuredAt, sessionId) : Promise.resolve(null),
+    ]);
+    const result = computeDerived({
+      values: measured,
+      sex: profile.sex,
+      ageYears: profile.birthDate ? ageAt(profile.birthDate, measuredAt) : null,
+      activityLevel,
+      bmrFormula,
+      fallbackHeightCm,
+    });
+    // Solo se guardan indicadores que están en el catálogo.
+    return { ...result, values: result.values.filter((d) => catalog.byCode.get(d.code)?.isCalculated) };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lectura
+  // ---------------------------------------------------------------------------
+
+  /** Valores de varias sesiones en una sola consulta. */
+  private async valuesBySession(orgId: string, catalog: Catalog, sessionIds: string[]): Promise<Map<string, MeasurementValue[]>> {
+    const out = new Map<string, MeasurementValue[]>(sessionIds.map((id) => [id, []]));
+    if (sessionIds.length === 0) return out;
+    const rows = await this.db
+      .tx()
+      .select({
+        sessionId: measurementValues.sessionId,
+        metricId: measurementValues.metricId,
+        value: measurementValues.value,
+        isCalculated: measurementValues.isCalculated,
+        formulaCode: measurementValues.formulaCode,
+      })
+      .from(measurementValues)
+      .where(and(eq(measurementValues.organizationId, orgId), inArray(measurementValues.sessionId, sessionIds)));
+    for (const r of rows) {
+      const def = catalog.byId.get(r.metricId);
+      if (!def) continue; // métrica desactivada después
+      out.get(r.sessionId)?.push({ code: def.code, value: r.value, isCalculated: r.isCalculated, formulaCode: r.formulaCode ?? null });
+    }
+    for (const list of out.values()) {
+      list.sort((a, b) => (catalog.byCode.get(a.code)?.displayOrder ?? 0) - (catalog.byCode.get(b.code)?.displayOrder ?? 0));
+    }
+    return out;
+  }
+
+  private async toDtos(orgId: string, catalog: Catalog, rows: SessionRow[]): Promise<MeasurementSession[]> {
+    const [values, names] = await Promise.all([
+      this.valuesBySession(
+        orgId,
+        catalog,
+        rows.map((r) => r.id),
+      ),
+      this.iam.namesByMembership(
+        orgId,
+        rows.map((r) => r.membershipId).filter((id): id is string => !!id),
+      ),
+    ]);
+    return rows.map((r) => {
+      const list = values.get(r.id) ?? [];
+      return {
+        id: r.id,
+        measuredAt: r.measuredAt.toISOString(),
+        source: r.source as MeasurementSession['source'],
+        notes: r.notes ?? null,
+        consultationId: r.consultationId ?? null,
+        formulaSetVersion: r.formulaSetVersion,
+        bmrFormula: bmrFormulaOf(list),
+        values: list,
+        customFields: r.customFields,
+        professionalName: r.membershipId ? (names.get(r.membershipId) ?? 'Profesional') : null,
+        createdAt: r.createdAt.toISOString(),
+      };
+    });
+  }
+
+  async list(actor: Actor, clientId: string, query: MeasurementListQuery): Promise<Page<MeasurementSession>> {
+    await this.clients.assertAccess(actor, clientId);
+    const conditions = [eq(measurementSessions.organizationId, actor.orgId), eq(measurementSessions.clientId, clientId)];
+    if (query.cursor) {
+      const c = decodeCursor(query.cursor);
+      if (!c) throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'La página pedida no es válida.');
+      conditions.push(sql`(${measurementSessions.measuredAt}, ${measurementSessions.id}) < (${c[0]}::timestamptz, ${c[1]}::uuid)`);
+    }
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(measurementSessions)
+      .where(and(...conditions))
+      .orderBy(desc(measurementSessions.measuredAt), desc(measurementSessions.id))
+      .limit(query.limit + 1);
+    const page = rows.slice(0, query.limit);
+    const last = page[page.length - 1];
+    const catalog = await this.catalog(actor.orgId);
+    return { items: await this.toDtos(actor.orgId, catalog, page), nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null };
+  }
+
+  private async row(orgId: string, clientId: string, id: string): Promise<SessionRow> {
+    const [row] = await this.db
+      .tx()
+      .select()
+      .from(measurementSessions)
+      .where(and(eq(measurementSessions.organizationId, orgId), eq(measurementSessions.clientId, clientId), eq(measurementSessions.id, id)))
+      .limit(1);
+    if (!row) throw ApiError.notFound('No encontramos esa medición.');
+    return row;
+  }
+
+  async get(actor: Actor, clientId: string, id: string): Promise<MeasurementSession> {
+    await this.clients.assertAccess(actor, clientId);
+    const [dto] = await this.toDtos(actor.orgId, await this.catalog(actor.orgId), [await this.row(actor.orgId, clientId, id)]);
+    return dto!;
+  }
+
+  /** Evolución de hasta 6 métricas, de la más vieja a la más reciente. Una consulta por métrica sobre el índice de series. */
+  async series(actor: Actor, clientId: string, query: SeriesQuery): Promise<MetricSeries[]> {
+    await this.clients.assertAccess(actor, clientId);
+    const catalog = await this.catalog(actor.orgId);
+    const unknown = query.metrics.filter((c) => !catalog.byCode.has(c));
+    if (unknown.length) throw invalid({ metrics: `No existe: ${unknown.join(', ')}.` });
+    return Promise.all(
+      query.metrics.map(async (code) => {
+        const conditions = [
+          eq(measurementValues.organizationId, actor.orgId),
+          eq(measurementValues.clientId, clientId),
+          eq(measurementValues.metricId, catalog.byCode.get(code)!.id),
+        ];
+        if (query.from) conditions.push(gte(measurementValues.measuredAt, new Date(`${query.from}T00:00:00Z`)));
+        const rows = await this.db
+          .tx()
+          .select({ measuredAt: measurementValues.measuredAt, value: measurementValues.value })
+          .from(measurementValues)
+          .where(and(...conditions))
+          .orderBy(desc(measurementValues.measuredAt))
+          .limit(SERIES_LIMIT);
+        return { code, points: rows.reverse().map((r) => ({ measuredAt: r.measuredAt.toISOString(), value: r.value })) };
+      }),
+    );
+  }
+
+  /** Último valor de cada métrica (aunque venga de sesiones distintas). Una búsqueda en el índice por métrica. */
+  async latest(actor: Actor, clientId: string): Promise<LatestMetricValue[]> {
+    await this.clients.assertAccess(actor, clientId);
+    const catalog = await this.catalog(actor.orgId);
+    const ids = [...catalog.byId.keys()];
+    if (ids.length === 0) return [];
+    const result = await this.db.tx().execute<{ metric_id: string; measured_at: Date | string; value: string; formula_code: string | null }>(sql`
+      SELECT m.id AS metric_id, v.measured_at, v.value, v.formula_code
+        FROM unnest(string_to_array(${ids.join(',')}, ',')::uuid[]) AS m(id)
+        CROSS JOIN LATERAL (
+          SELECT mv.measured_at, mv.value, mv.formula_code
+            FROM measurement_values mv
+           WHERE mv.organization_id = ${actor.orgId}::uuid AND mv.client_id = ${clientId}::uuid AND mv.metric_id = m.id
+           ORDER BY mv.measured_at DESC
+           LIMIT 1
+        ) v`);
+    return result.rows
+      .map((r) => ({
+        code: catalog.byId.get(r.metric_id)!.code,
+        value: Number(r.value),
+        measuredAt: new Date(r.measured_at).toISOString(),
+        formulaCode: r.formula_code,
+      }))
+      .sort((a, b) => catalog.byCode.get(a.code)!.displayOrder - catalog.byCode.get(b.code)!.displayOrder);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Escritura
+  // ---------------------------------------------------------------------------
+
+  async create(actor: Actor, clientId: string, input: MeasurementInput): Promise<MeasurementSession> {
+    if (!actor.membershipId) throw ApiError.forbidden();
+    await this.clients.assertAccess(actor, clientId, { writable: true });
+    const catalog = await this.catalog(actor.orgId);
+    this.checkMeasured(catalog, input.values);
+    const measured = Object.fromEntries(Object.entries(input.values).filter((e): e is [string, number] => e[1] !== undefined));
+    if (Object.keys(measured).length === 0) throw invalid({ values: 'Anotá al menos una medida.' });
+    await this.checkConsultation(actor.orgId, clientId, input.consultationId);
+    const customFields = await this.customFields.clean(actor.orgId, 'measurement_session', input.customFields);
+    const measuredAt = new Date(input.measuredAt);
+    const derived = await this.derive(actor, clientId, catalog, measured, measuredAt, input.bmrFormula ?? DEFAULT_BMR);
+
+    const [session] = await this.db
+      .tx()
+      .insert(measurementSessions)
+      .values({
+        organizationId: actor.orgId,
+        clientId,
+        membershipId: actor.membershipId,
+        consultationId: input.consultationId ?? null,
+        measuredAt,
+        source: 'manual',
+        formulaSetVersion: FORMULA_SET_VERSION,
+        notes: input.notes ?? null,
+        customFields,
+        createdBy: actor.userId,
+      })
+      .returning();
+    const rows = [
+      ...Object.entries(measured).map(([code, value]) => ({ metricId: catalog.byCode.get(code)!.id, value, isCalculated: false, formulaCode: null })),
+      ...derived.values.map((d) => ({ metricId: catalog.byCode.get(d.code)!.id, value: d.value, isCalculated: true, formulaCode: d.formulaCode })),
+    ];
+    await this.db
+      .tx()
+      .insert(measurementValues)
+      .values(rows.map((r) => ({ ...r, organizationId: actor.orgId, sessionId: session!.id, clientId, measuredAt })));
+
+    const [dto] = await this.toDtos(actor.orgId, catalog, [session!]);
+    return { ...dto!, skipped: derived.skipped, usedFallbackHeight: derived.usedFallbackHeight };
+  }
+
+  /**
+   * Corrige una sesión. En "values", una medida con número se guarda, una
+   * vacía se quita y las que no vienen quedan igual. Los indicadores se
+   * vuelven a calcular con la versión de fórmulas vigente.
+   */
+  async update(actor: Actor, clientId: string, id: string, input: MeasurementUpdate): Promise<MeasurementSession> {
+    await this.clients.assertAccess(actor, clientId, { writable: true });
+    const current = await this.row(actor.orgId, clientId, id);
+    const catalog = await this.catalog(actor.orgId);
+    const existing = (await this.valuesBySession(actor.orgId, catalog, [id])).get(id) ?? [];
+
+    const measured: Record<string, number> = Object.fromEntries(existing.filter((v) => !v.isCalculated).map((v) => [v.code, v.value]));
+    if (input.values) {
+      this.checkMeasured(catalog, input.values);
+      for (const [code, value] of Object.entries(input.values)) {
+        if (value === undefined) delete measured[code];
+        else measured[code] = value;
+      }
+      if (Object.keys(measured).length === 0) throw invalid({ values: 'Anotá al menos una medida.' });
+    }
+    if (input.consultationId !== undefined) await this.checkConsultation(actor.orgId, clientId, input.consultationId);
+
+    const set: Partial<typeof measurementSessions.$inferInsert> = {};
+    if (input.measuredAt !== undefined) set.measuredAt = new Date(input.measuredAt);
+    if (input.notes !== undefined) set.notes = input.notes;
+    if (input.consultationId !== undefined) set.consultationId = input.consultationId;
+    if (input.customFields !== undefined)
+      set.customFields = await this.customFields.clean(actor.orgId, 'measurement_session', input.customFields, current.customFields);
+
+    const recompute = input.values !== undefined || input.measuredAt !== undefined || input.bmrFormula !== undefined;
+    if (recompute) set.formulaSetVersion = FORMULA_SET_VERSION;
+    let session = current;
+    if (Object.keys(set).length) {
+      // El disparador de la sesión copia fecha y cliente a sus valores.
+      [session] = (await this.db
+        .tx()
+        .update(measurementSessions)
+        .set(set)
+        .where(and(eq(measurementSessions.organizationId, actor.orgId), eq(measurementSessions.id, id)))
+        .returning()) as [SessionRow];
+    }
+
+    let skipped: MeasurementSession['skipped'];
+    let usedFallbackHeight: boolean | undefined;
+    if (recompute) {
+      const bmrFormula = input.bmrFormula ?? bmrFormulaOf(existing) ?? DEFAULT_BMR;
+      const derived = await this.derive(actor, clientId, catalog, measured, session.measuredAt, bmrFormula, id);
+      skipped = derived.skipped;
+      usedFallbackHeight = derived.usedFallbackHeight;
+      const next = new Map<string, { value: number; isCalculated: boolean; formulaCode: string | null }>([
+        ...Object.entries(measured).map(([code, value]) => [code, { value, isCalculated: false, formulaCode: null }] as const),
+        ...derived.values.map((d) => [d.code, { value: d.value, isCalculated: true, formulaCode: d.formulaCode }] as const),
+      ]);
+      const before = new Map(existing.map((v) => [v.code, v]));
+      const removed = [...before.keys()].filter((code) => !next.has(code)).map((code) => catalog.byCode.get(code)!.id);
+      const changed = [...next.entries()].filter(([code, v]) => {
+        const old = before.get(code);
+        return !old || old.value !== v.value || old.formulaCode !== v.formulaCode;
+      });
+      if (removed.length) {
+        await this.db
+          .tx()
+          .delete(measurementValues)
+          .where(and(eq(measurementValues.organizationId, actor.orgId), eq(measurementValues.sessionId, id), inArray(measurementValues.metricId, removed)));
+      }
+      if (changed.length) {
+        await this.db
+          .tx()
+          .insert(measurementValues)
+          .values(
+            changed.map(([code, v]) => ({
+              organizationId: actor.orgId,
+              sessionId: id,
+              metricId: catalog.byCode.get(code)!.id,
+              clientId,
+              measuredAt: session.measuredAt,
+              ...v,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [measurementValues.organizationId, measurementValues.sessionId, measurementValues.metricId],
+            set: { value: sql`excluded.value`, isCalculated: sql`excluded.is_calculated`, formulaCode: sql`excluded.formula_code` },
+          });
+      }
+    }
+
+    const [dto] = await this.toDtos(actor.orgId, catalog, [session]);
+    return { ...dto!, ...(skipped ? { skipped, usedFallbackHeight } : {}) };
+  }
+}

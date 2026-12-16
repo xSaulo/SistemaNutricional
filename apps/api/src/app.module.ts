@@ -10,6 +10,7 @@ import { ClientsModule } from './modules/clients/clients.module';
 import { HealthController } from './modules/health/health.controller';
 import { IamModule } from './modules/iam/iam.module';
 import { MailModule } from './modules/mail/mail.module';
+import { MeasurementsModule } from './modules/measurements/measurements.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { RecordsModule } from './modules/records/records.module';
 import { StorageModule } from './modules/storage/storage.module';
@@ -31,6 +32,7 @@ import { StorageModule } from './modules/storage/storage.module';
     IamModule,
     ClientsModule,
     RecordsModule,
+    MeasurementsModule,
     AuthModule,
   ],
   controllers: [HealthController],

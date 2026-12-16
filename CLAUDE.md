@@ -18,7 +18,7 @@ Fase 1 en construcción, por entregas (un PR cada una):
 1. Base del proyecto, migración de fase 1 e inicio de sesión. **Unida a `main`.**
 2. Organizaciones (registro con prueba de 15 días), equipo e invitaciones, marca y clientes. **Unida a `main`.**
 3. Expediente (hábitos, condiciones, medicamentos, consultas, documentos, consentimientos y cédula cifrada). **Unida a `main`.**
-4. Mediciones con cálculos.
+4. Mediciones con cálculos (IMC, gasto energético, % de grasa por pliegues, índices) y gráfico de evolución. **Unida a `main`.**
 5. Planes alimenticios.
 6. Checklist diario del cliente y adherencia.
 
@@ -59,6 +59,7 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - **Archivos:** `FilesService` es el único que toca la tabla `files`; guarda con `StorageService` (controladores `local` y `memory`; S3 aplazado, D35). Las pruebas usan `memory`.
 - **Cifrado de columnas:** `FieldCryptoService` (módulo global) cifra la cédula y calcula su HMAC por organización. Llave en `DATA_ENCRYPTION_KEY`.
 - **Expediente:** módulo `records` (hábitos, condiciones, medicamentos, consultas, documentos y consentimientos). `ConsentsService.hasConsent()` es lo que usarán fotos e IA.
+- **Mediciones:** módulo `measurements`. Catálogo en `db/seeds/0002_mediciones.sql`; la API calcula los indicadores con `computeDerived` de `packages/shared/src/formulas` y guarda la fórmula de cada valor. Bitácora de valores con el disparador de la migración 0003.
 - **Errores de la base:** `apiErrorFromDb` traduce `plan_limit` y llaves únicas a respuestas 409.
 - **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.
 - **Pruebas de RLS:** `apps/api/test/rls.test.ts` falla si una tabla con `organization_id` no tiene RLS forzado.
