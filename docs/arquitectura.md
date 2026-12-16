@@ -211,7 +211,7 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D9 | Cola de trabajos en Postgres (pg-boss), sin Redis al inicio | Aprobada |
 | D10 | Una cuenta por correo, que puede estar en varias organizaciones | Aprobada |
 | D11 | Cifrado de columna solo para cédula y secretos; notas clínicas protegidas por RLS, bitácora y disco cifrado | Aprobada |
-| D12 | Planes alimenticios por intercambios, por menú con alimentos, o ambos (el esquema soporta los tres) | Por confirmar |
+| D12 | Planes alimenticios por intercambios, por menú con alimentos, o ambos; el profesional escoge en cada plan (`meal_plans.plan_type`) | Aprobada |
 | D13 | Nombres de tablas y código en inglés; pantallas y documentación en español | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
