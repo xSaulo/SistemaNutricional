@@ -70,7 +70,7 @@ export function useConsentDocuments(enabled = true) {
 }
 
 /** Campos propios activos de una parte del expediente. */
-export function useCustomFieldsFor(entity: 'client_intake' | 'consultation') {
+export function useCustomFieldsFor(entity: 'client_intake' | 'consultation' | 'measurement_session') {
   return useQuery({
     queryKey: ['custom-fields', entity],
     queryFn: () => api<CustomFieldDefinition[]>(`/custom-fields?entity=${entity}`),

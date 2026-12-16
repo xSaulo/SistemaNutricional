@@ -8,6 +8,6 @@ import { RecordsService } from './records.service';
 @Module({
   controllers: [RecordsController, ConsentDocumentsController],
   providers: [RecordsService, ConsultationsService, DocumentsService, ConsentsService],
-  exports: [ConsentsService],
+  exports: [ConsentsService, RecordsService, ConsultationsService],
 })
 export class RecordsModule {}

@@ -89,6 +89,12 @@ export class RecordsService {
     return row ?? null;
   }
 
+  /** Nivel de actividad del cliente para las fórmulas. Uso interno: quien llama ya verificó el acceso. */
+  async activityLevel(orgId: string, clientId: string): Promise<Intake['activityLevel']> {
+    const row = await this.intakeRow(orgId, clientId);
+    return (row?.activityLevel as Intake['activityLevel']) ?? null;
+  }
+
   private toIntake(row: typeof clientIntake.$inferSelect | null): Intake {
     return {
       goals: (row?.goals ?? []) as Intake['goals'],

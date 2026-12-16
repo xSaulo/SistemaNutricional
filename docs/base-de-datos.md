@@ -153,6 +153,8 @@ Un InBody trae unos 50 valores, cada profesional mide cosas distintas y mañana 
 
 Los indicadores calculados (IMC, índice cintura-cadera, % de grasa por pliegues, gasto energético basal) se calculan en `packages/shared` con fórmulas versionadas y se guardan como valores con `is_calculated = true` y la fórmula usada. Así un reporte viejo no cambia si mañana se ajusta una fórmula.
 
+El catálogo de la plataforma está en `db/seeds/0002_mediciones.sql`. La API valida cada medida contra su rango (`min_value`, `max_value`), rechaza que se manden indicadores calculados y los calcula ella misma al guardar (decisiones D40 a D44). Como `measurement_values` no tiene columna `id`, la migración 0003 le da su propio disparador de bitácora (D45).
+
 ### 4.2 Planes alimenticios: versiones, no ediciones
 Un plan publicado no cambia de estructura. Para cambiarlo se crea una versión nueva (`based_on_plan_id`, `version`) y la anterior pasa a `archived`. Así:
 - el checklist de días pasados sigue apuntando a las comidas que el cliente tenía ese día;
@@ -241,7 +243,10 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Consultas de un cliente, página por página | `(occurred_at, id) < cursor`, de la más reciente | `consultations_client_idx` (0,4 ms con 120 000 consultas) |
 | Documentos de un cliente | cliente, sin retirados | `client_documents_client_idx` (parcial) |
 | Consentimientos vigentes de un cliente | cliente, tipo y fecha | `client_consents_current_idx` |
-| Gráfico de peso de un cliente | por cliente y métrica | `measurement_values_series_idx` (solo índice) |
+| Mediciones de un cliente, página por página | `(measured_at, id) < cursor`, de la más reciente | `measurement_sessions_client_idx` (0,2 ms con 120 000 sesiones) |
+| Valores de esas sesiones | `session_id = ANY(...)`, una consulta por página | llave primaria de `measurement_values` (1,3 ms para 10 sesiones) |
+| Gráfico de una medida de un cliente | por cliente y métrica, hasta 500 puntos | `measurement_values_series_idx` (solo índice, 0,3 ms con 1,4 millones de valores) |
+| Último valor de cada medida y última talla | una búsqueda por métrica (`LATERAL ... LIMIT 1`) | `measurement_values_series_idx` (0,2 ms para 34 métricas) |
 | Plan vigente del cliente | `status = 'active'` | `meal_plans_one_active_uq` |
 | Checklist de hoy | cliente y fecha | `checklist_entries_client_day_idx` (una partición) |
 | Tendencia de adherencia 90 días | cliente y rango de días | llave primaria de `daily_adherence` |
