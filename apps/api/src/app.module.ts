@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { CryptoModule } from './common/crypto/crypto.module';
 import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { AuditModule } from './modules/audit/audit.module';
@@ -10,6 +11,7 @@ import { HealthController } from './modules/health/health.controller';
 import { IamModule } from './modules/iam/iam.module';
 import { MailModule } from './modules/mail/mail.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { RecordsModule } from './modules/records/records.module';
 import { StorageModule } from './modules/storage/storage.module';
 
 @Module({
@@ -21,12 +23,14 @@ import { StorageModule } from './modules/storage/storage.module';
     }),
     ConfigModule,
     DatabaseModule,
+    CryptoModule,
     AuditModule,
     MailModule,
     StorageModule,
     PlatformModule,
     IamModule,
     ClientsModule,
+    RecordsModule,
     AuthModule,
   ],
   controllers: [HealthController],

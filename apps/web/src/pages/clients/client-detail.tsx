@@ -1,7 +1,7 @@
-import { type CareTeamMember, type ClientDetail, type ClientUpdateInput, CLIENT_STATUS_LABELS } from '@sn/shared';
+import { type CareTeamMember, type ClientDetail, type ClientUpdateInput, CLIENT_STATUS_LABELS, maskNationalId } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +11,13 @@ import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/auth/permissions';
 import { ClientForm } from '@/features/clients/client-form';
 import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFields } from '@/features/clients/queries';
+import { ConditionsSection, FoodAlerts, MedicationsSection } from '@/features/records/conditions-section';
+import { ConsentsSection, RecordAlerts } from '@/features/records/consents-section';
+import { ConsultationsSection } from '@/features/records/consultations-section';
+import { DocumentsSection } from '@/features/records/documents-section';
+import { IntakeSection } from '@/features/records/intake-section';
 import { api, fieldErrorsOf } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { statusTone } from './clients-list';
 
 function age(birthDate: string | null): string | null {
@@ -39,6 +45,7 @@ export function ClientDetailPage() {
   const fields = useClientCustomFields();
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
 
   const onSaved = (c: ClientDetail) => {
     qc.setQueryData(clientKey(id), c);
@@ -73,6 +80,18 @@ export function ClientDetailPage() {
   }
   const c = client.data;
   const archived = c.status === 'archived';
+  const recordsEditable = can('records.write') && !archived;
+  const tabs = [
+    { key: 'resumen', label: 'Resumen' },
+    can('records.read') && { key: 'expediente', label: 'Expediente' },
+    can('records.read') && { key: 'consultas', label: 'Consultas' },
+    (can('records.read') || can('files.upload')) && {
+      key: 'documentos',
+      label: 'Documentos',
+    },
+    { key: 'consentimientos', label: 'Consentimientos' },
+  ].filter(Boolean) as Array<{ key: string; label: string }>;
+  const tab = tabs.find((t) => t.key === params.get('seccion'))?.key ?? 'resumen';
 
   if (editing) {
     return (
@@ -92,6 +111,7 @@ export function ClientDetailPage() {
   }
 
   const details: Array<[string, string | null]> = [
+    ['Identificación', c.nationalId ? maskNationalId(c.nationalId) : null],
     ['Edad', age(c.birthDate)],
     ['Sexo biológico', c.sex === 'female' ? 'Femenino' : c.sex === 'male' ? 'Masculino' : null],
     ['Identidad de género', c.genderIdentity],
@@ -99,7 +119,10 @@ export function ClientDetailPage() {
     ['Teléfono', c.phone],
     ['Ciudad', c.city],
     ['Ocupación', c.occupation],
-    ['Contacto de emergencia', c.emergencyContact ? [c.emergencyContact.name, c.emergencyContact.relationship, c.emergencyContact.phone].filter(Boolean).join(' · ') : null],
+    [
+      'Contacto de emergencia',
+      c.emergencyContact ? [c.emergencyContact.name, c.emergencyContact.relationship, c.emergencyContact.phone].filter(Boolean).join(' · ') : null,
+    ],
     ['Etiquetas', c.tags.length ? c.tags.join(', ') : null],
   ];
   const customDetails = (fields.data ?? [])
@@ -127,79 +150,119 @@ export function ClientDetailPage() {
           </>
         }
       />
+      {can('records.read') && <FoodAlerts clientId={id} />}
+      {!archived && <RecordAlerts clientId={id} />}
       {notice && <Alert tone="info">{notice}</Alert>}
       {(archive.error ?? invite.error) && <Alert>{(archive.error ?? invite.error)?.message}</Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Datos</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-              {[...details, ...customDetails]
-                .filter(([, v]) => v)
-                .map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-sm text-muted-foreground">{label}</dt>
-                    <dd className="break-words">{value}</dd>
-                  </div>
-                ))}
-            </dl>
-          </CardContent>
-        </Card>
+      <nav className="flex gap-1 overflow-x-auto border-b" aria-label="Secciones del expediente">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            aria-current={tab === t.key ? 'page' : undefined}
+            onClick={() =>
+              setParams(t.key === 'resumen' ? {} : { seccion: t.key }, {
+                replace: true,
+              })
+            }
+            className={cn(
+              '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm',
+              tab === t.key ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
 
-        <div className="space-y-6">
-          <CareTeamCard client={c} onSaved={onSaved} />
+      {tab === 'expediente' && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="lg:col-span-2">
+            <IntakeSection clientId={id} editable={recordsEditable} />
+          </div>
+          <ConditionsSection clientId={id} editable={recordsEditable} />
+          <MedicationsSection clientId={id} editable={recordsEditable} />
+        </div>
+      )}
+      {tab === 'consultas' && <ConsultationsSection clientId={id} editable={recordsEditable} />}
+      {tab === 'documentos' && (
+        <DocumentsSection clientId={id} canRead={can('records.read')} canUpload={can('files.upload') && !archived} canRetire={recordsEditable} />
+      )}
+      {tab === 'consentimientos' && <ConsentsSection clientId={id} editable={!archived} />}
 
-          <Card>
+      {tab === 'resumen' && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Portal del cliente</CardTitle>
+              <CardTitle>Datos</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              {c.hasPortalAccess ? (
-                <p>Ya tiene acceso a su portal con {c.email}.</p>
-              ) : !c.email ? (
-                <p className="text-muted-foreground">Agregale un correo para invitarlo a su portal.</p>
-              ) : (
-                <>
-                  <p className="text-muted-foreground">Desde el portal verá su plan y marcará lo que cumple cada día.</p>
-                  {can('clients.write') && !archived && (
-                    <Button variant="outline" className="w-full" disabled={invite.isPending} onClick={() => invite.mutate()}>
-                      {invite.isPending ? 'Enviando…' : 'Enviar invitación'}
-                    </Button>
-                  )}
-                </>
-              )}
+            <CardContent>
+              <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                {[...details, ...customDetails]
+                  .filter(([, v]) => v)
+                  .map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-sm text-muted-foreground">{label}</dt>
+                      <dd className="break-words">{value}</dd>
+                    </div>
+                  ))}
+              </dl>
             </CardContent>
           </Card>
 
-          {can('clients.archive') && (
+          <div className="space-y-6">
+            <CareTeamCard client={c} onSaved={onSaved} />
+
             <Card>
               <CardHeader>
-                <CardTitle>{archived ? 'Cliente archivado' : 'Archivar'}</CardTitle>
+                <CardTitle>Portal del cliente</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <p className="text-muted-foreground">
-                  {archived
-                    ? 'Se conserva todo su expediente. Al restaurarlo vuelve a contar en los clientes activos del plan.'
-                    : 'Los expedientes no se borran: se archivan. Deja de contar en los clientes activos del plan.'}
-                </p>
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  disabled={archive.isPending}
-                  onClick={() => {
-                    if (archived || window.confirm(`¿Archivar a ${c.firstName} ${c.lastName}?`)) archive.mutate(archived ? 'restore' : 'archive');
-                  }}
-                >
-                  {archived ? 'Restaurar' : 'Archivar cliente'}
-                </Button>
+                {c.hasPortalAccess ? (
+                  <p>Ya tiene acceso a su portal con {c.email}.</p>
+                ) : !c.email ? (
+                  <p className="text-muted-foreground">Agregale un correo para invitarlo a su portal.</p>
+                ) : (
+                  <>
+                    <p className="text-muted-foreground">Desde el portal verá su plan y marcará lo que cumple cada día.</p>
+                    {can('clients.write') && !archived && (
+                      <Button variant="outline" className="w-full" disabled={invite.isPending} onClick={() => invite.mutate()}>
+                        {invite.isPending ? 'Enviando…' : 'Enviar invitación'}
+                      </Button>
+                    )}
+                  </>
+                )}
               </CardContent>
             </Card>
-          )}
+
+            {can('clients.archive') && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{archived ? 'Cliente archivado' : 'Archivar'}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <p className="text-muted-foreground">
+                    {archived
+                      ? 'Se conserva todo su expediente. Al restaurarlo vuelve a contar en los clientes activos del plan.'
+                      : 'Los expedientes no se borran: se archivan. Deja de contar en los clientes activos del plan.'}
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={archive.isPending}
+                    onClick={() => {
+                      if (archived || window.confirm(`¿Archivar a ${c.firstName} ${c.lastName}?`)) archive.mutate(archived ? 'restore' : 'archive');
+                    }}
+                  >
+                    {archived ? 'Restaurar' : 'Archivar cliente'}
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -210,14 +273,21 @@ function CareTeamCard({ client, onSaved }: { client: ClientDetail; onSaved: (c: 
   const members = useActiveMembers(editable && can('members.read'));
   const [choice, setChoice] = useState('');
   const add = useMutation({
-    mutationFn: (membershipId: string) => api<CareTeamMember[]>(`/clients/${client.id}/care-team`, { method: 'POST', body: { membershipId } }),
+    mutationFn: (membershipId: string) =>
+      api<CareTeamMember[]>(`/clients/${client.id}/care-team`, {
+        method: 'POST',
+        body: { membershipId },
+      }),
     onSuccess: (careTeam) => {
       onSaved({ ...client, careTeam });
       setChoice('');
     },
   });
   const remove = useMutation({
-    mutationFn: (membershipId: string) => api<CareTeamMember[]>(`/clients/${client.id}/care-team/${membershipId}`, { method: 'DELETE' }),
+    mutationFn: (membershipId: string) =>
+      api<CareTeamMember[]>(`/clients/${client.id}/care-team/${membershipId}`, {
+        method: 'DELETE',
+      }),
     onSuccess: (careTeam) => onSaved({ ...client, careTeam }),
   });
   const inTeam = new Set(client.careTeam.map((m) => m.membershipId));

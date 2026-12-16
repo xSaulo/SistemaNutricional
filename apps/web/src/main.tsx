@@ -20,6 +20,7 @@ import { ClientDetailPage } from './pages/clients/client-detail';
 import { ClientNewPage } from './pages/clients/client-new';
 import { ClientsListPage } from './pages/clients/clients-list';
 import { BrandingSettingsPage } from './pages/settings/branding';
+import { ConsentsSettingsPage } from './pages/settings/consents';
 import { CustomFieldsSettingsPage } from './pages/settings/custom-fields';
 import { RolesSettingsPage } from './pages/settings/roles';
 import { SettingsIndex, SettingsLayout } from './pages/settings/settings-layout';
@@ -61,6 +62,7 @@ const router = createBrowserRouter([
           { path: 'marca', element: guard('organization.manage', <BrandingSettingsPage />) },
           { path: 'roles', element: guard('roles.manage', <RolesSettingsPage />) },
           { path: 'campos', element: guard('organization.manage', <CustomFieldsSettingsPage />) },
+          { path: 'consentimientos', element: guard('organization.manage', <ConsentsSettingsPage />) },
         ],
       },
     ],

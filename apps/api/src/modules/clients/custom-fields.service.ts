@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { CustomFieldDefinition, CustomFieldEntity, CustomFieldInput, CustomFieldUpdate, ERROR_CODES } from '@sn/shared';
+import { CustomFieldDefinition, CustomFieldEntity, CustomFieldInput, CustomFieldUpdate, ERROR_CODES, validateCustomFields } from '@sn/shared';
 import { ApiError } from '../../common/http/api-error';
 import { isUniqueViolation } from '../../common/http/db-errors';
 import { DatabaseService } from '../../database/database.service';
@@ -49,6 +49,32 @@ export class CustomFieldsService {
 
   activeDefinitions(orgId: string, entity: CustomFieldEntity): Promise<CustomFieldDefinition[]> {
     return this.list(orgId, entity, false);
+  }
+
+  /**
+   * Valida los valores de campos propios contra las definiciones activas.
+   * Sin existing, el conjunto es completo (alta) y exige los obligatorios.
+   * Con existing, es un cambio parcial: mezcla y una clave vacía borra el valor.
+   */
+  async clean(
+    orgId: string,
+    entity: CustomFieldEntity,
+    values: Record<string, unknown> | undefined,
+    existing?: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const defs = await this.activeDefinitions(orgId, entity);
+    const partial = existing !== undefined;
+    const result = validateCustomFields(defs, values, { partial });
+    if (!result.ok) {
+      const fields = Object.fromEntries(Object.entries(result.errors).map(([k, v]) => [`customFields.${k}`, v]));
+      throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
+    }
+    if (!partial) return result.values;
+    const merged: Record<string, unknown> = { ...existing, ...result.values };
+    for (const def of defs) {
+      if (values && Object.prototype.hasOwnProperty.call(values, def.key) && !(def.key in result.values)) delete merged[def.key];
+    }
+    return merged;
   }
 
   async create(orgId: string, input: CustomFieldInput): Promise<CustomFieldDefinition> {

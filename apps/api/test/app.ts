@@ -21,6 +21,7 @@ export function browser(app: INestApplication, slug: string) {
   const host = `${slug}.localhost`;
   return {
     agent,
+    host,
     get: (path: string) => agent.get(`/api${path}`).set('Host', host),
     post: (path: string, body?: object) => agent.post(`/api${path}`).set('Host', host).send(body ?? {}),
     put: (path: string, body?: object) => agent.put(`/api${path}`).set('Host', host).send(body ?? {}),

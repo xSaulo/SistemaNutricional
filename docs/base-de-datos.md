@@ -175,10 +175,10 @@ Los campos que todos usan son columnas con tipo e índice. Lo que cada profesion
 Editar una plantilla publicada crea una versión nueva. Cada pregunta tiene una `key` estable (`energy`, `sleep_quality`), y `questionnaire_answers` guarda copia de cliente, `key` y semana, así se puede graficar la energía semana a semana aunque la plantilla haya cambiado.
 
 ### 4.6 Alergias que el sistema entiende
-`client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
+`client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos, del catálogo `ALLERGENS` de `packages/shared`. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
 
 ### 4.7 Archivos
-La base solo guarda metadatos (`files`). El archivo se sube directo al almacenamiento con una URL firmada de pocos minutos, con la llave `org/{org}/client/{cliente}/{tipo}/{id}`. Un archivo `pending` que nunca se confirma se borra en la limpieza diaria. Videos alojados quedan contemplados en `exercise_media.file_id`; se empieza con enlaces.
+La base solo guarda metadatos (`files`) y solo `FilesService` los toca. Por ahora el archivo pasa por la API (decisión D34) y se guarda con la llave `org/{org}/{uso}/{id}`; más adelante puede subir directo al almacenamiento con una URL firmada de pocos minutos. Un archivo `pending` que nunca se confirma se borra en la limpieza diaria. Videos alojados quedan contemplados en `exercise_media.file_id`; se empieza con enlaces.
 
 ## 5. Seguridad a nivel de fila (RLS)
 
@@ -238,6 +238,9 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Lista de clientes, página por página | `(apellidos, nombre, id) > cursor` en orden `es-x-icu` | `clients_list_idx` |
 | Buscar cliente por nombre, número o correo (sin tildes) | `search_text LIKE '%jose perez%'` | `clients_search_idx` sin RLS; con RLS recorre `clients_list_idx` de la organización (decisión D29) |
 | Lista de "mis clientes" | por profesional | `client_care_team_member_idx` |
+| Consultas de un cliente, página por página | `(occurred_at, id) < cursor`, de la más reciente | `consultations_client_idx` (0,4 ms con 120 000 consultas) |
+| Documentos de un cliente | cliente, sin retirados | `client_documents_client_idx` (parcial) |
+| Consentimientos vigentes de un cliente | cliente, tipo y fecha | `client_consents_current_idx` |
 | Gráfico de peso de un cliente | por cliente y métrica | `measurement_values_series_idx` (solo índice) |
 | Plan vigente del cliente | `status = 'active'` | `meal_plans_one_active_uq` |
 | Checklist de hoy | cliente y fecha | `checklist_entries_client_day_idx` (una partición) |

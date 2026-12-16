@@ -16,10 +16,11 @@ Requerimientos: `Requerimientos_Plataforma_Nutricion_Entrenamiento.pdf`, en los 
 Fase 1 en construcción, por entregas (un PR cada una):
 
 1. Base del proyecto, migración de fase 1 e inicio de sesión. **Unida a `main`.**
-2. Organizaciones (registro con prueba de 15 días), equipo e invitaciones, marca y clientes. **En revisión.**
-3. Expediente y mediciones con cálculos.
-4. Planes alimenticios.
-5. Checklist diario del cliente y adherencia.
+2. Organizaciones (registro con prueba de 15 días), equipo e invitaciones, marca y clientes. **Unida a `main`.**
+3. Expediente (hábitos, condiciones, medicamentos, consultas, documentos, consentimientos y cédula cifrada). **Unida a `main`.**
+4. Mediciones con cálculos.
+5. Planes alimenticios.
+6. Checklist diario del cliente y adherencia.
 
 ## Stack
 
@@ -55,7 +56,9 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - **Invitaciones:** `InvitationsService` (módulo `auth`) crea la cuenta y el enlace en una transacción de sistema; el enlace va a `/aceptar-invitacion?token=`. Al aceptar sin contraseña o sin correo confirmado se elige contraseña nueva y se cierran las sesiones.
 - **Límites del plan:** los disparadores de la migración 0002 mantienen `organization_usage` y lanzan `plan_limit` (409 `plan_limit_reached`). No cuentes filas en el código.
 - **Alcance de clientes:** `ClientsService.scope()`; otros módulos llaman a `clients.assertAccess(actor, clientId)` antes de tocar datos de un cliente.
-- **Archivos:** `StorageService` (controladores `local` y `memory`; S3 en la entrega 3). Las pruebas usan `memory`.
+- **Archivos:** `FilesService` es el único que toca la tabla `files`; guarda con `StorageService` (controladores `local` y `memory`; S3 aplazado, D35). Las pruebas usan `memory`.
+- **Cifrado de columnas:** `FieldCryptoService` (módulo global) cifra la cédula y calcula su HMAC por organización. Llave en `DATA_ENCRYPTION_KEY`.
+- **Expediente:** módulo `records` (hábitos, condiciones, medicamentos, consultas, documentos y consentimientos). `ConsentsService.hasConsent()` es lo que usarán fotos e IA.
 - **Errores de la base:** `apiErrorFromDb` traduce `plan_limit` y llaves únicas a respuestas 409.
 - **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.
 - **Pruebas de RLS:** `apps/api/test/rls.test.ts` falla si una tabla con `organization_id` no tiene RLS forzado.
@@ -99,7 +102,7 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 ## Forma de trabajo
 
 - Cada tarea se trabaja en una rama de trabajo y se sube sin preguntar.
-- **Unir a `main` requiere la aprobación de Saul.** Se abre un PR con resumen, decisiones y cómo probar.
+- Cada entrega va en un PR con resumen, decisiones, cómo probar y los `EXPLAIN`. Desde el 16 dic Saul autorizó que Claude una los PR a `main` sin esperarlo mientras el sistema está en construcción; igual se le reporta cada entrega.
 - Al terminar cada tarea: resumen corto de lo hecho y de lo que necesita decisión.
 - Cambios de arquitectura o del modelo de datos se anotan en `docs/arquitectura.md` (tabla de decisiones) en el mismo PR.
 

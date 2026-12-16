@@ -10,10 +10,10 @@ import {
   ClientUpdateInput,
   ERROR_CODES,
   Page,
-  validateCustomFields,
 } from '@sn/shared';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
+import { FieldCryptoService } from '../../common/crypto/field-crypto.service';
 import { isUniqueViolation } from '../../common/http/db-errors';
 import { DatabaseService } from '../../database/database.service';
 import { clientCareTeam, clients, memberships, organizationSequences, users } from '../../database/schema';
@@ -87,6 +87,7 @@ export class ClientsService {
     private readonly db: DatabaseService,
     private readonly customFields: CustomFieldsService,
     private readonly audit: AuditService,
+    private readonly crypto: FieldCryptoService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -164,9 +165,24 @@ export class ClientsService {
     return row;
   }
 
-  /** Verifica que el actor puede ver al cliente (lo usan otros módulos). */
-  async assertAccess(actor: Actor, clientId: string): Promise<void> {
-    await this.getRow(actor, clientId);
+  /**
+   * Verifica que el actor puede ver al cliente (lo usan otros módulos).
+   * Con writable, además exige que no esté archivado.
+   */
+  async assertAccess(actor: Actor, clientId: string, opts: { writable?: boolean } = {}): Promise<void> {
+    const row = await this.getRow(actor, clientId);
+    if (opts.writable && row.archivedAt) {
+      throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'El cliente está archivado. Restauralo para editar su expediente.');
+    }
+  }
+
+  /** Datos que usan las fórmulas (sexo y fecha de nacimiento), con la misma verificación de acceso. */
+  async formulaProfile(actor: Actor, clientId: string, opts: { writable?: boolean } = {}): Promise<{ sex: 'female' | 'male' | null; birthDate: string | null }> {
+    const row = await this.getRow(actor, clientId);
+    if (opts.writable && row.archivedAt) {
+      throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'El cliente está archivado. Restauralo para editar su expediente.');
+    }
+    return { sex: row.sex ?? null, birthDate: row.birthDate ?? null };
   }
 
   // ---------------------------------------------------------------------------
@@ -244,6 +260,7 @@ export class ClientsService {
       birthDate: row.birthDate ?? null,
       sex: row.sex ?? null,
       genderIdentity: row.genderIdentity ?? null,
+      nationalId: row.nationalIdEnc ? this.crypto.decrypt(row.nationalIdEnc) : null,
       city: row.city ?? null,
       occupation: row.occupation ?? null,
       emergencyContact: (row.emergencyContact as ClientDetail['emergencyContact']) ?? null,
@@ -304,21 +321,26 @@ export class ClientsService {
       });
   }
 
-  private async cleanCustomFields(orgId: string, values: Record<string, unknown> | undefined, existing?: Record<string, unknown>) {
-    const defs = await this.customFields.activeDefinitions(orgId, 'client');
-    const partial = existing !== undefined;
-    const result = validateCustomFields(defs, values, { partial });
-    if (!result.ok) {
-      const fields = Object.fromEntries(Object.entries(result.errors).map(([k, v]) => [`customFields.${k}`, v]));
-      throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
+  private cleanCustomFields(orgId: string, values: Record<string, unknown> | undefined, existing?: Record<string, unknown>) {
+    return this.customFields.clean(orgId, 'client', values, existing);
+  }
+
+  /**
+   * Cifra la cédula y revisa que no la tenga otro cliente de la organización.
+   * La búsqueda usa la huella (HMAC), nunca el valor.
+   */
+  private async nationalIdColumns(orgId: string, value: string | null, exceptClientId?: string) {
+    if (!value) return { nationalIdEnc: null, nationalIdHash: null };
+    const hash = this.crypto.lookupHash(orgId, value);
+    const conditions = [eq(clients.organizationId, orgId), eq(clients.nationalIdHash, hash)];
+    if (exceptClientId) conditions.push(ne(clients.id, exceptClientId));
+    const [dup] = await this.db.tx().select({ id: clients.id }).from(clients).where(and(...conditions)).limit(1);
+    if (dup) {
+      throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Ya hay un cliente con esa identificación en la organización.', {
+        nationalId: 'Ya hay un cliente con esa identificación.',
+      });
     }
-    if (!partial) return result.values;
-    const merged: Record<string, unknown> = { ...existing, ...result.values };
-    // Una clave enviada vacía borra el valor guardado.
-    for (const def of defs) {
-      if (values && Object.prototype.hasOwnProperty.call(values, def.key) && !(def.key in result.values)) delete merged[def.key];
-    }
-    return merged;
+    return { nationalIdEnc: this.crypto.encrypt(value), nationalIdHash: hash };
   }
 
   async create(actor: Actor, input: ClientCreateInput): Promise<ClientDetail> {
@@ -327,6 +349,7 @@ export class ClientsService {
     const primary = seesAll ? (input.primaryMembershipId ?? actor.membershipId ?? null) : actor.membershipId;
     if (primary) await this.assertAssignable(actor.orgId, primary);
     const customFields = await this.cleanCustomFields(actor.orgId, input.customFields);
+    const nationalId = await this.nationalIdColumns(actor.orgId, input.nationalId ?? null);
     const code = await this.nextCode(actor.orgId);
     let id: string;
     try {
@@ -345,6 +368,7 @@ export class ClientsService {
               genderIdentity: input.genderIdentity ?? null,
               email: input.email ?? null,
               phone: input.phone ?? null,
+              ...nationalId,
               city: input.city ?? null,
               occupation: input.occupation ?? null,
               emergencyContact: input.emergencyContact ?? null,
@@ -388,6 +412,7 @@ export class ClientsService {
     }
     if (changingPrimary) set.primaryMembershipId = input.primaryMembershipId ?? null;
     if (customFields) set.customFields = customFields;
+    if (input.nationalId !== undefined) Object.assign(set, await this.nationalIdColumns(actor.orgId, input.nationalId, clientId));
     try {
       await this.db
         .tx()
