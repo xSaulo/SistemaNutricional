@@ -3,3 +3,8 @@ export * from './errors';
 export * from './schemas/auth';
 export * from './schemas/organization';
 export * from './schemas/session';
+export * from './schemas/signup';
+export * from './schemas/team';
+export * from './schemas/branding';
+export * from './schemas/custom-fields';
+export * from './schemas/clients';

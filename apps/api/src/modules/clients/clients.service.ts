@@ -1,15 +1,97 @@
-import { Injectable } from '@nestjs/common';
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { and, asc, eq, inArray, isNull, ne, or, sql, SQL } from 'drizzle-orm';
+import {
+  CareTeamMember,
+  ClientCreateInput,
+  ClientDetail,
+  ClientListQuery,
+  ClientStatus,
+  ClientSummary,
+  ClientUpdateInput,
+  ERROR_CODES,
+  Page,
+  validateCustomFields,
+} from '@sn/shared';
+import type { Actor } from '../../common/context/request-context';
+import { ApiError } from '../../common/http/api-error';
+import { isUniqueViolation } from '../../common/http/db-errors';
 import { DatabaseService } from '../../database/database.service';
-import { clients } from '../../database/schema';
+import { clientCareTeam, clients, memberships, organizationSequences, users } from '../../database/schema';
+import { AuditService } from '../audit/audit.service';
+import { CustomFieldsService } from './custom-fields.service';
+
+const summaryColumns = {
+  id: clients.id,
+  code: clients.code,
+  firstName: clients.firstName,
+  lastName: clients.lastName,
+  email: clients.email,
+  phone: clients.phone,
+  status: clients.status,
+  primaryMembershipId: clients.primaryMembershipId,
+  userId: clients.userId,
+};
+
+interface SummaryRow {
+  id: string;
+  code: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  status: ClientStatus;
+  primaryMembershipId: string | null;
+  userId: string | null;
+}
+
+function toSummary(r: SummaryRow): ClientSummary {
+  return {
+    id: r.id,
+    code: r.code,
+    firstName: r.firstName,
+    lastName: r.lastName,
+    email: r.email ?? null,
+    phone: r.phone ?? null,
+    status: r.status,
+    primaryMembershipId: r.primaryMembershipId ?? null,
+    hasPortalAccess: !!r.userId,
+  };
+}
+
+function encodeCursor(r: { lastName: string; firstName: string; id: string }): string {
+  return Buffer.from(JSON.stringify([r.lastName, r.firstName, r.id])).toString('base64url');
+}
+
+function decodeCursor(cursor: string): [string, string, string] | null {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'string')) return v as [string, string, string];
+  } catch {
+    // cursor dañado: se trata como inválido
+  }
+  return null;
+}
+
+const emailTaken = () =>
+  new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Ya hay un cliente con ese correo.', { email: 'Ya hay un cliente con ese correo.' });
 
 /**
- * Clientes (pacientes). En esta etapa solo lo necesario para el acceso al
- * portal; el expediente completo llega en su propio PR.
+ * Clientes (pacientes): perfil, equipo que los atiende y acceso al portal.
+ * Quien no tiene el permiso clients.all solo ve y toca a los clientes que
+ * atiende (profesional principal o parte de su equipo de atención). RLS
+ * aísla por organización; este filtro es la regla de "mis clientes".
  */
 @Injectable()
 export class ClientsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly customFields: CustomFieldsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // ---------------------------------------------------------------------------
+  // Acceso al portal (lo usa el módulo de autenticación)
+  // ---------------------------------------------------------------------------
 
   /** Expediente del cliente con acceso al portal en esta organización (no archivado). */
   async findPortalClient(userId: string, orgId: string, clientId?: string | null): Promise<{ clientId: string } | null> {
@@ -27,5 +109,366 @@ export class ClientsService {
       .where(and(...conditions))
       .limit(1);
     return row ?? null;
+  }
+
+  async findForInvitation(orgId: string, clientId: string): Promise<{ email: string | null; userId: string | null; firstName: string; lastName: string } | null> {
+    const [row] = await this.db
+      .tx()
+      .select({ email: clients.email, userId: clients.userId, firstName: clients.firstName, lastName: clients.lastName })
+      .from(clients)
+      .where(and(eq(clients.organizationId, orgId), eq(clients.id, clientId), isNull(clients.archivedAt)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** Liga la cuenta al expediente al aceptar la invitación al portal. */
+  async linkPortalUser(orgId: string, clientId: string, userId: string): Promise<boolean> {
+    try {
+      const rows = await this.db
+        .tx()
+        .update(clients)
+        .set({ userId })
+        .where(and(eq(clients.organizationId, orgId), eq(clients.id, clientId), isNull(clients.userId), isNull(clients.archivedAt)))
+        .returning({ id: clients.id });
+      return rows.length > 0;
+    } catch (err) {
+      if (isUniqueViolation(err)) return false;
+      throw err;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Alcance: "mis clientes"
+  // ---------------------------------------------------------------------------
+
+  private scope(actor: Actor): SQL | undefined {
+    if (actor.permissions.has('clients.all')) return undefined;
+    const me = actor.membershipId ?? '00000000-0000-0000-0000-000000000000';
+    return or(
+      eq(clients.primaryMembershipId, me),
+      sql`EXISTS (SELECT 1 FROM ${clientCareTeam} ct
+                   WHERE ct.organization_id = ${clients.organizationId} AND ct.client_id = ${clients.id}
+                     AND ct.membership_id = ${me} AND ct.ended_at IS NULL)`,
+    );
+  }
+
+  /** El cliente, si el actor puede verlo. 404 si no existe o no es suyo (no se distingue). */
+  private async getRow(actor: Actor, clientId: string) {
+    const [row] = await this.db
+      .tx()
+      .select()
+      .from(clients)
+      .where(and(eq(clients.organizationId, actor.orgId), eq(clients.id, clientId), this.scope(actor)))
+      .limit(1);
+    if (!row) throw ApiError.notFound('No encontramos ese cliente.');
+    return row;
+  }
+
+  /** Verifica que el actor puede ver al cliente (lo usan otros módulos). */
+  async assertAccess(actor: Actor, clientId: string): Promise<void> {
+    await this.getRow(actor, clientId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lista
+  // ---------------------------------------------------------------------------
+
+  async list(actor: Actor, query: ClientListQuery): Promise<Page<ClientSummary>> {
+    const conditions: (SQL | undefined)[] = [eq(clients.organizationId, actor.orgId), this.scope(actor)];
+    if (query.status === 'current') conditions.push(inArray(clients.status, ['prospect', 'active', 'paused', 'discharged']));
+    else if (query.status !== 'all') conditions.push(eq(clients.status, query.status as ClientStatus));
+    if (query.mine && actor.membershipId) conditions.push(eq(clients.primaryMembershipId, actor.membershipId));
+    if (query.q) {
+      // search_text tiene nombre, apellidos, número y correo sin tildes; usa el índice de trigramas.
+      const escaped = query.q.replace(/[\\%_]/g, (c) => `\\${c}`);
+      conditions.push(sql`${clients.searchText} LIKE '%' || app.normalize_text(${escaped}) || '%'`);
+    }
+    if (query.cursor) {
+      const c = decodeCursor(query.cursor);
+      if (!c) throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'La página pedida no es válida.');
+      conditions.push(sql`(${clients.lastName} COLLATE "es-x-icu", ${clients.firstName} COLLATE "es-x-icu", ${clients.id}) > (${c[0]}, ${c[1]}, ${c[2]}::uuid)`);
+    }
+    const rows = await this.db
+      .tx()
+      .select(summaryColumns)
+      .from(clients)
+      .where(and(...conditions))
+      .orderBy(sql`${clients.lastName} COLLATE "es-x-icu"`, sql`${clients.firstName} COLLATE "es-x-icu"`, asc(clients.id))
+      .limit(query.limit + 1);
+    const page = rows.slice(0, query.limit);
+    const last = page[page.length - 1];
+    return { items: page.map(toSummary), nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Detalle
+  // ---------------------------------------------------------------------------
+
+  async careTeam(orgId: string, clientId: string): Promise<CareTeamMember[]> {
+    const rows = await this.db
+      .tx()
+      .select({
+        membershipId: clientCareTeam.membershipId,
+        role: clientCareTeam.role,
+        specialtyCode: memberships.specialtyCode,
+        firstName: users.firstName,
+        lastName: users.lastName,
+      })
+      .from(clientCareTeam)
+      .innerJoin(memberships, and(eq(memberships.organizationId, clientCareTeam.organizationId), eq(memberships.id, clientCareTeam.membershipId)))
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(eq(clientCareTeam.organizationId, orgId), eq(clientCareTeam.clientId, clientId), isNull(clientCareTeam.endedAt)))
+      .orderBy(asc(clientCareTeam.role), asc(users.firstName));
+    return rows.map((r) => ({ ...r, specialtyCode: r.specialtyCode ?? null }));
+  }
+
+  async get(actor: Actor, clientId: string, meta?: { ip?: string; userAgent?: string; requestId?: string }): Promise<ClientDetail> {
+    const row = await this.getRow(actor, clientId);
+    await this.audit.record({
+      organizationId: actor.orgId,
+      actorUserId: actor.userId,
+      action: 'read',
+      entityType: 'clients',
+      entityId: clientId,
+      clientId,
+      ip: meta?.ip,
+      userAgent: meta?.userAgent,
+      requestId: meta?.requestId,
+    });
+    return this.toDetail(row, await this.careTeam(actor.orgId, clientId));
+  }
+
+  private toDetail(row: typeof clients.$inferSelect, careTeam: CareTeamMember[]): ClientDetail {
+    return {
+      ...toSummary(row),
+      birthDate: row.birthDate ?? null,
+      sex: row.sex ?? null,
+      genderIdentity: row.genderIdentity ?? null,
+      city: row.city ?? null,
+      occupation: row.occupation ?? null,
+      emergencyContact: (row.emergencyContact as ClientDetail['emergencyContact']) ?? null,
+      tags: row.tags,
+      customFields: row.customFields,
+      careTeam,
+      createdAt: row.createdAt.toISOString(),
+      archivedAt: row.archivedAt?.toISOString() ?? null,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Alta y cambios
+  // ---------------------------------------------------------------------------
+
+  /** Siguiente número de expediente de la organización (consecutivo, sin huecos visibles por carreras). */
+  private async nextCode(orgId: string): Promise<string> {
+    const [row] = await this.db
+      .tx()
+      .insert(organizationSequences)
+      .values({ organizationId: orgId, name: 'client_code', nextValue: 1 })
+      .onConflictDoUpdate({
+        target: [organizationSequences.organizationId, organizationSequences.name],
+        set: { nextValue: sql`${organizationSequences.nextValue} + 1` },
+      })
+      .returning({ value: organizationSequences.nextValue });
+    return String(row!.value).padStart(5, '0');
+  }
+
+  /** El profesional principal debe ser un miembro invitado o activo de la organización. */
+  private async assertAssignable(orgId: string, membershipId: string): Promise<void> {
+    const [m] = await this.db
+      .tx()
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.id, membershipId), ne(memberships.status, 'disabled')))
+      .limit(1);
+    if (!m) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', {
+        primaryMembershipId: 'Esa persona no está activa en el equipo.',
+      });
+    }
+  }
+
+  private async setPrimaryOnCareTeam(orgId: string, clientId: string, membershipId: string | null): Promise<void> {
+    const tx = this.db.tx();
+    await tx
+      .update(clientCareTeam)
+      .set({ role: 'support' })
+      .where(and(eq(clientCareTeam.organizationId, orgId), eq(clientCareTeam.clientId, clientId), eq(clientCareTeam.role, 'primary')));
+    if (!membershipId) return;
+    await tx
+      .insert(clientCareTeam)
+      .values({ organizationId: orgId, clientId, membershipId, role: 'primary' })
+      .onConflictDoUpdate({
+        target: [clientCareTeam.organizationId, clientCareTeam.clientId, clientCareTeam.membershipId],
+        set: { role: 'primary', endedAt: null },
+      });
+  }
+
+  private async cleanCustomFields(orgId: string, values: Record<string, unknown> | undefined, existing?: Record<string, unknown>) {
+    const defs = await this.customFields.activeDefinitions(orgId, 'client');
+    const partial = existing !== undefined;
+    const result = validateCustomFields(defs, values, { partial });
+    if (!result.ok) {
+      const fields = Object.fromEntries(Object.entries(result.errors).map(([k, v]) => [`customFields.${k}`, v]));
+      throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
+    }
+    if (!partial) return result.values;
+    const merged: Record<string, unknown> = { ...existing, ...result.values };
+    // Una clave enviada vacía borra el valor guardado.
+    for (const def of defs) {
+      if (values && Object.prototype.hasOwnProperty.call(values, def.key) && !(def.key in result.values)) delete merged[def.key];
+    }
+    return merged;
+  }
+
+  async create(actor: Actor, input: ClientCreateInput): Promise<ClientDetail> {
+    const seesAll = actor.permissions.has('clients.all');
+    // Sin clients.all, quien crea el cliente queda como su profesional principal (si no, dejaría de verlo).
+    const primary = seesAll ? (input.primaryMembershipId ?? actor.membershipId ?? null) : actor.membershipId;
+    if (primary) await this.assertAssignable(actor.orgId, primary);
+    const customFields = await this.cleanCustomFields(actor.orgId, input.customFields);
+    const code = await this.nextCode(actor.orgId);
+    let id: string;
+    try {
+      const [row] = await this.db
+        .tx()
+        .transaction(async (sp) =>
+          sp
+            .insert(clients)
+            .values({
+              organizationId: actor.orgId,
+              code,
+              firstName: input.firstName,
+              lastName: input.lastName,
+              birthDate: input.birthDate ?? null,
+              sex: input.sex ?? null,
+              genderIdentity: input.genderIdentity ?? null,
+              email: input.email ?? null,
+              phone: input.phone ?? null,
+              city: input.city ?? null,
+              occupation: input.occupation ?? null,
+              emergencyContact: input.emergencyContact ?? null,
+              status: input.status ?? 'active',
+              primaryMembershipId: primary,
+              tags: input.tags ?? [],
+              customFields,
+              createdBy: actor.userId,
+              updatedBy: actor.userId,
+            })
+            .returning({ id: clients.id }),
+        );
+      id = row!.id;
+    } catch (err) {
+      if (isUniqueViolation(err, 'clients_email_uq')) throw emailTaken();
+      throw err;
+    }
+    await this.setPrimaryOnCareTeam(actor.orgId, id, primary);
+    return this.toDetail(await this.getRow(actor, id), await this.careTeam(actor.orgId, id));
+  }
+
+  async update(actor: Actor, clientId: string, input: ClientUpdateInput): Promise<ClientDetail> {
+    const row = await this.getRow(actor, clientId);
+    if (row.archivedAt) throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'El cliente está archivado. Restauralo para editarlo.');
+    const changingPrimary = input.primaryMembershipId !== undefined && input.primaryMembershipId !== row.primaryMembershipId;
+    if (changingPrimary) {
+      if (!actor.permissions.has('clients.all')) throw ApiError.forbidden('Solo quien ve a todos los clientes puede cambiar el profesional principal.');
+      if (input.primaryMembershipId) await this.assertAssignable(actor.orgId, input.primaryMembershipId);
+    }
+    if (input.email !== undefined && input.email !== row.email && row.userId) {
+      throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Este cliente ya entra a su portal con ese correo; no se puede cambiar aquí.', {
+        email: 'El cliente ya tiene acceso con este correo.',
+      });
+    }
+    const customFields = input.customFields !== undefined ? await this.cleanCustomFields(actor.orgId, input.customFields, row.customFields) : undefined;
+
+    const set: Partial<typeof clients.$inferInsert> = { updatedBy: actor.userId };
+    const simple = ['firstName', 'lastName', 'birthDate', 'sex', 'genderIdentity', 'email', 'phone', 'city', 'occupation', 'emergencyContact', 'status', 'tags'] as const;
+    for (const key of simple) {
+      if (input[key] !== undefined) (set as Record<string, unknown>)[key] = input[key];
+    }
+    if (changingPrimary) set.primaryMembershipId = input.primaryMembershipId ?? null;
+    if (customFields) set.customFields = customFields;
+    try {
+      await this.db
+        .tx()
+        .transaction(async (sp) => sp.update(clients).set(set).where(and(eq(clients.organizationId, actor.orgId), eq(clients.id, clientId))));
+    } catch (err) {
+      if (isUniqueViolation(err, 'clients_email_uq')) throw emailTaken();
+      throw err;
+    }
+    if (changingPrimary) await this.setPrimaryOnCareTeam(actor.orgId, clientId, input.primaryMembershipId ?? null);
+    return this.toDetail(await this.getRow(actor, clientId), await this.careTeam(actor.orgId, clientId));
+  }
+
+  /** Archivar: nunca se borra. Deja de contar para el límite y pierde el acceso al portal. */
+  async archive(actor: Actor, clientId: string): Promise<ClientDetail> {
+    const row = await this.getRow(actor, clientId);
+    if (!row.archivedAt) {
+      await this.db
+        .tx()
+        .update(clients)
+        .set({ status: 'archived', archivedAt: sql`now()`, updatedBy: actor.userId })
+        .where(and(eq(clients.organizationId, actor.orgId), eq(clients.id, clientId)));
+    }
+    return this.toDetail(await this.getRow(actor, clientId), await this.careTeam(actor.orgId, clientId));
+  }
+
+  async restore(actor: Actor, clientId: string): Promise<ClientDetail> {
+    const row = await this.getRow(actor, clientId);
+    if (row.archivedAt) {
+      try {
+        await this.db
+          .tx()
+          .transaction(async (sp) =>
+            sp
+              .update(clients)
+              .set({ status: 'active', archivedAt: null, updatedBy: actor.userId })
+              .where(and(eq(clients.organizationId, actor.orgId), eq(clients.id, clientId))),
+          );
+      } catch (err) {
+        if (isUniqueViolation(err, 'clients_email_uq')) {
+          throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Otro cliente activo usa ese correo. Cambiale el correo a uno de los dos.');
+        }
+        throw err;
+      }
+    }
+    return this.toDetail(await this.getRow(actor, clientId), await this.careTeam(actor.orgId, clientId));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Equipo de atención
+  // ---------------------------------------------------------------------------
+
+  async addToCareTeam(actor: Actor, clientId: string, membershipId: string): Promise<CareTeamMember[]> {
+    await this.getRow(actor, clientId);
+    await this.assertAssignable(actor.orgId, membershipId);
+    const [m] = await this.db
+      .tx()
+      .select({ specialtyCode: memberships.specialtyCode })
+      .from(memberships)
+      .where(and(eq(memberships.organizationId, actor.orgId), eq(memberships.id, membershipId)))
+      .limit(1);
+    await this.db
+      .tx()
+      .insert(clientCareTeam)
+      .values({ organizationId: actor.orgId, clientId, membershipId, role: 'support', specialtyCode: m?.specialtyCode ?? null })
+      .onConflictDoUpdate({
+        target: [clientCareTeam.organizationId, clientCareTeam.clientId, clientCareTeam.membershipId],
+        set: { endedAt: null, assignedAt: sql`now()` },
+      });
+    return this.careTeam(actor.orgId, clientId);
+  }
+
+  async removeFromCareTeam(actor: Actor, clientId: string, membershipId: string): Promise<CareTeamMember[]> {
+    const row = await this.getRow(actor, clientId);
+    if (row.primaryMembershipId === membershipId) {
+      throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Es el profesional principal. Asigná otro principal antes de quitarlo.');
+    }
+    await this.db
+      .tx()
+      .update(clientCareTeam)
+      .set({ endedAt: sql`now()` })
+      .where(and(eq(clientCareTeam.organizationId, actor.orgId), eq(clientCareTeam.clientId, clientId), eq(clientCareTeam.membershipId, membershipId)));
+    return this.careTeam(actor.orgId, clientId);
   }
 }

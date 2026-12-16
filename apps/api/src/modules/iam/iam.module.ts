@@ -1,6 +1,8 @@
 import { Global, Module } from '@nestjs/common';
 import { IamService } from './iam.service';
+import { TeamController } from './team.controller';
+import { TeamService } from './team.service';
 
 @Global()
-@Module({ providers: [IamService], exports: [IamService] })
+@Module({ controllers: [TeamController], providers: [IamService, TeamService], exports: [IamService] })
 export class IamModule {}

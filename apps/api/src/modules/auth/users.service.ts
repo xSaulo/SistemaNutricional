@@ -48,6 +48,50 @@ export class UsersService {
     return row ?? null;
   }
 
+  /** Solo en transacción de sistema: estado de la cuenta para invitaciones y registro. */
+  async findAccountByEmail(email: string): Promise<{ id: string; firstName: string; status: string; hasPassword: boolean; emailVerified: boolean } | null> {
+    const [row] = await this.db
+      .tx()
+      .select({
+        id: users.id,
+        firstName: users.firstName,
+        status: users.status,
+        hasPassword: sql<boolean>`${users.passwordHash} IS NOT NULL`,
+        emailVerified: sql<boolean>`${users.emailVerifiedAt} IS NOT NULL`,
+      })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** Solo en transacción de sistema. */
+  async findAccountById(id: string): Promise<{ id: string; email: string; firstName: string; status: string; hasPassword: boolean; emailVerified: boolean } | null> {
+    const [row] = await this.db
+      .tx()
+      .select({
+        id: users.id,
+        email: users.email,
+        firstName: users.firstName,
+        status: users.status,
+        hasPassword: sql<boolean>`${users.passwordHash} IS NOT NULL`,
+        emailVerified: sql<boolean>`${users.emailVerifiedAt} IS NOT NULL`,
+      })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** Solo en transacción de sistema. */
+  async markEmailVerified(userId: string): Promise<void> {
+    await this.db
+      .tx()
+      .update(users)
+      .set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` })
+      .where(eq(users.id, userId));
+  }
+
   async findIdByEmail(email: string): Promise<string | null> {
     const [row] = await this.db.tx().select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
     return row?.id ?? null;

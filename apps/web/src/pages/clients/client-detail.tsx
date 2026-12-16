@@ -1,0 +1,266 @@
+import { type CareTeamMember, type ClientDetail, type ClientUpdateInput, CLIENT_STATUS_LABELS } from '@sn/shared';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { PageHeader } from '@/components/page-header';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select } from '@/components/ui/select';
+import { useCan } from '@/features/auth/permissions';
+import { ClientForm } from '@/features/clients/client-form';
+import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFields } from '@/features/clients/queries';
+import { api, fieldErrorsOf } from '@/lib/api';
+import { statusTone } from './clients-list';
+
+function age(birthDate: string | null): string | null {
+  if (!birthDate) return null;
+  const b = new Date(`${birthDate}T00:00:00`);
+  const now = new Date();
+  let years = now.getFullYear() - b.getFullYear();
+  if (now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) years--;
+  return `${years} años`;
+}
+
+function formatValue(value: unknown): string {
+  if (value === true) return 'Sí';
+  if (value === false) return 'No';
+  if (Array.isArray(value)) return value.join(', ');
+  return String(value);
+}
+
+/** Ficha del cliente: datos, equipo de atención, acceso al portal y archivo. */
+export function ClientDetailPage() {
+  const { id = '' } = useParams();
+  const can = useCan();
+  const qc = useQueryClient();
+  const client = useClient(id);
+  const fields = useClientCustomFields();
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const onSaved = (c: ClientDetail) => {
+    qc.setQueryData(clientKey(id), c);
+    qc.invalidateQueries({ queryKey: ['clients'] });
+  };
+  const update = useMutation({
+    mutationFn: (input: ClientUpdateInput) => api<ClientDetail>(`/clients/${id}`, { method: 'PATCH', body: input }),
+    onSuccess: (c) => {
+      onSaved(c);
+      setEditing(false);
+    },
+  });
+  const archive = useMutation({
+    mutationFn: (action: 'archive' | 'restore') => api<ClientDetail>(`/clients/${id}/${action}`, { method: 'POST' }),
+    onSuccess: onSaved,
+  });
+  const invite = useMutation({
+    mutationFn: () => api<void>(`/clients/${id}/portal-invitation`, { method: 'POST' }),
+    onSuccess: () => setNotice('Le enviamos la invitación a su correo. El enlace vence en 7 días.'),
+  });
+
+  if (client.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (client.error) {
+    return (
+      <div className="space-y-4">
+        <Alert>{client.error.message}</Alert>
+        <Link to="/app/clientes" className="text-primary hover:underline">
+          Volver a clientes
+        </Link>
+      </div>
+    );
+  }
+  const c = client.data;
+  const archived = c.status === 'archived';
+
+  if (editing) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={`Editar a ${c.firstName}`} />
+        <ClientForm
+          client={c}
+          submitLabel="Guardar cambios"
+          pending={update.isPending}
+          serverError={update.error?.message}
+          serverFields={fieldErrorsOf(update.error)}
+          onSubmit={(input) => update.mutate(input)}
+          onCancel={() => setEditing(false)}
+        />
+      </div>
+    );
+  }
+
+  const details: Array<[string, string | null]> = [
+    ['Edad', age(c.birthDate)],
+    ['Sexo biológico', c.sex === 'female' ? 'Femenino' : c.sex === 'male' ? 'Masculino' : null],
+    ['Identidad de género', c.genderIdentity],
+    ['Correo', c.email],
+    ['Teléfono', c.phone],
+    ['Ciudad', c.city],
+    ['Ocupación', c.occupation],
+    ['Contacto de emergencia', c.emergencyContact ? [c.emergencyContact.name, c.emergencyContact.relationship, c.emergencyContact.phone].filter(Boolean).join(' · ') : null],
+    ['Etiquetas', c.tags.length ? c.tags.join(', ') : null],
+  ];
+  const customDetails = (fields.data ?? [])
+    .filter((f) => c.customFields[f.key] !== undefined)
+    .map((f) => [f.label, `${formatValue(c.customFields[f.key])}${f.unit ? ` ${f.unit}` : ''}`] as [string, string]);
+
+  return (
+    <div className="space-y-6">
+      <Link to="/app/clientes" className="text-sm text-primary hover:underline">
+        ← Clientes
+      </Link>
+      <PageHeader
+        title={`${c.firstName} ${c.lastName}`}
+        description={`Expediente N.º ${c.code}`}
+        actions={
+          <>
+            <Badge tone={statusTone(c.status)} className="self-center">
+              {CLIENT_STATUS_LABELS[c.status]}
+            </Badge>
+            {can('clients.write') && !archived && (
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                Editar
+              </Button>
+            )}
+          </>
+        }
+      />
+      {notice && <Alert tone="info">{notice}</Alert>}
+      {(archive.error ?? invite.error) && <Alert>{(archive.error ?? invite.error)?.message}</Alert>}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Datos</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              {[...details, ...customDetails]
+                .filter(([, v]) => v)
+                .map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-sm text-muted-foreground">{label}</dt>
+                    <dd className="break-words">{value}</dd>
+                  </div>
+                ))}
+            </dl>
+          </CardContent>
+        </Card>
+
+        <div className="space-y-6">
+          <CareTeamCard client={c} onSaved={onSaved} />
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Portal del cliente</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {c.hasPortalAccess ? (
+                <p>Ya tiene acceso a su portal con {c.email}.</p>
+              ) : !c.email ? (
+                <p className="text-muted-foreground">Agregale un correo para invitarlo a su portal.</p>
+              ) : (
+                <>
+                  <p className="text-muted-foreground">Desde el portal verá su plan y marcará lo que cumple cada día.</p>
+                  {can('clients.write') && !archived && (
+                    <Button variant="outline" className="w-full" disabled={invite.isPending} onClick={() => invite.mutate()}>
+                      {invite.isPending ? 'Enviando…' : 'Enviar invitación'}
+                    </Button>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          {can('clients.archive') && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{archived ? 'Cliente archivado' : 'Archivar'}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <p className="text-muted-foreground">
+                  {archived
+                    ? 'Se conserva todo su expediente. Al restaurarlo vuelve a contar en los clientes activos del plan.'
+                    : 'Los expedientes no se borran: se archivan. Deja de contar en los clientes activos del plan.'}
+                </p>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  disabled={archive.isPending}
+                  onClick={() => {
+                    if (archived || window.confirm(`¿Archivar a ${c.firstName} ${c.lastName}?`)) archive.mutate(archived ? 'restore' : 'archive');
+                  }}
+                >
+                  {archived ? 'Restaurar' : 'Archivar cliente'}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CareTeamCard({ client, onSaved }: { client: ClientDetail; onSaved: (c: ClientDetail) => void }) {
+  const can = useCan();
+  const editable = can('clients.write') && client.status !== 'archived';
+  const members = useActiveMembers(editable && can('members.read'));
+  const [choice, setChoice] = useState('');
+  const add = useMutation({
+    mutationFn: (membershipId: string) => api<CareTeamMember[]>(`/clients/${client.id}/care-team`, { method: 'POST', body: { membershipId } }),
+    onSuccess: (careTeam) => {
+      onSaved({ ...client, careTeam });
+      setChoice('');
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (membershipId: string) => api<CareTeamMember[]>(`/clients/${client.id}/care-team/${membershipId}`, { method: 'DELETE' }),
+    onSuccess: (careTeam) => onSaved({ ...client, careTeam }),
+  });
+  const inTeam = new Set(client.careTeam.map((m) => m.membershipId));
+  const candidates = (members.data ?? []).filter((m) => !inTeam.has(m.id));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Equipo de atención</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {(add.error ?? remove.error) && <Alert>{(add.error ?? remove.error)?.message}</Alert>}
+        {client.careTeam.length === 0 && <p className="text-muted-foreground">Nadie asignado todavía.</p>}
+        <ul className="space-y-2">
+          {client.careTeam.map((m) => (
+            <li key={m.membershipId} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate">
+                {memberName(m)} <span className="text-muted-foreground">· {m.role === 'primary' ? 'principal' : 'apoyo'}</span>
+              </span>
+              {editable && m.role !== 'primary' && (
+                <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate(m.membershipId)}>
+                  Quitar
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {editable && candidates.length > 0 && (
+          <div className="flex gap-2">
+            <Select aria-label="Agregar al equipo" value={choice} onChange={(e) => setChoice(e.target.value)}>
+              <option value="">Agregar a alguien…</option>
+              {candidates.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {memberName(m)} · {m.role.name}
+                </option>
+              ))}
+            </Select>
+            <Button variant="outline" disabled={!choice || add.isPending} onClick={() => add.mutate(choice)}>
+              Agregar
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

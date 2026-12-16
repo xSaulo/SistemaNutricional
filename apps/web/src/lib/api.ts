@@ -38,15 +38,18 @@ async function toError(res: Response): Promise<ApiError> {
  * Llama a la API con las cookies de sesión. Si el token de acceso venció,
  * renueva la sesión una vez y repite la petición.
  */
-export async function api<T>(path: string, init: { method?: string; body?: unknown; retry?: boolean } = {}): Promise<T> {
-  const { method = 'GET', body, retry = true } = init;
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown; raw?: Blob; retry?: boolean } = {},
+): Promise<T> {
+  const { method = 'GET', body, raw, retry = true } = init;
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: raw ? { 'Content-Type': raw.type } : body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
   } catch {
     throw new ApiError(0, 'network_error', 'No hay conexión con el servidor. Revisá tu internet.');
@@ -57,4 +60,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (!res.ok) throw await toError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** Errores por campo de un ApiError (400 o 409), o {} si no trae. */
+export function fieldErrorsOf(err: unknown): Record<string, string> {
+  return err instanceof ApiError && err.fields ? err.fields : {};
 }

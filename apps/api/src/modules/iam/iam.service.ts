@@ -11,6 +11,16 @@ export interface ActiveMembership {
   permissions: Permission[];
 }
 
+export interface MembershipRow {
+  id: string;
+  userId: string;
+  status: 'invited' | 'active' | 'disabled';
+  joinedAt: Date | null;
+  roleId: string;
+  roleKey: string;
+  roleName: string;
+}
+
 /** Equipo de la organización: roles, permisos y miembros. */
 @Injectable()
 export class IamService {
@@ -66,6 +76,95 @@ export class IamService {
       })
       .returning({ id: memberships.id });
     return row!.id;
+  }
+
+  async findRole(orgId: string, roleId: string): Promise<{ id: string; key: string; name: string } | null> {
+    const [row] = await this.db
+      .tx()
+      .select({ id: roles.id, key: roles.key, name: roles.name })
+      .from(roles)
+      .where(and(eq(roles.organizationId, orgId), eq(roles.id, roleId)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async findMembershipByUser(orgId: string, userId: string): Promise<{ id: string; status: 'invited' | 'active' | 'disabled' } | null> {
+    const [row] = await this.db
+      .tx()
+      .select({ id: memberships.id, status: memberships.status })
+      .from(memberships)
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.userId, userId)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async findMembership(orgId: string, membershipId: string): Promise<MembershipRow | null> {
+    const [row] = await this.db
+      .tx()
+      .select({
+        id: memberships.id,
+        userId: memberships.userId,
+        status: memberships.status,
+        joinedAt: memberships.joinedAt,
+        roleId: roles.id,
+        roleKey: roles.key,
+        roleName: roles.name,
+      })
+      .from(memberships)
+      .innerJoin(roles, and(eq(roles.organizationId, memberships.organizationId), eq(roles.id, memberships.roleId)))
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.id, membershipId)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async updateMembership(
+    orgId: string,
+    membershipId: string,
+    changes: Partial<{
+      roleId: string;
+      status: 'invited' | 'active' | 'disabled';
+      specialtyCode: string | null;
+      professionalTitle: string | null;
+      licenseNumber: string | null;
+    }>,
+  ): Promise<void> {
+    const set: Record<string, unknown> = { ...changes };
+    if (changes.status === 'disabled') set.disabledAt = sql`now()`;
+    if (changes.status && changes.status !== 'disabled') set.disabledAt = null;
+    await this.db
+      .tx()
+      .update(memberships)
+      .set(set)
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.id, membershipId)));
+  }
+
+  /** Activa una membresía invitada de esa persona. Devuelve false si ya no está pendiente. */
+  async activateInvitedMembership(orgId: string, membershipId: string, userId: string): Promise<boolean> {
+    const rows = await this.db
+      .tx()
+      .update(memberships)
+      .set({ status: 'active', joinedAt: sql`now()` })
+      .where(
+        and(
+          eq(memberships.organizationId, orgId),
+          eq(memberships.id, membershipId),
+          eq(memberships.userId, userId),
+          eq(memberships.status, 'invited'),
+        ),
+      )
+      .returning({ id: memberships.id });
+    return rows.length > 0;
+  }
+
+  /** Cuántas personas dueñas activas tiene la organización (pocas filas: el equipo es chico). */
+  async countActiveOwners(orgId: string): Promise<number> {
+    const rows = await this.db
+      .tx()
+      .select({ id: memberships.id })
+      .from(memberships)
+      .innerJoin(roles, and(eq(roles.organizationId, memberships.organizationId), eq(roles.id, memberships.roleId)))
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.status, 'active'), eq(roles.key, 'owner')));
+    return rows.length;
   }
 
   /** Membresía activa de la persona en la organización, con su rol y permisos. Una sola consulta. */

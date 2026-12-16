@@ -341,6 +341,7 @@ CREATE TABLE auth_tokens (
 );
 COMMENT ON TABLE auth_tokens IS 'Fase 1. Tokens de un solo uso: verificar correo, recuperar contraseña, invitaciones. Solo sn_system.';
 CREATE INDEX auth_tokens_user_idx ON auth_tokens (user_id, purpose) WHERE used_at IS NULL;
+CREATE INDEX auth_tokens_org_user_idx ON auth_tokens (organization_id, user_id, purpose) WHERE used_at IS NULL;
 
 CREATE TABLE user_mfa_factors (
   id            uuid PRIMARY KEY DEFAULT app.uuid_v7(),
@@ -444,7 +445,9 @@ CREATE TABLE clients (
   code                   text NOT NULL,              -- número de expediente por organización
   first_name             text NOT NULL,
   last_name              text NOT NULL,
-  search_text            text GENERATED ALWAYS AS (app.normalize_text(first_name || ' ' || last_name)) STORED,
+  -- Nombre, número y correo sin tildes, para buscar con una sola condición (índice de trigramas).
+  search_text            text GENERATED ALWAYS AS
+                           (app.normalize_text(first_name || ' ' || last_name || ' ' || code || ' ' || coalesce(email::text, ''))) STORED,
   birth_date             date,
   sex                    text CHECK (sex IN ('female','male')),  -- sexo biológico, lo usan las fórmulas
   gender_identity        text,
@@ -475,7 +478,8 @@ CREATE UNIQUE INDEX clients_user_uq ON clients (organization_id, user_id) WHERE 
 CREATE UNIQUE INDEX clients_email_uq ON clients (organization_id, email) WHERE email IS NOT NULL AND archived_at IS NULL;
 CREATE INDEX clients_national_id_idx ON clients (organization_id, national_id_hash) WHERE national_id_hash IS NOT NULL;
 CREATE INDEX clients_search_idx ON clients USING gin (organization_id, search_text gin_trgm_ops);
-CREATE INDEX clients_list_idx ON clients (organization_id, status, last_name, first_name);
+-- Orden alfabético español sin depender de la configuración regional de la base.
+CREATE INDEX clients_list_idx ON clients (organization_id, last_name COLLATE "es-x-icu", first_name COLLATE "es-x-icu", id);
 CREATE INDEX clients_primary_prof_idx ON clients (organization_id, primary_membership_id, status);
 CREATE INDEX clients_user_idx ON clients (user_id) WHERE user_id IS NOT NULL;
 
@@ -1738,6 +1742,74 @@ BEGIN
 END $$;
 
 -- #############################################################################
+-- 14b. CONTADORES DE USO Y LÍMITES DEL PLAN (migración 0002)
+-- Los disparadores mantienen organization_usage y frenan un alta que pase el
+-- límite del plan (error 'plan_limit'). La fila del contador queda bloqueada.
+-- #############################################################################
+
+-- Límite numérico del plan actual de la organización; NULL = sin límite.
+CREATE OR REPLACE FUNCTION app.plan_limit(p_org uuid, p_key text) RETURNS int
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, app AS $$
+  SELECT (p.limits ->> p_key)::int
+    FROM subscriptions s
+    JOIN plans p ON p.id = s.plan_id
+   WHERE s.organization_id = p_org
+     AND s.status IN ('trialing','active','past_due','suspended')
+   LIMIT 1
+$$;
+
+-- Suma p_delta al contador y, si crece, verifica el límite. Lanza
+-- 'plan_limit' (SQLSTATE P0001) con el nombre del límite en DETAIL.
+CREATE OR REPLACE FUNCTION app.bump_usage(p_org uuid, p_counter text, p_limit_key text, p_delta int)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app AS $$
+DECLARE
+  v_new int;
+  v_limit int;
+BEGIN
+  IF p_delta = 0 THEN
+    RETURN;
+  END IF;
+  INSERT INTO organization_usage (organization_id) VALUES (p_org) ON CONFLICT (organization_id) DO NOTHING;
+  EXECUTE format(
+    'UPDATE organization_usage SET %1$I = greatest(%1$I + $1, 0), updated_at = now() WHERE organization_id = $2 RETURNING %1$I',
+    p_counter)
+  INTO v_new USING p_delta, p_org;
+  IF p_delta > 0 THEN
+    v_limit := app.plan_limit(p_org, p_limit_key);
+    IF v_limit IS NOT NULL AND v_new > v_limit THEN
+      RAISE EXCEPTION 'plan_limit' USING ERRCODE = 'P0001', DETAIL = p_limit_key, HINT = v_limit::text;
+    END IF;
+  END IF;
+END $$;
+
+-- Profesionales: toda membresía invitada o activa ocupa un lugar.
+CREATE OR REPLACE FUNCTION app.track_membership_usage() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app AS $$
+DECLARE
+  v_old int := CASE WHEN TG_OP <> 'INSERT' AND OLD.status <> 'disabled' THEN 1 ELSE 0 END;
+  v_new int := CASE WHEN TG_OP <> 'DELETE' AND NEW.status <> 'disabled' THEN 1 ELSE 0 END;
+BEGIN
+  PERFORM app.bump_usage(COALESCE(NEW.organization_id, OLD.organization_id), 'professionals', 'max_professionals', v_new - v_old);
+  RETURN NULL;
+END $$;
+
+-- Clientes activos: prospecto, activo o en pausa, sin archivar.
+CREATE OR REPLACE FUNCTION app.track_client_usage() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app AS $$
+DECLARE
+  v_old int := CASE WHEN TG_OP <> 'INSERT' AND OLD.archived_at IS NULL AND OLD.status IN ('prospect','active','paused') THEN 1 ELSE 0 END;
+  v_new int := CASE WHEN TG_OP <> 'DELETE' AND NEW.archived_at IS NULL AND NEW.status IN ('prospect','active','paused') THEN 1 ELSE 0 END;
+BEGIN
+  PERFORM app.bump_usage(COALESCE(NEW.organization_id, OLD.organization_id), 'active_clients', 'max_active_clients', v_new - v_old);
+  RETURN NULL;
+END $$;
+
+CREATE TRIGGER memberships_usage AFTER INSERT OR UPDATE OF status OR DELETE ON memberships
+  FOR EACH ROW EXECUTE FUNCTION app.track_membership_usage();
+CREATE TRIGGER clients_usage AFTER INSERT OR UPDATE OF status, archived_at OR DELETE ON clients
+  FOR EACH ROW EXECUTE FUNCTION app.track_client_usage();
+
+-- #############################################################################
 -- 15. ROW LEVEL SECURITY
 -- #############################################################################
 
@@ -1835,6 +1907,9 @@ REVOKE ALL ON users FROM sn_app;
 GRANT SELECT (id, email, first_name, last_name, phone, avatar_url, locale, timezone, status,
               email_verified_at, mfa_enabled, last_login_at, created_at, updated_at) ON users TO sn_app;
 GRANT UPDATE (first_name, last_name, phone, avatar_url, locale, timezone) ON users TO sn_app;
+
+-- Los contadores solo se mueven por los disparadores.
+REVOKE EXECUTE ON FUNCTION app.bump_usage(uuid, text, text, int) FROM PUBLIC, sn_app, sn_system;
 
 -- Falla rápido en lugar de dejar una consulta lenta colgada.
 ALTER ROLE sn_app SET statement_timeout = '5s';

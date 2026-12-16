@@ -23,11 +23,31 @@ export function browser(app: INestApplication, slug: string) {
     agent,
     get: (path: string) => agent.get(`/api${path}`).set('Host', host),
     post: (path: string, body?: object) => agent.post(`/api${path}`).set('Host', host).send(body ?? {}),
+    put: (path: string, body?: object) => agent.put(`/api${path}`).set('Host', host).send(body ?? {}),
+    patch: (path: string, body?: object) => agent.patch(`/api${path}`).set('Host', host).send(body ?? {}),
+    delete: (path: string) => agent.delete(`/api${path}`).set('Host', host),
+    /** Sube un cuerpo crudo (por ejemplo, una imagen). */
+    putRaw: (path: string, body: Buffer, contentType: string) => agent.put(`/api${path}`).set('Host', host).set('Content-Type', contentType).send(body),
   };
 }
 
 export const outbox = (app: INestApplication) => app.get(MailService).outbox;
 export const db = (app: INestApplication) => app.get(DatabaseService);
+
+/** Token de un enlace de correo (…?token=XYZ). */
+export function tokenFromMail(text: string): string {
+  const m = /token=([A-Za-z0-9_%-]+)/.exec(text);
+  if (!m) throw new Error('El correo no trae enlace con token.');
+  return decodeURIComponent(m[1]!);
+}
+
+/** Último correo enviado a esa dirección. */
+export function lastMailTo(app: INestApplication, to: string) {
+  const mails = outbox(app).filter((m) => m.to === to);
+  const last = mails[mails.length - 1];
+  if (!last) throw new Error(`No hay correos para ${to}.`);
+  return last;
+}
 
 /** Lee las cookies Set-Cookie de una respuesta como { nombre: valor }. */
 export function cookiesOf(res: request.Response): Record<string, string> {

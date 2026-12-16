@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import type { Permission } from '@sn/shared';
+import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { FullPageMessage } from './components/full-page-message';
@@ -13,16 +14,32 @@ import { ForgotPasswordPage } from './pages/forgot-password';
 import { LoginPage } from './pages/login';
 import { PortalHomePage } from './pages/portal-home';
 import { ResetPasswordPage } from './pages/reset-password';
+import { RequirePermission } from './features/auth/permissions';
+import { AcceptInvitationPage } from './pages/accept-invitation';
+import { ClientDetailPage } from './pages/clients/client-detail';
+import { ClientNewPage } from './pages/clients/client-new';
+import { ClientsListPage } from './pages/clients/clients-list';
+import { BrandingSettingsPage } from './pages/settings/branding';
+import { CustomFieldsSettingsPage } from './pages/settings/custom-fields';
+import { RolesSettingsPage } from './pages/settings/roles';
+import { SettingsIndex, SettingsLayout } from './pages/settings/settings-layout';
+import { TeamPage } from './pages/team/team';
+import { VerifyEmailPage } from './pages/verify-email';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true } },
 });
+
+/** Pantalla que pide un permiso; la API igual lo vuelve a revisar. */
+const guard = (permission: Permission, page: ReactNode) => <RequirePermission permission={permission}>{page}</RequirePermission>;
 
 const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/ingresar" replace /> },
   { path: '/ingresar', element: <LoginPage /> },
   { path: '/recuperar', element: <ForgotPasswordPage /> },
   { path: '/restablecer', element: <ResetPasswordPage /> },
+  { path: '/aceptar-invitacion', element: <AcceptInvitationPage /> },
+  { path: '/verificar-correo', element: <VerifyEmailPage /> },
   {
     path: '/app',
     element: (
@@ -30,7 +47,23 @@ const router = createBrowserRouter([
         <AppShell />
       </RequireSession>
     ),
-    children: [{ index: true, element: <DashboardPage /> }],
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: 'clientes', element: guard('clients.read', <ClientsListPage />) },
+      { path: 'clientes/nuevo', element: guard('clients.write', <ClientNewPage />) },
+      { path: 'clientes/:id', element: guard('clients.read', <ClientDetailPage />) },
+      { path: 'equipo', element: guard('members.read', <TeamPage />) },
+      {
+        path: 'configuracion',
+        element: <SettingsLayout />,
+        children: [
+          { index: true, element: <SettingsIndex /> },
+          { path: 'marca', element: guard('organization.manage', <BrandingSettingsPage />) },
+          { path: 'roles', element: guard('roles.manage', <RolesSettingsPage />) },
+          { path: 'campos', element: guard('organization.manage', <CustomFieldsSettingsPage />) },
+        ],
+      },
+    ],
   },
   {
     path: '/portal',

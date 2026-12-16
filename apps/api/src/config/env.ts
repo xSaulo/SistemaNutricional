@@ -25,6 +25,12 @@ const envSchema = z.object({
   STANDALONE_ORG_SLUG: z.string().optional(),
   LOGIN_MAX_FAILED_ATTEMPTS: z.coerce.number().int().positive().default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
+  // Dirección del sitio de la plataforma (registro de organizaciones nuevas).
+  PLATFORM_WEB_URL: z.string().default('http://localhost:5173'),
+  // Almacenamiento de archivos: local (carpeta en disco) o memory (pruebas). S3 llega con los documentos.
+  STORAGE_DRIVER: z.enum(['local', 'memory']).default('local'),
+  STORAGE_LOCAL_DIR: z.string().default('./storage'),
+  STORAGE_BUCKET: z.string().default('sn-files'),
 });
 
 export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean };
