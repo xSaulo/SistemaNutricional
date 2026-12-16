@@ -1,0 +1,43 @@
+import { z } from 'zod';
+
+const boolFromString = z
+  .enum(['true', 'false', '1', '0'])
+  .transform((v) => v === 'true' || v === '1');
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  DEPLOYMENT_MODE: z.enum(['saas', 'standalone']).default('saas'),
+  DATABASE_URL: z.string().url(),
+  DATABASE_OWNER_URL: z.string().url().optional(),
+  DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET debe tener al menos 32 caracteres'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(15 * 60),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  WEB_URL_TEMPLATE: z.string().default('http://{slug}.localhost:5173'),
+  COOKIE_SECURE: boolFromString.optional(),
+  TRUST_PROXY: boolFromString.default(false),
+  SMTP_HOST: z.string().default('localhost'),
+  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.string().default('Sistema Nutricional <no-responder@sistemanutricional.local>'),
+  STANDALONE_ORG_SLUG: z.string().optional(),
+  LOGIN_MAX_FAILED_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
+});
+
+export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean };
+
+/** Lee y valida las variables de entorno. Falla al arrancar si falta algo. */
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`Configuración inválida: ${detail}`);
+  }
+  const env = parsed.data;
+  return { ...env, COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production' };
+}
+
+export const ENV = Symbol('ENV');

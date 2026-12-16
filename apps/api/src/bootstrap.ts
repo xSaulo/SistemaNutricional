@@ -1,0 +1,27 @@
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
+import helmet from 'helmet';
+import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
+import { ENV, Env } from './config/env';
+
+/** Configuración común de la aplicación (servidor y pruebas). */
+export function configureApp(app: INestApplication): void {
+  const env = app.get<Env>(ENV);
+  const express = app as NestExpressApplication;
+  if (env.TRUST_PROXY) express.set('trust proxy', 1);
+  express.disable('x-powered-by');
+  app.setGlobalPrefix('api');
+  app.use(helmet());
+  app.use(cookieParser());
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const incoming = req.get('x-request-id');
+    req.requestId = incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
+    res.setHeader('x-request-id', req.requestId);
+    next();
+  });
+  app.useGlobalFilters(new AllExceptionsFilter());
+  app.enableShutdownHooks();
+}
