@@ -35,6 +35,25 @@ import { FoodsService } from './foods.service';
 
 type PlanRow = typeof mealPlans.$inferSelect;
 
+/** Lo que el checklist necesita saber de un plan publicado para decidir qué días cubre. */
+export interface PublishedPlanSpan {
+  id: string;
+  title: string;
+  version: number;
+  notes: string | null;
+  waterGoalMl: number | null;
+  /** Primer día del plan (si no se indicó, el día en que se publicó). */
+  validFrom: string;
+  validTo: string | null;
+  archivedAt: Date | null;
+}
+
+/** Máscaras de días (lunes = bit 1) de las comidas y suplementos de un plan. */
+export interface PlanSchedule {
+  mealDays: number[];
+  supplementDays: number[];
+}
+
 /** Planes por cliente que se listan (el historial completo de un cliente cabe de sobra). */
 const CLIENT_PLANS_LIMIT = 100;
 const TEMPLATES_LIMIT = 200;
@@ -595,6 +614,83 @@ export class MealPlansService {
   // ---------------------------------------------------------------------------
   // Para el checklist (entrega 6) y el portal
   // ---------------------------------------------------------------------------
+
+  /**
+   * Planes publicados del cliente que pudieron estar vigentes entre from y to
+   * (fechas "AAAA-MM-DD"), del más reciente al más viejo. Uso interno: quien
+   * llama ya verificó el acceso. Cuál cubre cada día lo decide el checklist.
+   */
+  async publishedBetween(orgId: string, clientId: string, from: string, to: string): Promise<PublishedPlanSpan[]> {
+    const rows = await this.db
+      .tx()
+      .select({
+        id: mealPlans.id,
+        title: mealPlans.title,
+        version: mealPlans.version,
+        notes: mealPlans.notes,
+        waterGoalMl: mealPlans.waterGoalMl,
+        validFrom: mealPlans.validFrom,
+        validTo: mealPlans.validTo,
+        publishedAt: mealPlans.publishedAt,
+        archivedAt: mealPlans.archivedAt,
+      })
+      .from(mealPlans)
+      .where(
+        and(
+          eq(mealPlans.organizationId, orgId),
+          eq(mealPlans.clientId, clientId),
+          isNotNull(mealPlans.publishedAt),
+          sql`coalesce(${mealPlans.validFrom}, ${mealPlans.publishedAt}::date) <= ${to}::date`,
+          sql`(${mealPlans.validTo} IS NULL OR ${mealPlans.validTo} >= ${from}::date)`,
+          sql`(${mealPlans.archivedAt} IS NULL OR ${mealPlans.archivedAt} >= ${from}::date - 1)`,
+        ),
+      )
+      .orderBy(desc(mealPlans.publishedAt))
+      .limit(CLIENT_PLANS_LIMIT);
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      version: r.version,
+      notes: r.notes ?? null,
+      waterGoalMl: r.waterGoalMl ?? null,
+      validFrom: r.validFrom ?? r.publishedAt!.toISOString().slice(0, 10),
+      validTo: r.validTo ?? null,
+      archivedAt: r.archivedAt ?? null,
+    }));
+  }
+
+  /** Un plan publicado del cliente, completo. Uso interno (checklist): quien llama ya verificó el acceso. */
+  async loadPublished(orgId: string, clientId: string, planId: string): Promise<MealPlan | null> {
+    const [row] = await this.db
+      .tx()
+      .select()
+      .from(mealPlans)
+      .where(and(eq(mealPlans.organizationId, orgId), eq(mealPlans.clientId, clientId), eq(mealPlans.id, planId), isNotNull(mealPlans.publishedAt)))
+      .limit(1);
+    return row ? this.load(orgId, row) : null;
+  }
+
+  /**
+   * Qué días se planificó cada comida y cada suplemento de estos planes, en
+   * dos consultas sin importar cuántos planes sean. Lo usa la adherencia para
+   * los días en que el cliente no marcó nada.
+   */
+  async schedules(orgId: string, planIds: readonly string[]): Promise<Map<string, PlanSchedule>> {
+    const result = new Map<string, PlanSchedule>(planIds.map((id) => [id, { mealDays: [], supplementDays: [] }]));
+    if (!planIds.length) return result;
+    const tx = this.db.tx();
+    const meals = await tx
+      .select({ planId: mealPlanMeals.mealPlanId, days: mealPlanMeals.daysOfWeek })
+      .from(mealPlanMeals)
+      .where(and(eq(mealPlanMeals.organizationId, orgId), inArray(mealPlanMeals.mealPlanId, [...planIds])));
+    const supplements = await tx
+      .select({ planId: mealPlanSupplements.mealPlanId, days: mealPlanSupplements.daysOfWeek })
+      .from(mealPlanSupplements)
+      .where(and(eq(mealPlanSupplements.organizationId, orgId), inArray(mealPlanSupplements.mealPlanId, [...planIds])));
+    for (const m of meals) result.get(m.planId)?.mealDays.push(m.days);
+    for (const s of supplements) result.get(s.planId)?.supplementDays.push(s.days);
+    return result;
+  }
 
   /** Plan vigente del cliente, si tiene. Uso interno: quien llama ya verificó el acceso. */
   async activeFor(orgId: string, clientId: string): Promise<MealPlan | null> {

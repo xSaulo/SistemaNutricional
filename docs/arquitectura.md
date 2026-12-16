@@ -256,6 +256,11 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D54 | El PDF del plan se hace desde una página de impresión con la marca de la organización y «Guardar como PDF» del navegador. Generar el PDF en el servidor (para mandarlo por correo) queda para cuando haga falta | Propuesta |
 | D55 | La lista de alimentos lee la base de la plataforma y los propios por separado, cada uno con su índice parcial ordenado por nombre sin tildes, y los mezcla en la API (migración 0004). Con un solo `IS NULL OR = organización` Postgres leía la tabla entera | Propuesta |
 | D56 | Los identificadores de las filas del plan se generan en la API (UUIDv7, `apps/api/src/common/ids.ts`) para insertar tiempos, opciones y líneas por lotes en un solo viaje cada uno | Propuesta |
+| D57 | Mientras no exista el trabajador de fondo (fase 2), la API crea las particiones mensuales que vienen al arrancar y cada 12 horas (`PartitionsService`, módulo `platform`, rol `sn_system`). Una partición por defecto en `checklist_entries` recibe cualquier fecha sin partición propia, para que marcar nunca falle | Propuesta |
+| D58 | El cierre nocturno del día queda para el trabajador de fondo. Mientras tanto, la consulta de adherencia completa los días con plan sin marcas como planificado y nada cumplido, calculándolos de los planes del cliente; `is_closed` queda en falso | Propuesta |
+| D59 | Nota del día (`adherence-v1`, `packages/shared/src/formulas/adherence.ts`): promedio ponderado de comidas 60 %, agua 25 % y suplementos 15 % (entrenamiento 40 % cuando exista), solo de las partes planificadas ese día. «No lo comí» cuenta como no cumplido y el agua de más no compensa. Se guarda con su versión en `daily_adherence.score_formula` | Propuesta |
+| D60 | El cliente marca hoy y hasta 2 días atrás (en la zona horaria de la organización), nunca el futuro. El profesional solo ve; no marca por el cliente | Propuesta |
+| D61 | Desmarcar o quitar un registro de agua borra esa marca. No es un dato clínico sino la casilla que el cliente corrige el mismo día; el resumen del día se recalcula al instante | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
 
