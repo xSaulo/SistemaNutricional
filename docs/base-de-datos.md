@@ -1,0 +1,268 @@
+# Base de datos
+
+Diseño del modelo de datos en PostgreSQL 16+. El esquema completo, ejecutable, está en [`db/schema.sql`](../db/schema.sql) (78 tablas: 40 de fase 1, 25 de fase 2 y 13 de fase 3). La prueba [`db/tests/schema_smoke_test.sql`](../db/tests/schema_smoke_test.sql) verifica el aislamiento entre organizaciones, el portal del cliente y las restricciones.
+
+---
+
+## 1. Convenciones
+
+| Regla | Detalle |
+|---|---|
+| Nombres | Inglés, `snake_case`, tablas en plural |
+| Llaves | UUIDv7 con `app.uuid_v7()`: ordenadas por tiempo (inserciones al final del índice) y sin números adivinables |
+| Tablas de organización | Llave primaria `(organization_id, id)` |
+| Relaciones | Llaves foráneas compuestas `(organization_id, x_id)`: la base impide relacionar datos de dos organizaciones |
+| Catálogos | `organization_id NULL` = dato de la plataforma (alimentos, métricas, ejercicios); con valor = propio de la organización |
+| Estados | `text` + `CHECK` (agregar un estado es una migración de una línea) |
+| Fechas | `timestamptz` para momentos, `date` para días del cliente (checklist) |
+| Unidades | Métricas (kg, cm, ml, kcal) |
+| Borrado | Datos clínicos no se borran: se archivan (`archived_at`, `deleted_at`). El borrado real solo pasa por una solicitud de supresión o la política de conservación |
+| Auditoría | `created_at`, `updated_at` (disparador) y la bitácora `audit_log` |
+
+## 2. Mapa general
+
+```mermaid
+erDiagram
+    organizations ||--o{ memberships : "tiene"
+    organizations ||--o{ clients : "atiende"
+    organizations ||--o| organization_branding : "marca"
+    organizations ||--o{ subscriptions : "paga"
+    plans ||--o{ subscriptions : ""
+    users ||--o{ memberships : "trabaja en"
+    users ||--o{ clients : "accede como"
+    roles ||--o{ memberships : ""
+    roles ||--o{ role_permissions : ""
+    clients ||--o{ client_care_team : ""
+    memberships ||--o{ client_care_team : ""
+    clients ||--o| client_intake : "hábitos y objetivos"
+    clients ||--o{ client_conditions : "alergias, enfermedades..."
+    clients ||--o{ client_medications : ""
+    clients ||--o{ client_consents : ""
+    clients ||--o{ consultations : ""
+    clients ||--o{ measurement_sessions : ""
+    measurement_sessions ||--o{ measurement_values : ""
+    metric_definitions ||--o{ measurement_values : ""
+    clients ||--o{ meal_plans : ""
+    clients ||--o{ checklist_entries : ""
+    clients ||--o{ daily_adherence : ""
+    clients ||--o{ training_routines : ""
+    clients ||--o{ questionnaire_responses : ""
+    clients ||--o{ conversations : ""
+```
+
+### 2.1 Plan alimenticio
+
+```mermaid
+erDiagram
+    meal_plans ||--o{ meal_plan_meals : "desayuno, almuerzo..."
+    meal_plans ||--o{ meal_plan_supplements : ""
+    meal_plan_meals ||--o{ meal_plan_options : "opción 1, opción 2"
+    meal_plan_options ||--o{ meal_plan_items : "alimento + cantidad"
+    foods ||--o{ meal_plan_items : ""
+    foods ||--o{ food_portions : "medidas caseras"
+    food_groups ||--o{ foods : "intercambios"
+```
+
+### 2.2 Entrenamiento
+
+```mermaid
+erDiagram
+    training_routines ||--o{ routine_sessions : "día A, día B"
+    routine_sessions ||--o{ routine_exercises : ""
+    exercises ||--o{ routine_exercises : ""
+    exercises ||--o{ exercise_media : "imágenes, video"
+    exercises }o--o{ muscle_groups : ""
+    routine_sessions ||--o{ workout_logs : "sesión hecha"
+    workout_logs ||--o{ workout_log_exercises : "checklist"
+```
+
+## 3. Tablas por módulo y fase
+
+### Plataforma (proveedor)
+| Tabla | Fase | Para qué |
+|---|---|---|
+| `plans` | 1 | Planes del alquiler: precio, límites, módulos incluidos |
+| `organizations` | 1 | La empresa o profesional que alquila. Estado: prueba, activa, morosa, suspendida, cancelada |
+| `organization_branding` | 1 | Logo y colores |
+| `organization_usage` | 1 | Contadores para validar límites del plan sin contar filas |
+| `organization_sequences` | 1 | Consecutivos por organización (número de expediente) |
+| `subscriptions`, `subscription_events` | 1 | Suscripción vigente e historia (prueba, suspensión, reactivación) |
+| `platform_staff` | 1 | Administradores del proveedor |
+| `organization_domains` | 3 | Dominios propios |
+| `invoices`, `payments` | 3 | Cobro de mensualidades (SINPE, transferencia, tarjeta) |
+
+### Identidad y acceso
+| Tabla | Fase | Para qué |
+|---|---|---|
+| `users` | 1 | Cuenta de acceso; una por correo, global |
+| `user_sessions`, `auth_tokens` | 1 | Sesiones y tokens de un solo uso. Solo el módulo de autenticación |
+| `specialties` | 1 | Nutrición, entrenamiento y las que vengan |
+| `roles`, `role_permissions` | 1 | Roles por organización y sus permisos |
+| `memberships` | 1 | Profesional o asistente dentro de una organización |
+| `user_mfa_factors` | 2 | Segundo factor |
+
+### Expediente del cliente
+| Tabla | Fase | Para qué |
+|---|---|---|
+| `clients` | 1 | Perfil y datos personales; número de expediente |
+| `client_care_team` | 1 | Qué profesionales atienden a cada cliente |
+| `client_intake` | 1 | Objetivos, hábitos, preferencias, observaciones |
+| `client_conditions` | 1 | Alergias alimentarias y a medicamentos, intolerancias, enfermedades, antecedentes personales y familiares, lesiones, cirugías, restricciones |
+| `client_medications` | 1 | Medicamentos y suplementos que ya toma |
+| `custom_field_definitions` | 1 | Campos configurables por organización |
+| `consultations` | 1 | Historial de consultas |
+| `client_documents` + `files` | 1 | Documentos adjuntos |
+| `consent_documents`, `client_consents` | 1 | Consentimiento informado |
+
+Los alimentos que el cliente no consume (por gusto, religión o ética) van en `client_conditions` con tipo `restriction`, con su código si aplica, para que el plan avise igual que con una alergia.
+
+### Mediciones
+| Tabla | Fase | Para qué |
+|---|---|---|
+| `metric_definitions` | 1 | Catálogo: peso, talla, IMC, % grasa, circunferencias, pliegues, presión, bioquímicos |
+| `measurement_sessions` | 1 | Una evaluación en una fecha |
+| `measurement_values` | 1 | Un valor por métrica (medido o calculado) |
+
+### Nutrición y cumplimiento
+| Tabla | Fase | Para qué |
+|---|---|---|
+| `food_groups`, `foods`, `food_portions` | 1 | Base de alimentos, intercambios y medidas caseras |
+| `meal_plans` → `meal_plan_meals` → `meal_plan_options` → `meal_plan_items` | 1 | Plan alimenticio |
+| `meal_plan_supplements` | 1 | Suplementos indicados |
+| `checklist_entries` | 1 | Lo que el cliente marca cada día |
+| `daily_adherence` | 1 | Resumen diario de adherencia |
+| `learning_resources` | 2 | Tutorial de cómo pesar alimentos y medir porciones |
+
+### Entrenamiento, seguimiento y avisos (fase 2)
+`muscle_groups`, `exercises`, `exercise_muscle_groups`, `exercise_media`, `training_routines`, `routine_sessions`, `routine_exercises`, `workout_logs`, `workout_log_exercises`, `questionnaire_templates`, `questionnaire_questions`, `client_questionnaire_schedules`, `questionnaire_responses`, `questionnaire_answers`, `push_subscriptions`, `notification_preferences`, `reminder_rules`, `notifications`, `services`, `membership_availability`, `appointments`, `data_export_requests`, `data_subject_requests`.
+
+### Fase 3
+`progress_photos`, `device_report_formats`, `device_reports`, `conversations`, `conversation_participants`, `messages`, `public_sites`, `leads`, `ai_requests`, `ai_summaries`, `organization_domains`, `invoices`, `payments`.
+
+### Bitácora
+`audit_log` (fase 1): cambios y accesos, particionada por mes.
+
+## 4. Decisiones de modelado
+
+### 4.1 Mediciones: una fila por valor, no una columna por medida
+Un InBody trae unos 50 valores, cada profesional mide cosas distintas y mañana aparece una medida nueva. Con una columna por medida, cada novedad sería una migración. En su lugar:
+
+- `metric_definitions` es el catálogo (global + propio de cada organización).
+- `measurement_values` guarda un valor por métrica, con copia de `client_id` y `measured_at`.
+- El índice `(organization_id, client_id, metric_id, measured_at DESC) INCLUDE (value)` responde "evolución del peso de este cliente" y "último valor" leyendo solo el índice (verificado con `EXPLAIN`: *Index Only Scan*).
+
+Los indicadores calculados (IMC, índice cintura-cadera, % de grasa por pliegues, gasto energético basal) se calculan en `packages/shared` con fórmulas versionadas y se guardan como valores con `is_calculated = true` y la fórmula usada. Así un reporte viejo no cambia si mañana se ajusta una fórmula.
+
+### 4.2 Planes alimenticios: versiones, no ediciones
+Un plan publicado no cambia de estructura. Para cambiarlo se crea una versión nueva (`based_on_plan_id`, `version`) y la anterior pasa a `archived`. Así:
+- el checklist de días pasados sigue apuntando a las comidas que el cliente tenía ese día;
+- el profesional ve el historial completo de planes;
+- un índice único parcial garantiza **un solo plan activo por cliente**.
+
+Las plantillas son planes sin cliente (`is_template`); asignar una plantilla es copiarla. Lo mismo aplica a rutinas de entrenamiento.
+
+Los ítems guardan una copia de kcal y macros al momento de guardar, para que el plan no cambie si alguien corrige un alimento del catálogo.
+
+### 4.3 Checklist: solo se guarda lo marcado
+No se crean filas "pendientes" cada noche para cada cliente (serían millones de filas inútiles). `checklist_entries` guarda solo lo que el cliente marca; lo pendiente es "lo del plan vigente menos lo marcado". Un índice único parcial impide marcar dos veces la misma comida el mismo día; el agua admite varios registros por día.
+
+`daily_adherence` tiene una fila por cliente por día con lo planificado y lo cumplido. Se actualiza en cada marca y un trabajo nocturno cierra el día. Los reportes y tendencias leen de aquí: un año de un cliente son 365 filas.
+
+### 4.4 Campos configurables
+Los campos que todos usan son columnas con tipo e índice. Lo que cada profesional agrega se define en `custom_field_definitions` y se guarda en `custom_fields` (JSONB) de la entidad. La API valida tipo, obligatoriedad y opciones con la definición. Si algún día hay que filtrar por un campo propio, se agrega un índice de expresión para esa organización.
+
+### 4.5 Cuestionarios versionados
+Editar una plantilla publicada crea una versión nueva. Cada pregunta tiene una `key` estable (`energy`, `sleep_quality`), y `questionnaire_answers` guarda copia de cliente, `key` y semana, así se puede graficar la energía semana a semana aunque la plantilla haya cambiado.
+
+### 4.6 Alergias que el sistema entiende
+`client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
+
+### 4.7 Archivos
+La base solo guarda metadatos (`files`). El archivo se sube directo al almacenamiento con una URL firmada de pocos minutos, con la llave `org/{org}/client/{cliente}/{tipo}/{id}`. Un archivo `pending` que nunca se confirma se borra en la limpieza diaria. Videos alojados quedan contemplados en `exercise_media.file_id`; se empieza con enlaces.
+
+## 5. Seguridad a nivel de fila (RLS)
+
+Cada transacción de la API fija el contexto:
+
+```sql
+SELECT set_config('app.org_id',    :org,    true),
+       set_config('app.user_id',   :user,   true),
+       set_config('app.client_id', :client, true);  -- vacío si no es un cliente
+```
+
+| Política | Tablas | Regla |
+|---|---|---|
+| `tenant_isolation` | Todas las de organización | `organization_id = app.current_org_id()` al leer y al escribir |
+| `client_scope` (restrictiva) | Las que tienen `client_id` | Si navega un cliente, solo sus filas |
+| `catalog_read` / `catalog_write` | Catálogos | Lee lo global y lo propio; escribe solo lo propio |
+| `users_visible` | `users` | Uno mismo y las personas de la organización actual |
+
+Sin contexto no se ve nada (falla cerrado). La función `app.current_org_id()` se usa como `(SELECT app.current_org_id())` para que Postgres la evalúe una vez por consulta y use los índices.
+
+Las tablas hijas sin `client_id` (comidas de un plan, ejercicios de una sesión) se leen siempre a través del padre, que sí tiene la política del cliente.
+
+Lo verificado en la prueba del esquema: sin contexto se ven 0 clientes; una organización ve solo los suyos; insertar en otra organización falla; el cliente ve solo su expediente; `sn_app` no puede leer `password_hash` ni borrar la bitácora; dos citas confirmadas que se traslapan para el mismo profesional se rechazan.
+
+## 6. Particiones
+
+| Tabla | Partición | Por qué |
+|---|---|---|
+| `checklist_entries` | Mensual por `entry_date` | La tabla que más crece |
+| `audit_log` | Mensual por `occurred_at` | Crece con cada acción; se conserva por años |
+| `messages` | Mensual por `created_at` | Chat |
+| `notifications` | Mensual por `created_at` | Se conservan 12 meses |
+
+`app.ensure_monthly_partitions()` crea el mes actual y los tres siguientes; un trabajo diario la llama. Archivar o borrar un mes viejo es desconectar la partición: instantáneo y sin bloquear la tabla.
+
+No se particionan, porque con sus índices no lo necesitan a la escala prevista: `daily_adherence`, `measurement_values`, `workout_logs`, `questionnaire_answers`. Se revisan al pasar de 50 millones de filas.
+
+## 7. Volumen estimado
+
+Supuesto para dimensionar: **200 organizaciones, 20 000 clientes activos**.
+
+| Tabla | Filas por año | Notas |
+|---|---|---|
+| `checklist_entries` | ~70 millones | ~10 marcas por cliente por día; ~6 M por partición mensual |
+| `daily_adherence` | ~7 millones | 1 por cliente por día |
+| `audit_log` | ~20–40 millones | Depende de cuánta lectura se registre |
+| `measurement_values` | ~10 millones | ~30 valores por evaluación, ~2 evaluaciones al mes |
+| `notifications` | ~30 millones | Se purgan a los 12 meses |
+| `messages` | ~5 millones | |
+
+Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta usa su índice, que es lo que garantizan las reglas de la sección 8.
+
+## 8. Consultas principales y su índice
+
+| Pantalla o proceso | Consulta | Índice |
+|---|---|---|
+| Buscar cliente por nombre (sin tildes) | `search_text % 'jose perez'` | `clients_search_idx` (GIN trigram con organización) |
+| Lista de "mis clientes" | por profesional | `client_care_team_member_idx` |
+| Gráfico de peso de un cliente | por cliente y métrica | `measurement_values_series_idx` (solo índice) |
+| Plan vigente del cliente | `status = 'active'` | `meal_plans_one_active_uq` |
+| Checklist de hoy | cliente y fecha | `checklist_entries_client_day_idx` (una partición) |
+| Tendencia de adherencia 90 días | cliente y rango de días | llave primaria de `daily_adherence` |
+| Comparar cuestionarios semana a semana | cliente, pregunta y semana | `questionnaire_answers_series_idx` |
+| Cuestionarios por revisar | enviados sin revisar | `questionnaire_responses_to_review_idx` (parcial) |
+| Recordatorios que vencen ahora | `next_fire_at <= now()` | `reminder_rules_due_idx` (parcial, solo activos) |
+| Historial de un cliente en la bitácora | cliente y fecha | `audit_log_client_idx` |
+| Conversación (últimos mensajes) | conversación y fecha | `messages_conversation_idx` |
+| Agenda del profesional | profesional y fecha | `appointments_member_idx` |
+
+## 9. Migraciones
+
+- Una carpeta `db/migrations` con archivos numerados que se aplican en orden y nunca se editan una vez en `main`.
+- La primera migración de cada fase sale de las secciones de `db/schema.sql` marcadas con esa fase.
+- Cambios grandes en tablas con datos: índices con `CREATE INDEX CONCURRENTLY`, columnas nuevas con valor por defecto constante, y llenado por lotes.
+- En la opción B, la misma secuencia de migraciones se corre en el servidor del comprador.
+- Catálogos iniciales en `db/seeds`: métricas estándar, grupos de intercambio, alimentos, medidas caseras, grupos musculares, ejercicios, plantilla del cuestionario semanal, textos base de consentimiento y roles base con sus permisos.
+
+## 10. Conservación de datos (propuesta para definir)
+
+| Dato | Propuesta |
+|---|---|
+| Expediente, mediciones, planes, consultas | Mientras la organización esté activa; al cancelar, exportación y conservación según contrato |
+| Organización suspendida | Se conserva todo; solo se bloquea el acceso |
+| Bitácora | 5 años, luego se archiva la partición |
+| Notificaciones | 12 meses |
+| Sesiones y tokens vencidos | 30 días |
+| Supresión pedida por el cliente | Se borran o anonimizan sus datos; la bitácora conserva que se hizo |

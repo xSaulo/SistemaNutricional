@@ -1,0 +1,219 @@
+# Arquitectura
+
+Plataforma web para nutricionistas, entrenadores y sus clientes, pensada para alquilarse a muchas organizaciones y para venderse como instalación independiente. Este documento explica cómo está armada y por qué. El modelo de datos está en [base-de-datos.md](base-de-datos.md) y el esquema completo en [`db/schema.sql`](../db/schema.sql).
+
+Estado: **diseño para revisión**. Todavía no hay código de aplicación.
+
+---
+
+## 1. Objetivos que guían el diseño
+
+1. **Ninguna consulta lenta**, aunque haya miles de clientes y años de historial y bitácoras.
+2. **Ninguna organización ve datos de otra**, aunque el código tenga un error.
+3. **El mismo código** sirve para el alquiler (muchas organizaciones en una base) y para la compra (una organización en su propio servidor).
+4. **Datos de salud protegidos desde el día uno** (Ley 8968 de Costa Rica): consentimiento, bitácora de accesos, cifrado.
+5. **Fácil de mantener por una persona**: pocas piezas, un solo lenguaje (TypeScript), un monolito modular en lugar de microservicios.
+6. **Adaptable sin tocar la base**: campos configurables, catálogos, colores y logo por organización.
+
+## 2. Modelo comercial y despliegue
+
+| | Opción A · Alquiler mensual | Opción B · Compra de contado |
+|---|---|---|
+| Quién paga el hosting | El proveedor (incluido en la mensualidad) | El comprador |
+| Base de datos | Una sola, compartida, separada por `organization_id` + RLS | Propia del comprador |
+| Organizaciones en la base | Muchas | Una (o las que el comprador quiera) |
+| Código | El mismo | El mismo |
+| Variable | `DEPLOYMENT_MODE=saas` | `DEPLOYMENT_MODE=standalone` |
+
+En modo `standalone` la aplicación crea una organización al instalarse, oculta el módulo de suscripciones y desactiva el registro de organizaciones nuevas. Nada más cambia.
+
+**¿Por qué no una base por organización en el alquiler?** Con 30 organizaciones serían 30 bases que migrar, respaldar y vigilar, y un error de migración a medias deja versiones distintas. Postgres maneja cientos de millones de filas con buenos índices. Como cada fila lleva `organization_id` y los ids son UUID globales, sacar a una organización grande a su propia base después es un `pg_dump` filtrado, sin cambiar código. Ese traslado se puede ofrecer como extra.
+
+**Crecimiento futuro:** las llaves primarias empiezan por `organization_id`, que es el requisito de Citus (Postgres distribuido). Si algún día una sola base no alcanza, se reparte por organización sin rediseñar tablas.
+
+## 3. Tecnologías
+
+| Capa | Elección | Por qué |
+|---|---|---|
+| Lenguaje | TypeScript en todo el proyecto | Un solo lenguaje y tipos compartidos entre API y pantallas |
+| Repositorio | Monorepo con pnpm workspaces | Backend, frontend y código compartido en un solo PR |
+| Backend | NestJS (Node 22 LTS) | Módulos, inyección de dependencias, guards e interceptores para permisos y auditoría |
+| Base de datos | PostgreSQL 16+ | RLS, particiones, JSONB, búsqueda por similitud |
+| Acceso a datos | Drizzle ORM + migraciones SQL versionadas | Tipado fuerte sin ocultar el SQL; RLS, particiones e índices parciales se escriben en SQL directo, cosa que Prisma y TypeORM manejan mal |
+| Validación | Zod (esquemas compartidos API y frontend) | Una sola definición de cada formulario |
+| Trabajos de fondo | pg-boss (cola sobre Postgres) | Recordatorios, cierre del día, PDFs y correos sin instalar Redis; el comprador de la opción B solo necesita Postgres |
+| Archivos | Almacenamiento compatible con S3 (MinIO en local; Cloudflare R2, DigitalOcean Spaces o similar en producción) | Fotos, PDFs y videos fuera de la base, con URLs firmadas |
+| Frontend | React 19 + Vite + TypeScript | |
+| Estilos y componentes | Tailwind CSS + shadcn/ui (Radix) | Diseño moderno y accesible; los colores son variables CSS, así cada organización tiene su marca |
+| Datos en pantalla | TanStack Query + React Hook Form + Zod | Caché, reintentos y formularios validados |
+| Gráficos | Recharts | Evolución de peso, composición corporal y adherencia |
+| App instalable | PWA (vite-plugin-pwa) + Web Push con VAPID | Notificaciones en Android y en iPhone (iOS 16.4+ si la app está instalada en la pantalla de inicio) |
+| Correo | SMTP (Mailpit en local; Amazon SES, Resend o similar en producción) | Respaldo de las notificaciones push |
+| PDF | HTML a PDF con Chromium headless (Playwright) en el trabajador | El PDF del plan usa el mismo diseño y la marca de la organización |
+| Entorno local | Docker Compose: Postgres, MinIO, Mailpit | Todos corremos lo mismo |
+| Pruebas | Vitest (unidades), Supertest (API), Playwright (pantallas) | |
+
+## 4. Estructura del repositorio (planificada)
+
+```
+/
+├── apps/
+│   ├── api/                 NestJS: API REST + trabajador de fondo
+│   │   └── src/
+│   │       ├── main.ts      entrada de la API
+│   │       ├── worker.ts    entrada del trabajador (pg-boss)
+│   │       ├── common/      contexto de organización, guards, interceptores, errores
+│   │       ├── database/    conexión, transacción con RLS, esquema Drizzle
+│   │       └── modules/     un módulo por dominio (ver sección 5)
+│   └── web/                 React: panel del profesional, portal del cliente y panel del proveedor
+├── packages/
+│   └── shared/              tipos, esquemas Zod, catálogo de permisos y fórmulas nutricionales
+├── db/
+│   ├── schema.sql           diseño completo de referencia
+│   ├── migrations/          migraciones versionadas (se aplican en orden)
+│   ├── seeds/               catálogos: métricas, grupos de alimentos, alimentos, músculos, ejercicios
+│   └── tests/               pruebas del esquema (RLS, restricciones)
+├── docs/                    arquitectura, base de datos, decisiones
+├── docker-compose.yml
+└── CLAUDE.md
+```
+
+## 5. Backend: monolito modular
+
+Un solo proceso de API y un proceso trabajador, con el mismo código. Cada dominio es un módulo de NestJS con tres capas: **controlador** (HTTP y validación), **servicio** (reglas del negocio) y **repositorio** (consultas). Un módulo nunca consulta las tablas de otro: le pide al servicio de ese módulo. Así cada módulo se puede reescribir o separar sin romper los demás.
+
+| Módulo | Contenido | Fase |
+|---|---|---|
+| `auth` | Registro, acceso, sesiones, recuperación de contraseña, invitaciones, segundo factor | 1 (2FA en 2) |
+| `platform` | Organizaciones, planes, suscripciones, prueba de 15 días, suspensión (panel del proveedor) | 1 |
+| `iam` | Miembros, roles, permisos, equipo de atención | 1 |
+| `branding` | Logo, colores, dominio | 1 |
+| `files` | Subida y descarga con URLs firmadas, cuotas de almacenamiento | 1 |
+| `clients` | Perfil, expediente, condiciones, medicamentos, campos configurables, documentos | 1 |
+| `consents` | Textos de consentimiento y decisiones del cliente | 1 |
+| `consultations` | Historial de consultas | 1 |
+| `measurements` | Mediciones, métricas y cálculos | 1 |
+| `nutrition` | Alimentos, porciones, planes, plantillas, PDF del plan | 1 |
+| `adherence` | Checklist diario, agua, suplementos, resumen de adherencia, cierre del día | 1 |
+| `audit` | Bitácora de accesos y cambios | 1 |
+| `training` | Ejercicios, rutinas, sesiones hechas | 2 |
+| `questionnaires` | Cuestionario semanal, plantillas, respuestas | 2 |
+| `notifications` | Push, correo, bandeja, recordatorios, preferencias | 2 |
+| `appointments` | Disponibilidad y citas | 2 |
+| `reports` | Estadísticas, gráficos, exportación a PDF | 2 |
+| `privacy` | Exportación de datos y solicitudes del cliente sobre sus datos | 2 |
+| `messaging` | Chat cliente–profesional (WebSocket) | 3 |
+| `photos` | Fotos de progreso | 3 |
+| `device-reports` | Lectura de PDFs de InBody y otros equipos | 3 |
+| `public-site` | Página pública, servicios, solicitudes de contacto | 3 |
+| `ai` | Resúmenes y alertas de apoyo | 3 |
+| `billing` | Facturas y pagos de la mensualidad | 3 |
+
+### 5.1 Una petición, de principio a fin
+
+1. **Organización:** se resuelve por el dominio (`clinica-x.tuapp.com` o un dominio propio) con `app.resolve_organization()`. El panel del proveedor vive en `admin.tuapp.com`.
+2. **Autenticación:** token de acceso JWT de 15 minutos en cookie `httpOnly` y token de renovación rotativo (guardado como hash en `user_sessions`). Contraseñas con argon2id.
+3. **Autorización:** un guard revisa el permiso que pide la ruta (`@RequirePermission('nutrition.plans.write')`) contra el rol del miembro. Para profesionales con permiso "solo mis clientes", el servicio filtra por `client_care_team`.
+4. **Transacción con contexto:** un interceptor abre una transacción y fija `app.org_id`, `app.user_id` y, si quien navega es un cliente, `app.client_id`. Desde ahí Postgres filtra solo, por RLS.
+5. **Auditoría:** los disparadores registran cada cambio en tablas clínicas con el usuario del contexto; la API registra las lecturas de expediente, fotos y exportaciones.
+
+### 5.2 Roles de la base de datos
+
+| Rol | Uso | RLS |
+|---|---|---|
+| `sn_owner` | Migraciones; dueño de las tablas | No aplica |
+| `sn_app` | Toda petición web | Sí. No puede leer contraseñas ni sesiones, ni modificar la bitácora, ni cambiar suscripciones |
+| `sn_system` | Autenticación, panel del proveedor y trabajador (recordatorios de todas las organizaciones) | No; el código fija el contexto por cada trabajo |
+
+`sn_app` tiene `statement_timeout = 5s`: una consulta que se pasa falla en lugar de frenar a los demás, y se corrige.
+
+### 5.3 Trabajos de fondo (trabajador)
+
+| Trabajo | Frecuencia |
+|---|---|
+| Recordatorios vencidos (`reminder_rules.next_fire_at <= now()`) | Cada minuto |
+| Cierre del día de adherencia por zona horaria | Cada hora |
+| Envío de cuestionarios semanales y vencimiento | Cada 15 minutos |
+| Fin de prueba y suscripciones vencidas | Cada hora |
+| Crear particiones de los próximos meses | Diario |
+| Limpiar archivos pendientes, sesiones vencidas y notificaciones viejas | Diario |
+| PDFs, exportaciones, lectura de InBody, resúmenes de IA | A pedido |
+
+Los trabajos toman filas con `FOR UPDATE SKIP LOCKED`, así varios trabajadores pueden correr a la vez sin repetir avisos.
+
+## 6. Frontend
+
+Una sola aplicación React con tres áreas, cada una cargada por separado para que el portal del cliente pese poco en el teléfono:
+
+- **Panel del profesional** (`/app`): clientes, expediente, mediciones, planes, rutinas, reportes, configuración.
+- **Portal del cliente** (`/portal`): plan vigente, checklist del día, rutina vigente, cuestionario, progreso, mensajes. Pensado primero para teléfono.
+- **Panel del proveedor** (`admin.` subdominio): organizaciones, planes, pruebas, suspensiones.
+
+**Marca por organización.** El tema base es un diseño neutro y moderno, el de la prueba de 15 días. Al cargar, la app pide la marca de la organización y la aplica como variables CSS (`--primary`, `--secondary`, `--radius`, fuente, logo). shadcn/ui ya usa esas variables, así que adaptar una organización es cargar su logo y sus colores en el panel, sin tocar código. El sistema valida el contraste de los colores para que el texto se lea.
+
+**Instalable.** Es una PWA: se instala en la pantalla de inicio, abre a pantalla completa y recibe push. El sitio público (fase 3) se genera aparte como páginas estáticas para que Google lo indexe bien.
+
+## 7. Seguridad y privacidad (Ley 8968)
+
+- **Aislamiento:** RLS en todas las tablas de organización, llaves foráneas compuestas con `organization_id` y pruebas automáticas que intentan leer y escribir en otra organización.
+- **Portal del cliente:** una política restrictiva adicional hace que un cliente solo vea filas con su propio `client_id`, aunque la API se equivoque.
+- **Consentimiento:** textos versionados y cada decisión guardada con fecha, medio e IP. Fotos e IA exigen su consentimiento específico.
+- **Cifrado en tránsito:** HTTPS en todo; HSTS.
+- **Cifrado en reposo:** disco de la base y respaldos cifrados (lo da el proveedor de hosting); archivos privados en el almacenamiento.
+- **Cifrado de columna:** cédula y secretos de segundo factor con AES-256-GCM en la aplicación (llave fuera de la base). La cédula guarda además un HMAC para buscar duplicados sin descifrar.
+- **Bitácora:** de solo inserción; la app no puede editarla ni borrarla. Registra cambios, lecturas de expediente y fotos, exportaciones, accesos fallidos y cambios de permisos.
+- **Derechos del titular:** acceso, rectificación, supresión y exportación con registro y plazo de respuesta.
+- **Suspensión:** cambia el estado de la organización, bloquea el acceso y no borra nada. Al cancelar se ofrece exportación y se aplica la política de conservación que se defina.
+- **IA:** solo con consentimiento; se envía lo mínimo necesario; el resultado es un borrador que el profesional revisa. No diagnostica.
+- **Contraseñas y sesiones:** argon2id, bloqueo tras intentos fallidos, segundo factor para profesionales (fase 2), límite de peticiones en acceso y registro.
+
+## 8. Rendimiento: reglas que no se rompen
+
+1. Toda tabla de organización tiene índices que empiezan por `organization_id`, y luego cliente y fecha cuando aplica.
+2. Listas largas se paginan por cursor (keyset: "dame los 50 siguientes después de esta fecha"), nunca con `OFFSET`.
+3. Los reportes leen tablas de resumen (`daily_adherence`) o índices de series (`measurement_values`, `questionnaire_answers`), nunca recorren el historial crudo.
+4. Nada de `count(*)` sobre tablas grandes para límites o contadores: se usan `organization_usage` y contadores mantenidos.
+5. Tablas que crecen sin fin (checklist, bitácora, mensajes, notificaciones) están particionadas por mes. Consultar "este mes" solo toca una partición, y archivar datos viejos es desconectar una partición, no un `DELETE` masivo.
+6. Sin consultas N+1: el repositorio trae los hijos de un plan en una sola consulta por nivel.
+7. Toda consulta nueva sobre una tabla grande lleva su `EXPLAIN` en el PR.
+8. `pg_stat_statements` activo en producción para ver las consultas más pesadas.
+9. Cuando haga falta: PgBouncer delante de Postgres y una réplica de lectura para reportes.
+
+## 9. Respaldos y continuidad
+
+- Postgres administrado con respaldo diario y recuperación a cualquier minuto (PITR) de al menos 7 días; en la opción B se documenta pgBackRest.
+- Almacenamiento de archivos con versionado.
+- Prueba de restauración trimestral.
+- Metas iniciales sugeridas: 99,5 % de disponibilidad mensual, respuestas de la API bajo 300 ms en el 95 % de los casos.
+
+## 10. Fases de trabajo
+
+**Fase 1 · Base del producto:** organizaciones, prueba de 15 días y suspensión manual, cuentas y roles, marca por organización, expediente completo con campos configurables y documentos, consentimiento, consultas, mediciones con cálculos, alimentos, planes alimenticios con PDF, checklist diario del cliente (comidas, agua, suplementos) con adherencia, bitácora.
+
+**Fase 2 · Seguimiento:** entrenamiento (ejercicios, rutinas, sesiones hechas), cuestionario semanal, recordatorios y push, citas, reportes y gráficos, tutorial de porciones, exportación de datos y derechos del titular, segundo factor.
+
+**Fase 3 · Crecimiento:** chat, fotos de progreso, lectura de InBody, sitio público con solicitudes de contacto, IA de apoyo, cobro de mensualidades, dominios propios.
+
+El esquema ya contiene las tablas de las tres fases para que ninguna fase obligue a rehacer otra; las migraciones de cada fase solo crean lo suyo.
+
+## 11. Decisiones registradas
+
+| # | Decisión | Estado |
+|---|---|---|
+| D1 | Una base compartida con RLS para el alquiler; el mismo código para instalación independiente | Aprobada |
+| D2 | La cuenta que alquila es una organización con varios profesionales y roles | Aprobada |
+| D3 | Expediente con columnas fijas + campos configurables en JSONB | Aprobada |
+| D4 | Archivos en almacenamiento S3; videos primero como enlaces de YouTube | Aprobada |
+| D5 | PWA con push web y correo de respaldo | Aprobada |
+| D6 | React + Tailwind + shadcn/ui en lugar de Vue | Aprobada |
+| D7 | Tres fases en el orden de la sección 10 | Aprobada |
+| D8 | Drizzle ORM + migraciones SQL a mano | Aprobada |
+| D9 | Cola de trabajos en Postgres (pg-boss), sin Redis al inicio | Aprobada |
+| D10 | Una cuenta por correo, que puede estar en varias organizaciones | Aprobada |
+| D11 | Cifrado de columna solo para cédula y secretos; notas clínicas protegidas por RLS, bitácora y disco cifrado | Aprobada |
+| D12 | Planes alimenticios por intercambios, por menú con alimentos, o ambos; el profesional escoge en cada plan (`meal_plans.plan_type`) | Aprobada |
+| D13 | Nombres de tablas y código en inglés; pantallas y documentación en español | Propuesta |
+
+## 12. Pendientes del documento de requerimientos
+
+Siguen abiertos y no bloquean la fase 1: campos exactos del expediente (se resuelve con campos configurables), formatos de InBody a soportar, reglas de facturación y reactivación, permisos detallados por rol (se propone un catálogo inicial en el código), política de conservación de datos y alcance de la IA.

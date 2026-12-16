@@ -1,0 +1,77 @@
+# CLAUDE.md
+
+Guía para cualquier sesión de Claude (Claude Duet o Claude Code) que trabaje en este repositorio. Léela completa antes de tocar código.
+
+## Qué es
+
+Plataforma web para nutricionistas, entrenadores personales y sus clientes: expediente integral, mediciones con cálculos, planes alimenticios, checklist diario de cumplimiento, rutinas de entrenamiento, cuestionario semanal, recordatorios, reportes, chat e IA de apoyo. Se vende de dos formas con el mismo código:
+
+- **Opción A · Alquiler mensual:** el proveedor paga el hosting; muchas organizaciones en una sola base, separadas por `organization_id` y Row Level Security. Prueba gratis de 15 días.
+- **Opción B · Compra de contado:** instalación independiente con base propia del comprador (`DEPLOYMENT_MODE=standalone`).
+
+Requerimientos: `Requerimientos_Plataforma_Nutricion_Entrenamiento.pdf`, en los archivos del proyecto de Claude Duet (no está en el repo). Arquitectura: [docs/arquitectura.md](docs/arquitectura.md). Base de datos: [docs/base-de-datos.md](docs/base-de-datos.md) y [db/schema.sql](db/schema.sql).
+
+## Estado actual
+
+Diseño en revisión. **No hay código de aplicación todavía.** Siguiente paso tras la aprobación: fase 1 (ver abajo).
+
+## Stack
+
+- Monorepo pnpm: `apps/api` (NestJS), `apps/web` (React + Vite), `packages/shared` (tipos, Zod, permisos, fórmulas).
+- PostgreSQL 16+ con Drizzle ORM y migraciones SQL versionadas en `db/migrations`.
+- Tailwind CSS + shadcn/ui, TanStack Query, React Hook Form, Recharts. PWA con Web Push.
+- Archivos en almacenamiento S3 (MinIO en local). Correo SMTP (Mailpit en local).
+- Trabajos de fondo con pg-boss (cola en Postgres), proceso `apps/api/src/worker.ts`.
+- Local: `docker compose up` levanta Postgres, MinIO y Mailpit.
+
+Los comandos de desarrollo se documentarán aquí cuando exista el código.
+
+## Reglas que no se rompen
+
+### Organizaciones y seguridad
+1. Toda tabla de una organización lleva `organization_id`; su llave primaria es `(organization_id, id)` y sus llaves foráneas son compuestas.
+2. Toda petición corre dentro de una transacción que fija `app.org_id`, `app.user_id` y, en el portal del cliente, `app.client_id`. Nunca se consulta fuera de ese contexto con el rol `sn_app`.
+3. RLS es la segunda barrera, no la única: los servicios igual filtran por organización y permisos.
+4. Solo los módulos `auth`, `platform` y el trabajador usan el rol `sn_system` (sin RLS), y siempre fijan la organización de cada trabajo.
+5. Tabla nueva de organización = política RLS en la misma migración (`app.enable_tenant_rls`) + caso en `db/tests`.
+6. Datos clínicos no se borran: se archivan. La bitácora `audit_log` es de solo inserción.
+7. Fotos de progreso e IA exigen consentimiento vigente del tipo correspondiente.
+8. Nunca registrar en logs datos de salud, cédulas, contraseñas ni tokens.
+
+### Rendimiento
+1. Índices que empiezan por `organization_id` y luego cliente y fecha.
+2. Paginación por cursor (keyset); nunca `OFFSET` en listas que crecen.
+3. Reportes desde tablas de resumen (`daily_adherence`) o índices de series, nunca recorriendo el historial crudo.
+4. Nada de `count(*)` sobre tablas grandes para límites: usar `organization_usage`.
+5. Tablas que crecen sin fin van particionadas por mes.
+6. Sin N+1: cargar hijos por lotes.
+7. Toda consulta nueva sobre una tabla grande lleva su `EXPLAIN` en la descripción del PR.
+
+### Modelo de datos
+- Planes alimenticios y rutinas publicados no se editan en estructura: se crea una versión nueva.
+- Mediciones: una fila por valor en `measurement_values`; una medida nueva es una fila en `metric_definitions`, no una columna.
+- Campos propios de cada profesional: `custom_field_definitions` + columna `custom_fields` (JSONB).
+- Fórmulas (IMC, % grasa, GEB) en `packages/shared`, versionadas; el resultado se guarda con la fórmula usada.
+- Estados como `text` + `CHECK`, no `ENUM`.
+
+### Código
+- Identificadores, tablas y columnas en inglés; textos de pantalla, mensajes de error al usuario y documentación en español (es-CR).
+- Monolito modular: un módulo no consulta tablas de otro; usa su servicio.
+- Validación con Zod compartida entre API y frontend.
+- La marca de cada organización se aplica con variables CSS; nunca colores fijos en componentes.
+- Pruebas: unidades para fórmulas y reglas; API para permisos y aislamiento entre organizaciones.
+
+## Forma de trabajo
+
+- Cada tarea se trabaja en una rama de trabajo y se sube sin preguntar.
+- **Unir a `main` requiere la aprobación de Saul.** Se abre un PR con resumen, decisiones y cómo probar.
+- Al terminar cada tarea: resumen corto de lo hecho y de lo que necesita decisión.
+- Cambios de arquitectura o del modelo de datos se anotan en `docs/arquitectura.md` (tabla de decisiones) en el mismo PR.
+
+## Fases
+
+1. **Base:** organizaciones, prueba y suspensión, cuentas y roles, marca, expediente con campos configurables, consentimiento, consultas, mediciones y cálculos, alimentos, planes alimenticios con PDF, checklist diario y adherencia, bitácora.
+2. **Seguimiento:** entrenamiento, cuestionario semanal, recordatorios y push, citas, reportes, tutorial de porciones, exportación de datos, segundo factor.
+3. **Crecimiento:** chat, fotos de progreso, InBody, sitio público, IA de apoyo, cobro de mensualidades, dominios propios.
+
+Cada tabla de `db/schema.sql` dice su fase en `COMMENT ON TABLE`.
