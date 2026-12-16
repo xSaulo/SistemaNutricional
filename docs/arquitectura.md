@@ -207,11 +207,11 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D5 | PWA con push web y correo de respaldo | Aprobada |
 | D6 | React + Tailwind + shadcn/ui en lugar de Vue | Aprobada |
 | D7 | Tres fases en el orden de la sección 10 | Aprobada |
-| D8 | Drizzle ORM + migraciones SQL a mano | Por confirmar |
-| D9 | Cola de trabajos en Postgres (pg-boss), sin Redis al inicio | Por confirmar |
-| D10 | Una cuenta por correo, que puede estar en varias organizaciones | Por confirmar |
-| D11 | Cifrado de columna solo para cédula y secretos; notas clínicas protegidas por RLS, bitácora y disco cifrado | Por confirmar |
-| D12 | Planes alimenticios por intercambios, por menú con alimentos, o ambos | Por confirmar |
+| D8 | Drizzle ORM + migraciones SQL a mano | Aprobada |
+| D9 | Cola de trabajos en Postgres (pg-boss), sin Redis al inicio | Aprobada |
+| D10 | Una cuenta por correo, que puede estar en varias organizaciones | Aprobada |
+| D11 | Cifrado de columna solo para cédula y secretos; notas clínicas protegidas por RLS, bitácora y disco cifrado | Aprobada |
+| D12 | Planes alimenticios por intercambios, por menú con alimentos, o ambos (el esquema soporta los tres) | Por confirmar |
 | D13 | Nombres de tablas y código en inglés; pantallas y documentación en español | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
