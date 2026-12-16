@@ -61,6 +61,14 @@ describe('Alimentos y planes alimenticios', () => {
     expect(next.body.items[0].name > fruits.body.items[2].name).toBe(true);
   });
 
+  it('trae varios alimentos por id, incluso archivados', async () => {
+    const res = await nutri.get(`/foods?ids=${rice.id},${egg.id}&includeInactive=1`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.items.map((f: FoodDto) => f.name).sort()).toEqual(['Arroz blanco cocido', 'Huevo entero']);
+    expect(res.body.nextCursor).toBeNull();
+    expect((await nutri.get('/foods?ids=no-es-un-id')).status).toBe(400);
+  });
+
   it('los comodines del buscador se toman como texto', async () => {
     const res = await nutri.get(`/foods?q=${encodeURIComponent('%')}`);
     expect(res.status).toBe(200);
@@ -92,6 +100,32 @@ describe('Alimentos y planes alimenticios', () => {
     expect((await other.get(`/foods/${ownFood.id}`)).status).toBe(404);
     expect((await other.get('/foods?q=gallo')).body.items).toHaveLength(0);
     otherFood = (await other.post('/foods', { name: 'Alimento de la otra', kcal100g: 100 })).body;
+  });
+
+  it('la lista mezcla la base y los propios en orden alfabético, sin repetir ni saltarse ninguno', async () => {
+    const seen: FoodDto[] = [];
+    let cursor: string | null = null;
+    for (let i = 0; i < 20; i++) {
+      const res = await nutri.get(`/foods?limit=7${cursor ? `&cursor=${cursor}` : ''}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      seen.push(...res.body.items);
+      cursor = res.body.nextCursor;
+      if (!cursor) break;
+    }
+    expect(cursor).toBeNull();
+    const ids = seen.map((f) => f.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain(ownFood.id);
+    expect(ids).not.toContain(otherFood.id);
+    expect(seen.filter((f) => f.isPlatform)).toHaveLength(40);
+    // "Ñame" o "Ávena" no se van al final: el orden es sin tildes.
+    const plain = seen.map((f) =>
+      f.name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase(),
+    );
+    expect(plain).toEqual([...plain].sort());
   });
 
   it('los alimentos de la plataforma no se editan y el asistente no entra', async () => {

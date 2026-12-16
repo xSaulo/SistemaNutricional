@@ -18,6 +18,8 @@ export function AppShell() {
   const nav = [
     { to: '/app', label: 'Inicio', end: true, show: true },
     { to: '/app/clientes', label: 'Clientes', show: can('clients.read') },
+    { to: '/app/plantillas', label: 'Plantillas', show: can('nutrition.plans.read') },
+    { to: '/app/alimentos', label: 'Alimentos', show: can('nutrition.plans.read') },
     { to: '/app/equipo', label: 'Equipo', show: can('members.read') },
     { to: '/app/configuracion', label: 'Configuración', show: can('organization.manage') || can('roles.manage') },
   ].filter((n) => n.show);
@@ -56,7 +58,10 @@ export function AppShell() {
               to={n.to}
               end={n.end}
               className={({ isActive }) =>
-                cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm', isActive ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')
+                cn(
+                  'whitespace-nowrap border-b-2 px-3 py-2 text-sm',
+                  isActive ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground',
+                )
               }
             >
               {n.label}

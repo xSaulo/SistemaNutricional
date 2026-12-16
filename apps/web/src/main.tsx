@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Permission } from '@sn/shared';
 import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router';
 import { FullPageMessage } from './components/full-page-message';
 import { RequireSession } from './features/auth/require-session';
 import { OrganizationProvider } from './features/organization/organization';
@@ -24,6 +24,9 @@ import { ConsentsSettingsPage } from './pages/settings/consents';
 import { CustomFieldsSettingsPage } from './pages/settings/custom-fields';
 import { RolesSettingsPage } from './pages/settings/roles';
 import { SettingsIndex, SettingsLayout } from './pages/settings/settings-layout';
+import { FoodsPage } from './pages/nutrition/foods';
+import { PrintClientPlanPage, PrintTemplatePage } from './pages/nutrition/print-plan';
+import { TemplatesPage } from './pages/nutrition/templates';
 import { TeamPage } from './pages/team/team';
 import { VerifyEmailPage } from './pages/verify-email';
 
@@ -53,6 +56,8 @@ const router = createBrowserRouter([
       { path: 'clientes', element: guard('clients.read', <ClientsListPage />) },
       { path: 'clientes/nuevo', element: guard('clients.write', <ClientNewPage />) },
       { path: 'clientes/:id', element: guard('clients.read', <ClientDetailPage />) },
+      { path: 'plantillas', element: guard('nutrition.plans.read', <TemplatesPage />) },
+      { path: 'alimentos', element: guard('nutrition.plans.read', <FoodsPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       {
         path: 'configuracion',
@@ -65,6 +70,18 @@ const router = createBrowserRouter([
           { path: 'consentimientos', element: guard('organization.manage', <ConsentsSettingsPage />) },
         ],
       },
+    ],
+  },
+  {
+    path: '/imprimir',
+    element: (
+      <RequireSession kind="member">
+        <Outlet />
+      </RequireSession>
+    ),
+    children: [
+      { path: 'clientes/:clientId/planes/:planId', element: guard('nutrition.plans.read', <PrintClientPlanPage />) },
+      { path: 'plantillas/:id', element: guard('nutrition.plans.read', <PrintTemplatePage />) },
     ],
   },
   {

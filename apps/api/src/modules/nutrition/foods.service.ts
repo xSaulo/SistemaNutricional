@@ -36,8 +36,17 @@ export interface FoodForPlan {
 
 const invalid = (message: string, fields?: Record<string, string>) => new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, message, fields);
 
-function encodeCursor(r: Pick<FoodRow, 'name' | 'id'>): string {
-  return Buffer.from(JSON.stringify([r.name, r.id])).toString('base64url');
+/** El orden de la lista es el nombre sin tildes ni mayúsculas (`search_text`), así "Ñame" no queda al final. */
+function encodeCursor(r: Pick<FoodRow, 'searchText' | 'id'>): string {
+  return Buffer.from(JSON.stringify([r.searchText, r.id])).toString('base64url');
+}
+
+/** El mismo orden que `ORDER BY search_text, id` (intercalación C: por código de cada carácter). */
+function compareKey(a: Pick<FoodRow, 'searchText' | 'id'>, b: Pick<FoodRow, 'searchText' | 'id'>): number {
+  const x = a.searchText ?? '';
+  const y = b.searchText ?? '';
+  if (x !== y) return x < y ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 function decodeCursor(cursor: string): [string, string] | null {
@@ -202,32 +211,64 @@ export class FoodsService {
     return or(isNull(foods.organizationId), eq(foods.organizationId, orgId))!;
   }
 
-  /** Búsqueda por nombre (sin tildes ni mayúsculas), por orden alfabético y con cursor. */
+  /**
+   * Búsqueda por nombre (sin tildes ni mayúsculas), por orden alfabético y con cursor.
+   *
+   * La base de la plataforma y los alimentos propios se leen por separado, cada
+   * uno por su índice parcial ya ordenado, y se mezclan aquí: con un solo
+   * `organization_id IS NULL OR organization_id = …` Postgres termina leyendo
+   * toda la tabla, que crece con los alimentos de todas las organizaciones.
+   */
   async list(actor: Actor, query: FoodListQuery): Promise<Page<Food>> {
-    const conditions = [query.scope === 'own' ? eq(foods.organizationId, actor.orgId) : this.visible(actor.orgId)];
-    if (!query.includeInactive) conditions.push(eq(foods.isActive, true));
+    const groups = await this.groups(actor.orgId);
+    const codeOf = new Map(groups.map((g) => [g.id, g.code]));
+    const common = [];
+    if (!query.includeInactive) common.push(eq(foods.isActive, true));
     // search_text ya está sin tildes y en minúsculas; el índice de trigramas atiende el LIKE.
-    if (query.q) conditions.push(sql`${foods.searchText} LIKE app.normalize_text(${likePattern(query.q)})`);
-    if (query.group) conditions.push(eq(foodGroups.code, query.group));
-    if (query.cursor) {
-      const c = decodeCursor(query.cursor);
-      if (!c) throw invalid('La página pedida no es válida.');
-      conditions.push(sql`(${foods.name}, ${foods.id}) > (${c[0]}, ${c[1]}::uuid)`);
+    if (query.q) common.push(sql`${foods.searchText} LIKE app.normalize_text(${likePattern(query.q)})`);
+    if (query.group) {
+      const g = groups.find((x) => x.code === query.group);
+      if (!g) return { items: [], nextCursor: null };
+      common.push(eq(foods.foodGroupId, g.id));
     }
-    const rows = await this.db
-      .tx()
-      .select({ food: foods, groupCode: foodGroups.code })
-      .from(foods)
-      .leftJoin(foodGroups, eq(foodGroups.id, foods.foodGroupId))
-      .where(and(...conditions))
-      .orderBy(asc(foods.name), asc(foods.id))
-      .limit(query.limit + 1);
-    const page = rows.slice(0, query.limit);
-    const portions = await this.portionsOf(page.map((r) => r.food.id));
+
+    let rows: FoodRow[];
+    if (query.ids) {
+      rows = await this.db
+        .tx()
+        .select()
+        .from(foods)
+        .where(and(this.visible(actor.orgId), inArray(foods.id, query.ids), ...common))
+        .orderBy(asc(foods.searchText), asc(foods.id))
+        .limit(query.ids.length);
+    } else {
+      if (query.cursor) {
+        const c = decodeCursor(query.cursor);
+        if (!c) throw invalid('La página pedida no es válida.');
+        common.push(sql`(${foods.searchText}, ${foods.id}) > (${c[0]}, ${c[1]}::uuid)`);
+      }
+      const scopes = query.scope === 'own' ? [eq(foods.organizationId, actor.orgId)] : [isNull(foods.organizationId), eq(foods.organizationId, actor.orgId)];
+      rows = [];
+      // Una consulta por origen, una después de la otra (la transacción es una sola conexión).
+      for (const scope of scopes) {
+        const part = await this.db
+          .tx()
+          .select()
+          .from(foods)
+          .where(and(scope, ...common))
+          .orderBy(asc(foods.searchText), asc(foods.id))
+          .limit(query.limit + 1);
+        rows.push(...part);
+      }
+      rows.sort((a, b) => compareKey(a, b));
+      rows = rows.slice(0, query.limit + 1);
+    }
+    const page = query.ids ? rows : rows.slice(0, query.limit);
+    const portions = await this.portionsOf(page.map((r) => r.id));
     const last = page[page.length - 1];
     return {
-      items: page.map((r) => this.toFood(r.food, r.groupCode ?? null, portions.get(r.food.id) ?? [])),
-      nextCursor: rows.length > query.limit && last ? encodeCursor(last.food) : null,
+      items: page.map((r) => this.toFood(r, r.foodGroupId ? (codeOf.get(r.foodGroupId) ?? null) : null, portions.get(r.id) ?? [])),
+      nextCursor: !query.ids && rows.length > query.limit && last ? encodeCursor(last) : null,
     };
   }
 

@@ -146,6 +146,20 @@ export const foodListQuerySchema = z.object({
     .enum(['1', '0', 'true', 'false'])
     .optional()
     .transform((v) => v === '1' || v === 'true'),
+  /** Alimentos puntuales, separados por coma (por ejemplo, los de un plan). Ignora el cursor. */
+  ids: z
+    .string()
+    .max(100 * 37)
+    .optional()
+    .transform((v, ctx) => {
+      if (!v) return undefined;
+      const list = [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))];
+      if (list.length > 100 || list.some((x) => !z.uuid().safeParse(x).success)) {
+        ctx.addIssue({ code: 'custom', message: 'La lista de alimentos no es válida.' });
+        return z.NEVER;
+      }
+      return list;
+    }),
   cursor: z.string().max(400).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
