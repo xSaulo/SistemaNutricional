@@ -13,7 +13,13 @@ Requerimientos: `Requerimientos_Plataforma_Nutricion_Entrenamiento.pdf`, en los 
 
 ## Estado actual
 
-Diseño en revisión. **No hay código de aplicación todavía.** Siguiente paso tras la aprobación: fase 1 (ver abajo).
+Fase 1 en construcción, por entregas (un PR cada una):
+
+1. Base del proyecto, migración de fase 1 e inicio de sesión. **En revisión.**
+2. Organizaciones (registro con prueba de 15 días), equipo e invitaciones, marca y clientes.
+3. Expediente y mediciones con cálculos.
+4. Planes alimenticios.
+5. Checklist diario del cliente y adherencia.
 
 ## Stack
 
@@ -24,7 +30,30 @@ Diseño en revisión. **No hay código de aplicación todavía.** Siguiente paso
 - Trabajos de fondo con pg-boss (cola en Postgres), proceso `apps/api/src/worker.ts`.
 - Local: `docker compose up` levanta Postgres, MinIO y Mailpit.
 
-Los comandos de desarrollo se documentarán aquí cuando exista el código.
+Versiones fijas en mayores probadas (decisión D14): NestJS 11, TypeScript 5.9, Vite 7, React Router 7, Vitest 3, Zod 4. Subir una mayor es un PR propio.
+
+### Comandos
+
+```bash
+docker compose up -d                 # Postgres, MinIO, Mailpit
+cp apps/api/.env.example apps/api/.env
+pnpm install && pnpm --filter @sn/shared build
+pnpm db:migrate && pnpm db:seed && pnpm db:seed:demo
+pnpm dev                             # API :3000 y web :5173 → http://demo.localhost:5173
+pnpm typecheck && pnpm test          # las pruebas de la API recrean sistema_nutricional_test
+```
+
+Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el rol `sn_owner` (superusuario, clave `sn_owner_dev`) sirve igual; las pruebas corren `db/docker/init-roles.sql` solas.
+
+### Cómo está armado
+
+- **Base de datos:** `db/schema.sql` es el diseño completo de referencia; lo que se aplica son las migraciones de `db/migrations` (registro en `sn_migrations.applied`, con suma de verificación: una migración aplicada no se edita, se agrega otra). Catálogos en `db/seeds`.
+- **Roles:** la API se conecta con `sn_api` (NOINHERIT). `DatabaseService.asTenant()` abre la transacción con `SET LOCAL ROLE sn_app` y el contexto de organización; `asSystem()` usa `sn_system`. `db.tx()` da la transacción activa; fuera de una transacción no hay permisos.
+- **Peticiones:** `AuthGuard` valida el token (cookie `sn_at` o `Authorization: Bearer`). `TenantInterceptor` abre la transacción con RLS, vuelve a verificar el acceso y revisa `@RequirePermission(...)` y `@AllowKinds(...)`. Rutas sin sesión: `@Public()`.
+- **Organización:** se reconoce por el subdominio (`OrganizationsService.resolveFromHost`).
+- **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.
+- **Pruebas de RLS:** `apps/api/test/rls.test.ts` falla si una tabla con `organization_id` no tiene RLS forzado.
+- **Scripts que usan servicios de Nest** se compilan antes de correr (tsx no emite los metadatos de los decoradores).
 
 ## Reglas que no se rompen
 
@@ -33,7 +62,7 @@ Los comandos de desarrollo se documentarán aquí cuando exista el código.
 2. Toda petición corre dentro de una transacción que fija `app.org_id`, `app.user_id` y, en el portal del cliente, `app.client_id`. Nunca se consulta fuera de ese contexto con el rol `sn_app`.
 3. RLS es la segunda barrera, no la única: los servicios igual filtran por organización y permisos.
 4. Solo los módulos `auth`, `platform` y el trabajador usan el rol `sn_system` (sin RLS), y siempre fijan la organización de cada trabajo.
-5. Tabla nueva de organización = política RLS en la misma migración (`app.enable_tenant_rls`) + caso en `db/tests`.
+5. Tabla nueva de organización = política RLS en la misma migración (`app.enable_tenant_rls`) + caso en `apps/api/test/rls.test.ts` si tiene reglas propias (la revisión general la cubre sola).
 6. Datos clínicos no se borran: se archivan. La bitácora `audit_log` es de solo inserción.
 7. Fotos de progreso e IA exigen consentimiento vigente del tipo correspondiente.
 8. Nunca registrar en logs datos de salud, cédulas, contraseñas ni tokens.

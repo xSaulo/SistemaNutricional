@@ -213,6 +213,15 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D11 | Cifrado de columna solo para cédula y secretos; notas clínicas protegidas por RLS, bitácora y disco cifrado | Aprobada |
 | D12 | Planes alimenticios por intercambios, por menú con alimentos, o ambos; el profesional escoge en cada plan (`meal_plans.plan_type`) | Aprobada |
 | D13 | Nombres de tablas y código en inglés; pantallas y documentación en español | Propuesta |
+| D14 | Versiones fijas en mayores probadas: NestJS 11, TypeScript 5.9, Vite 7, React Router 7, Vitest 3, Zod 4. Se sube de mayor en un PR propio | Propuesta |
+| D15 | Sesión con token de acceso de 15 min y token de renovación rotativo de 30 días, ambos en cookies httpOnly solo del subdominio. Si se reutiliza un token ya rotado se cierran todas las sesiones (con 30 s de gracia para dos pestañas). Bloqueo de 5 intentos por 15 min | Propuesta |
+| D16 | La organización se reconoce por el subdominio (`demo.localhost` en desarrollo). `app.resolve_organization` ignora el puerto. En instalación independiente siempre es la única organización | Propuesta |
+| D17 | La API se conecta con `sn_api` (NOINHERIT, sin permisos propios); cada transacción toma `sn_app` o `sn_system` con `SET LOCAL ROLE` y fija su `statement_timeout` | Propuesta |
+| D18 | **Cambio al modelo de datos:** `user_sessions.session_kind` (`member` o `client`). Una persona que es del equipo y también cliente entra con un perfil y puede cambiar al otro | Aprobada |
+| D19 | `audit_log` es de solo inserción también para `sn_system`. Las particiones mensuales las crea una función `SECURITY DEFINER`; la API la llama al arrancar y una vez al día hasta que exista el trabajador | Propuesta |
+| D20 | Catálogo inicial de permisos y cuatro roles base: dueño (todo), nutricionista, entrenador y asistente (sin datos clínicos). Cada organización puede ajustarlos | Propuesta |
+| D21 | El acceso se vuelve a verificar en cada petición (miembro activo, organización vigente): desactivar a alguien o suspender una organización corta el acceso enseguida, no al vencer el token | Propuesta |
+| D22 | Pruebas de RLS automáticas en `apps/api/test/rls.test.ts`: revisan que toda tabla con `organization_id` tenga RLS forzado y prueban el aislamiento. `db/tests` queda para la prueba manual del esquema de referencia | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
 

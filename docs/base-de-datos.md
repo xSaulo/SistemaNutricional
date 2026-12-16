@@ -95,7 +95,7 @@ erDiagram
 | Tabla | Fase | Para qué |
 |---|---|---|
 | `users` | 1 | Cuenta de acceso; una por correo, global |
-| `user_sessions`, `auth_tokens` | 1 | Sesiones y tokens de un solo uso. Solo el módulo de autenticación |
+| `user_sessions`, `auth_tokens` | 1 | Sesiones (con su perfil: miembro del equipo o cliente, `session_kind`) y tokens de un solo uso. Solo el módulo de autenticación |
 | `specialties` | 1 | Nutrición, entrenamiento y las que vengan |
 | `roles`, `role_permissions` | 1 | Roles por organización y sus permisos |
 | `memberships` | 1 | Profesional o asistente dentro de una organización |

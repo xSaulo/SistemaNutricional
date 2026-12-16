@@ -314,6 +314,7 @@ CREATE TABLE user_sessions (
   id                  uuid PRIMARY KEY DEFAULT app.uuid_v7(),
   user_id             uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   organization_id     uuid REFERENCES organizations(id),
+  session_kind        text NOT NULL DEFAULT 'member' CHECK (session_kind IN ('member','client')),  -- perfil con el que entró
   refresh_token_hash  bytea NOT NULL UNIQUE,      -- SHA-256 del token; el token nunca se guarda
   user_agent          text,
   ip                  inet,
@@ -1807,8 +1808,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, app AS $$
   SELECT o.id, o.slug, o.name, o.status, to_jsonb(b) - 'organization_id'
     FROM organizations o
     LEFT JOIN organization_branding b ON b.organization_id = o.id
-   WHERE o.slug = split_part(lower(p_host), '.', 1)
-      OR o.id = (SELECT d.organization_id FROM organization_domains d WHERE d.hostname = lower(p_host))
+   WHERE o.slug = split_part(split_part(lower(p_host), ':', 1), '.', 1)
+      OR o.id = (SELECT d.organization_id FROM organization_domains d WHERE d.hostname = split_part(lower(p_host), ':', 1))
    LIMIT 1
 $$;
 

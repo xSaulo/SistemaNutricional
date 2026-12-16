@@ -1,0 +1,1139 @@
+-- =============================================================================
+-- Migración 0001 · Fase 1: base del producto
+--
+-- Sale de las secciones de fase 1 de db/schema.sql (40 tablas): plataforma,
+-- identidad y acceso, archivos, expediente, consentimiento, mediciones,
+-- alimentos, planes alimenticios, checklist diario, adherencia y bitácora.
+-- Las tablas de fase 2 y 3 llegan en sus propias migraciones.
+--
+-- El ejecutor de migraciones corre cada archivo dentro de una transacción.
+-- Una migración que ya está en main no se edita: se agrega otra.
+-- =============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;   -- gen_random_uuid, digest, hmac
+CREATE EXTENSION IF NOT EXISTS citext;     -- correos sin distinguir mayúsculas
+CREATE EXTENSION IF NOT EXISTS pg_trgm;    -- búsqueda por similitud de texto
+CREATE EXTENSION IF NOT EXISTS btree_gin;  -- GIN compuesto (organization_id + texto)
+CREATE EXTENSION IF NOT EXISTS btree_gist; -- restricción de traslape de citas
+CREATE EXTENSION IF NOT EXISTS unaccent;   -- búsqueda sin tildes
+
+CREATE SCHEMA IF NOT EXISTS app;
+
+-- -----------------------------------------------------------------------------
+-- Roles de base de datos (se crean una vez por servidor)
+--   sn_owner  : dueño de los objetos; corre migraciones.
+--   sn_app    : rol de las peticiones web. Sujeto a RLS. Sin acceso a credenciales.
+--   sn_system : módulo de autenticación, administración de plataforma y procesos
+--               de fondo que cruzan organizaciones (recordatorios). BYPASSRLS.
+-- -----------------------------------------------------------------------------
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sn_owner') THEN
+    CREATE ROLE sn_owner NOLOGIN BYPASSRLS;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sn_app') THEN
+    CREATE ROLE sn_app NOLOGIN NOBYPASSRLS;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sn_system') THEN
+    CREATE ROLE sn_system NOLOGIN BYPASSRLS;
+  END IF;
+END $$;
+
+-- =============================================================================
+-- Funciones auxiliares
+-- =============================================================================
+
+-- UUIDv7: los primeros 48 bits son el milisegundo actual. Los registros nuevos
+-- caen al final del índice (inserciones rápidas) y los ids no se pueden adivinar.
+CREATE OR REPLACE FUNCTION app.uuid_v7() RETURNS uuid
+LANGUAGE sql VOLATILE AS $$
+  SELECT encode(
+    set_bit(set_bit(
+      overlay(uuid_send(gen_random_uuid())
+              PLACING substring(int8send(floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3)
+              FROM 1 FOR 6),
+    52, 1), 53, 1), 'hex')::uuid
+$$;
+
+-- Contexto de la petición. La API hace, dentro de cada transacción:
+--   SELECT set_config('app.org_id', $org, true),
+--          set_config('app.user_id', $user, true),
+--          set_config('app.client_id', $clientOrEmpty, true);
+-- Sin app.org_id las políticas no devuelven filas (falla cerrado).
+CREATE OR REPLACE FUNCTION app.current_org_id() RETURNS uuid
+LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('app.org_id', true), '')::uuid $$;
+
+CREATE OR REPLACE FUNCTION app.current_user_id() RETURNS uuid
+LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('app.user_id', true), '')::uuid $$;
+
+-- Solo tiene valor cuando quien navega es un CLIENTE (paciente) en su portal.
+CREATE OR REPLACE FUNCTION app.current_client_id() RETURNS uuid
+LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('app.client_id', true), '')::uuid $$;
+
+-- Texto normalizado para búsquedas: minúsculas y sin tildes.
+CREATE OR REPLACE FUNCTION app.normalize_text(p text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT lower(public.unaccent('public.unaccent'::regdictionary, coalesce(p, '')))
+$$;
+
+CREATE OR REPLACE FUNCTION app.touch_updated_at() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END $$;
+
+-- Activa RLS de organización en una tabla. Si p_client_scoped, agrega una
+-- política RESTRICTIVA: cuando navega un cliente solo ve sus propias filas.
+CREATE OR REPLACE FUNCTION app.enable_tenant_rls(p_table regclass, p_client_column text DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', p_table);
+  EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', p_table);
+  EXECUTE format(
+    'CREATE POLICY tenant_isolation ON %s
+       USING (organization_id = (SELECT app.current_org_id()))
+       WITH CHECK (organization_id = (SELECT app.current_org_id()))', p_table);
+  IF p_client_column IS NOT NULL THEN
+    EXECUTE format(
+      'CREATE POLICY client_scope ON %s AS RESTRICTIVE
+         USING ((SELECT app.current_client_id()) IS NULL OR %I = (SELECT app.current_client_id()))',
+      p_table, p_client_column);
+  END IF;
+END $$;
+
+-- Catálogos compartidos: organization_id NULL = catálogo de la plataforma.
+-- Todos leen lo global y lo propio; solo se escribe lo propio.
+CREATE OR REPLACE FUNCTION app.enable_catalog_rls(p_table regclass)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', p_table);
+  EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', p_table);
+  EXECUTE format(
+    'CREATE POLICY catalog_read ON %s FOR SELECT
+       USING (organization_id IS NULL OR organization_id = (SELECT app.current_org_id()))', p_table);
+  EXECUTE format(
+    'CREATE POLICY catalog_write ON %s FOR ALL
+       USING (organization_id = (SELECT app.current_org_id()))
+       WITH CHECK (organization_id = (SELECT app.current_org_id()))', p_table);
+END $$;
+
+-- Crea particiones mensuales (mes actual + p_months_ahead). Un trabajo diario
+-- la llama para que siempre existan las particiones de los próximos meses.
+CREATE OR REPLACE FUNCTION app.ensure_monthly_partitions(p_table regclass, p_months_ahead int DEFAULT 3)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  m date;
+BEGIN
+  FOR i IN 0..p_months_ahead LOOP
+    m := (date_trunc('month', now() AT TIME ZONE 'UTC') + make_interval(months => i))::date;
+    EXECUTE format(
+      'CREATE TABLE IF NOT EXISTS %I PARTITION OF %s FOR VALUES FROM (%L) TO (%L)',
+      p_table::text || '_' || to_char(m, 'YYYYMM'), p_table,
+      to_char(m, 'YYYY-MM-DD') || ' 00:00:00+00',
+      to_char((m + interval '1 month')::date, 'YYYY-MM-DD') || ' 00:00:00+00');
+  END LOOP;
+END $$;
+
+-- #############################################################################
+-- 1. PLATAFORMA (proveedor): planes, organizaciones, suscripciones
+-- #############################################################################
+
+CREATE TABLE plans (
+  id              uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  code            text NOT NULL UNIQUE,
+  name            text NOT NULL,
+  description     text,
+  price_monthly   numeric(12,2) NOT NULL DEFAULT 0,
+  currency        char(3) NOT NULL DEFAULT 'USD',
+  trial_days      smallint NOT NULL DEFAULT 15,
+  limits          jsonb NOT NULL DEFAULT '{}',   -- {"max_professionals":3,"max_active_clients":150,"storage_mb":5120,"ai_requests_month":200}
+  features        jsonb NOT NULL DEFAULT '{}',   -- {"training":true,"chat":false,...}
+  is_public       boolean NOT NULL DEFAULT true,
+  is_active       boolean NOT NULL DEFAULT true,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE plans IS 'Fase 1. Planes comerciales del alquiler: precio, límites y módulos.';
+
+CREATE TABLE organizations (
+  id                 uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  slug               citext NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])?$'),
+  name               text NOT NULL,
+  legal_name         text,
+  tax_id             text,
+  country_code       char(2) NOT NULL DEFAULT 'CR',
+  timezone           text NOT NULL DEFAULT 'America/Costa_Rica',
+  locale             text NOT NULL DEFAULT 'es-CR',
+  currency           char(3) NOT NULL DEFAULT 'CRC',
+  status             text NOT NULL DEFAULT 'trial'
+                     CHECK (status IN ('trial','active','past_due','suspended','cancelled','archived')),
+  trial_ends_at      timestamptz,
+  suspended_at       timestamptz,
+  suspension_reason  text,
+  settings           jsonb NOT NULL DEFAULT '{}',  -- inicio de semana, meta de agua por defecto, hora de cierre del día...
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  updated_at         timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE organizations IS 'Fase 1. Inquilino: la empresa o profesional que alquila. Un nutricionista solo es una organización de una persona. Suspender cambia status y nunca borra datos.';
+CREATE INDEX organizations_status_idx ON organizations (status);
+
+CREATE TABLE organization_branding (
+  organization_id  uuid PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  display_name     text,
+  logo_file_id     uuid,
+  favicon_file_id  uuid,
+  primary_color    text CHECK (primary_color ~ '^#[0-9a-fA-F]{6}$'),
+  secondary_color  text CHECK (secondary_color ~ '^#[0-9a-fA-F]{6}$'),
+  accent_color     text CHECK (accent_color ~ '^#[0-9a-fA-F]{6}$'),
+  font_family      text,
+  theme            jsonb NOT NULL DEFAULT '{}',   -- tokens extra del tema (radio de bordes, modo oscuro...)
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE organization_branding IS 'Fase 1. Logo y colores de cada organización; el frontend los aplica como variables CSS. Sin fila = tema base de prueba.';
+
+CREATE TABLE organization_usage (
+  organization_id    uuid PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  professionals      int NOT NULL DEFAULT 0,
+  active_clients     int NOT NULL DEFAULT 0,
+  storage_bytes      bigint NOT NULL DEFAULT 0,
+  ai_requests_month  int NOT NULL DEFAULT 0,
+  usage_month        date NOT NULL DEFAULT date_trunc('month', now())::date,
+  updated_at         timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE organization_usage IS 'Fase 1. Contadores para validar límites del plan sin hacer count(*) sobre tablas grandes.';
+
+CREATE TABLE organization_sequences (
+  organization_id  uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name             text NOT NULL,             -- 'client_code', 'invoice_number'
+  next_value       bigint NOT NULL DEFAULT 1,
+  PRIMARY KEY (organization_id, name)
+);
+COMMENT ON TABLE organization_sequences IS 'Fase 1. Consecutivos por organización (número de expediente). UPDATE ... RETURNING, sin una secuencia por inquilino.';
+
+CREATE TABLE subscriptions (
+  organization_id       uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  id                    uuid NOT NULL DEFAULT app.uuid_v7(),
+  plan_id               uuid NOT NULL REFERENCES plans(id),
+  status                text NOT NULL
+                        CHECK (status IN ('trialing','active','past_due','suspended','cancelled','expired')),
+  billing_cycle         text NOT NULL DEFAULT 'monthly' CHECK (billing_cycle IN ('monthly','annual')),
+  price                 numeric(12,2) NOT NULL,
+  currency              char(3) NOT NULL,
+  trial_starts_at       timestamptz,
+  trial_ends_at         timestamptz,
+  current_period_start  timestamptz,
+  current_period_end    timestamptz,
+  cancel_at             timestamptz,
+  cancelled_at          timestamptz,
+  external_ref          text,
+  notes                 text,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id)
+);
+COMMENT ON TABLE subscriptions IS 'Fase 1. Suscripción de la organización: prueba de 15 días, activa, morosa, suspendida. En fase 1 el proveedor la gestiona a mano; el cobro automático es fase 3.';
+CREATE UNIQUE INDEX subscriptions_one_current_uq ON subscriptions (organization_id)
+  WHERE status IN ('trialing','active','past_due','suspended');
+CREATE INDEX subscriptions_due_idx ON subscriptions (status, current_period_end);
+CREATE INDEX subscriptions_trial_idx ON subscriptions (trial_ends_at) WHERE status = 'trialing';
+
+CREATE TABLE subscription_events (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  subscription_id  uuid NOT NULL,
+  event_type       text NOT NULL CHECK (event_type IN
+                   ('trial_started','trial_extended','activated','payment_received','past_due',
+                    'suspended','reactivated','plan_changed','cancelled','expired')),
+  occurred_at      timestamptz NOT NULL DEFAULT now(),
+  actor_user_id    uuid,
+  details          jsonb NOT NULL DEFAULT '{}',
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, subscription_id) REFERENCES subscriptions(organization_id, id)
+);
+COMMENT ON TABLE subscription_events IS 'Fase 1. Historia de la suscripción (quién suspendió, cuándo se reactivó).';
+CREATE INDEX subscription_events_sub_idx ON subscription_events (organization_id, subscription_id, occurred_at DESC);
+
+-- #############################################################################
+-- 2. IDENTIDAD Y ACCESO
+-- #############################################################################
+
+-- Una persona = una cuenta (un correo), que puede pertenecer a varias
+-- organizaciones como profesional y/o ser cliente en varias.
+CREATE TABLE users (
+  id                  uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  email               citext NOT NULL UNIQUE,
+  password_hash       text,                       -- argon2id; NULL mientras la invitación no se acepta
+  first_name          text NOT NULL,
+  last_name           text NOT NULL,
+  phone               text,
+  avatar_url          text,
+  locale              text NOT NULL DEFAULT 'es-CR',
+  timezone            text NOT NULL DEFAULT 'America/Costa_Rica',
+  status              text NOT NULL DEFAULT 'active' CHECK (status IN ('active','locked','disabled')),
+  email_verified_at   timestamptz,
+  mfa_enabled         boolean NOT NULL DEFAULT false,
+  last_login_at       timestamptz,
+  failed_login_count  smallint NOT NULL DEFAULT 0,
+  locked_until        timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE users IS 'Fase 1. Cuentas de acceso (global, no pertenece a una organización). El rol sn_app no puede leer password_hash.';
+
+CREATE TABLE platform_staff (
+  user_id     uuid PRIMARY KEY REFERENCES users(id),
+  role        text NOT NULL CHECK (role IN ('owner','support','billing')),
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE platform_staff IS 'Fase 1. Administradores de la plataforma (el proveedor).';
+
+CREATE TABLE user_sessions (
+  id                  uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  user_id             uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  organization_id     uuid REFERENCES organizations(id),
+  session_kind        text NOT NULL DEFAULT 'member' CHECK (session_kind IN ('member','client')),  -- perfil con el que entró
+  refresh_token_hash  bytea NOT NULL UNIQUE,      -- SHA-256 del token; el token nunca se guarda
+  user_agent          text,
+  ip                  inet,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  last_used_at        timestamptz NOT NULL DEFAULT now(),
+  expires_at          timestamptz NOT NULL,
+  revoked_at          timestamptz,
+  replaced_by         uuid
+);
+COMMENT ON TABLE user_sessions IS 'Fase 1. Sesiones con refresh token rotativo. Solo el rol sn_system (módulo de autenticación) accede.';
+CREATE INDEX user_sessions_user_idx ON user_sessions (user_id) WHERE revoked_at IS NULL;
+CREATE INDEX user_sessions_expires_idx ON user_sessions (expires_at);
+
+CREATE TABLE auth_tokens (
+  id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  user_id          uuid REFERENCES users(id) ON DELETE CASCADE,
+  organization_id  uuid REFERENCES organizations(id),
+  purpose          text NOT NULL CHECK (purpose IN ('email_verification','password_reset','invitation')),
+  token_hash       bytea NOT NULL UNIQUE,
+  payload          jsonb NOT NULL DEFAULT '{}',
+  expires_at       timestamptz NOT NULL,
+  used_at          timestamptz,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE auth_tokens IS 'Fase 1. Tokens de un solo uso: verificar correo, recuperar contraseña, invitaciones. Solo sn_system.';
+CREATE INDEX auth_tokens_user_idx ON auth_tokens (user_id, purpose) WHERE used_at IS NULL;
+
+CREATE TABLE specialties (
+  code        text PRIMARY KEY,                   -- 'nutrition', 'training', 'psychology'...
+  name        text NOT NULL,
+  is_active   boolean NOT NULL DEFAULT true
+);
+COMMENT ON TABLE specialties IS 'Fase 1. Catálogo global de especialidades. Agregar una especialidad nueva es insertar una fila.';
+
+CREATE TABLE roles (
+  organization_id  uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  key              text NOT NULL,                 -- 'owner','nutritionist','trainer','assistant' o uno propio
+  name             text NOT NULL,
+  description      text,
+  is_system        boolean NOT NULL DEFAULT false,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  UNIQUE (organization_id, key)
+);
+COMMENT ON TABLE roles IS 'Fase 1. Roles por organización. Al crear la organización se copian los roles base; el dueño puede crear otros.';
+
+CREATE TABLE role_permissions (
+  organization_id  uuid NOT NULL,
+  role_id          uuid NOT NULL,
+  permission       text NOT NULL,                 -- catálogo en código: 'clients.read', 'nutrition.plans.write'...
+  PRIMARY KEY (organization_id, role_id, permission),
+  FOREIGN KEY (organization_id, role_id) REFERENCES roles(organization_id, id) ON DELETE CASCADE
+);
+COMMENT ON TABLE role_permissions IS 'Fase 1. Permisos de cada rol. El catálogo de permisos vive en packages/shared.';
+
+CREATE TABLE memberships (
+  organization_id     uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  id                  uuid NOT NULL DEFAULT app.uuid_v7(),
+  user_id             uuid NOT NULL REFERENCES users(id),
+  role_id             uuid NOT NULL,
+  specialty_code      text REFERENCES specialties(code),
+  professional_title  text,                       -- "Lic. en Nutrición"
+  license_number      text,                       -- código del colegio profesional
+  bio                 text,
+  status              text NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','active','disabled')),
+  invited_by          uuid,
+  joined_at           timestamptz,
+  disabled_at         timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  UNIQUE (organization_id, user_id),
+  FOREIGN KEY (organization_id, role_id) REFERENCES roles(organization_id, id)
+);
+COMMENT ON TABLE memberships IS 'Fase 1. Profesionales y personal de la organización con su rol y especialidad.';
+CREATE INDEX memberships_user_idx ON memberships (user_id);
+
+-- #############################################################################
+-- 3. ARCHIVOS (metadatos; el contenido vive en almacenamiento S3/MinIO)
+-- #############################################################################
+
+CREATE TABLE files (
+  organization_id  uuid NOT NULL REFERENCES organizations(id),
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  client_id        uuid,
+  uploaded_by      uuid REFERENCES users(id),
+  purpose          text NOT NULL CHECK (purpose IN ('client_document','progress_photo','device_report',
+                   'exercise_media','branding','plan_pdf','report_pdf','export','message_attachment','consent_evidence')),
+  storage_bucket   text NOT NULL,
+  storage_key      text NOT NULL,                 -- org/{org}/client/{client}/{purpose}/{id}
+  original_name    text,
+  mime_type        text NOT NULL,
+  size_bytes       bigint NOT NULL CHECK (size_bytes >= 0),
+  sha256           bytea,
+  status           text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','ready','quarantined','deleted')),
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  deleted_at       timestamptz,
+  PRIMARY KEY (organization_id, id),
+  UNIQUE (storage_bucket, storage_key)
+);
+COMMENT ON TABLE files IS 'Fase 1. Metadatos de archivos. Subida y descarga con URLs firmadas de corta duración; nunca binarios en la base.';
+CREATE INDEX files_client_idx ON files (organization_id, client_id, purpose, created_at DESC) WHERE client_id IS NOT NULL;
+CREATE INDEX files_pending_idx ON files (created_at) WHERE status = 'pending';
+
+-- #############################################################################
+-- 4. CLIENTES Y EXPEDIENTE
+-- #############################################################################
+
+CREATE TABLE clients (
+  organization_id        uuid NOT NULL REFERENCES organizations(id),
+  id                     uuid NOT NULL DEFAULT app.uuid_v7(),
+  user_id                uuid REFERENCES users(id),   -- NULL hasta que el cliente crea su acceso
+  code                   text NOT NULL,              -- número de expediente por organización
+  first_name             text NOT NULL,
+  last_name              text NOT NULL,
+  search_text            text GENERATED ALWAYS AS (app.normalize_text(first_name || ' ' || last_name)) STORED,
+  birth_date             date,
+  sex                    text CHECK (sex IN ('female','male')),  -- sexo biológico, lo usan las fórmulas
+  gender_identity        text,
+  email                  citext,
+  phone                  text,
+  national_id_enc        bytea,                      -- cédula cifrada en la aplicación (AES-256-GCM)
+  national_id_hash       bytea,                      -- HMAC de la cédula, para detectar duplicados sin descifrar
+  city                   text,
+  occupation             text,
+  emergency_contact      jsonb,
+  status                 text NOT NULL DEFAULT 'active'
+                         CHECK (status IN ('prospect','active','paused','discharged','archived')),
+  source                 text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','public_site','import','referral')),
+  primary_membership_id  uuid,
+  tags                   text[] NOT NULL DEFAULT '{}',
+  custom_fields          jsonb NOT NULL DEFAULT '{}',
+  created_by             uuid,
+  updated_by             uuid,
+  created_at             timestamptz NOT NULL DEFAULT now(),
+  updated_at             timestamptz NOT NULL DEFAULT now(),
+  archived_at            timestamptz,
+  PRIMARY KEY (organization_id, id),
+  UNIQUE (organization_id, code),
+  FOREIGN KEY (organization_id, primary_membership_id) REFERENCES memberships(organization_id, id)
+);
+COMMENT ON TABLE clients IS 'Fase 1. Cliente o paciente de la organización (perfil y datos personales). Nunca se borra físicamente; se archiva.';
+CREATE UNIQUE INDEX clients_user_uq ON clients (organization_id, user_id) WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX clients_email_uq ON clients (organization_id, email) WHERE email IS NOT NULL AND archived_at IS NULL;
+CREATE INDEX clients_national_id_idx ON clients (organization_id, national_id_hash) WHERE national_id_hash IS NOT NULL;
+CREATE INDEX clients_search_idx ON clients USING gin (organization_id, search_text gin_trgm_ops);
+CREATE INDEX clients_list_idx ON clients (organization_id, status, last_name, first_name);
+CREATE INDEX clients_primary_prof_idx ON clients (organization_id, primary_membership_id, status);
+CREATE INDEX clients_user_idx ON clients (user_id) WHERE user_id IS NOT NULL;
+
+CREATE TABLE client_care_team (
+  organization_id  uuid NOT NULL,
+  client_id        uuid NOT NULL,
+  membership_id    uuid NOT NULL,
+  role             text NOT NULL DEFAULT 'support' CHECK (role IN ('primary','support')),
+  specialty_code   text REFERENCES specialties(code),
+  assigned_at      timestamptz NOT NULL DEFAULT now(),
+  ended_at         timestamptz,
+  PRIMARY KEY (organization_id, client_id, membership_id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  FOREIGN KEY (organization_id, membership_id) REFERENCES memberships(organization_id, id)
+);
+COMMENT ON TABLE client_care_team IS 'Fase 1. Qué profesionales atienden a cada cliente (nutricionista + entrenador). Base del permiso "solo mis clientes".';
+CREATE INDEX client_care_team_member_idx ON client_care_team (organization_id, membership_id) WHERE ended_at IS NULL;
+
+CREATE TABLE client_intake (
+  organization_id   uuid NOT NULL,
+  client_id         uuid NOT NULL,
+  goals             text[] NOT NULL DEFAULT '{}',   -- 'fat_loss','muscle_gain','health','performance'...
+  goal_notes        text,
+  activity_level    text CHECK (activity_level IN ('sedentary','light','moderate','active','very_active')),
+  sleep_hours       numeric(3,1),
+  stress_level      smallint CHECK (stress_level BETWEEN 1 AND 10),
+  smoking           text CHECK (smoking IN ('no','occasional','yes')),
+  alcohol           text CHECK (alcohol IN ('no','occasional','frequent')),
+  meals_per_day     smallint,
+  water_intake_l    numeric(4,2),
+  eating_habits     jsonb NOT NULL DEFAULT '{}',
+  food_preferences  text,
+  observations      text,                           -- observaciones del profesional
+  custom_fields     jsonb NOT NULL DEFAULT '{}',
+  updated_by        uuid,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, client_id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
+);
+COMMENT ON TABLE client_intake IS 'Fase 1. Objetivos, hábitos y preferencias del cliente (1 a 1 con clients).';
+
+CREATE TABLE client_conditions (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  client_id        uuid NOT NULL,
+  kind             text NOT NULL CHECK (kind IN ('food_allergy','drug_allergy','intolerance','disease',
+                   'personal_history','family_history','injury','surgery','restriction')),
+  name             text NOT NULL,
+  code             text,                           -- alérgeno o código estándar ('gluten','lactose','peanut')
+  severity         text CHECK (severity IN ('mild','moderate','severe','life_threatening')),
+  relationship     text,                           -- antecedente familiar: 'madre', 'padre'...
+  details          text,
+  onset_date       date,
+  resolved_at      date,
+  is_active        boolean NOT NULL DEFAULT true,
+  recorded_by      uuid,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
+);
+COMMENT ON TABLE client_conditions IS 'Fase 1. Alergias, intolerancias, enfermedades, antecedentes, lesiones, cirugías y restricciones. Estructurado para avisar al armar un plan.';
+CREATE INDEX client_conditions_client_idx ON client_conditions (organization_id, client_id, kind) WHERE is_active;
+
+CREATE TABLE client_medications (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  client_id        uuid NOT NULL,
+  kind             text NOT NULL CHECK (kind IN ('medication','supplement')),
+  name             text NOT NULL,
+  dose             text,
+  frequency        text,
+  reason           text,
+  started_on       date,
+  ended_on         date,
+  is_active        boolean NOT NULL DEFAULT true,
+  notes            text,
+  recorded_by      uuid,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
+);
+COMMENT ON TABLE client_medications IS 'Fase 1. Medicamentos y suplementos que el cliente ya toma (los indicados en el plan van en meal_plan_supplements).';
+CREATE INDEX client_medications_client_idx ON client_medications (organization_id, client_id) WHERE is_active;
+
+CREATE TABLE custom_field_definitions (
+  organization_id  uuid NOT NULL REFERENCES organizations(id),
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  entity           text NOT NULL CHECK (entity IN ('client','client_intake','consultation','measurement_session')),
+  key              text NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]{0,62}$'),
+  label            text NOT NULL,
+  field_type       text NOT NULL CHECK (field_type IN ('text','long_text','number','date','boolean','select','multiselect')),
+  options          jsonb,                          -- opciones de select / multiselect
+  unit             text,
+  is_required      boolean NOT NULL DEFAULT false,
+  section          text,
+  sort_order       smallint NOT NULL DEFAULT 0,
+  specialty_code   text REFERENCES specialties(code),
+  archived_at      timestamptz,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  UNIQUE (organization_id, entity, key)
+);
+COMMENT ON TABLE custom_field_definitions IS 'Fase 1. Campos configurables del expediente. Los valores se guardan en la columna custom_fields (jsonb) de la entidad y la API los valida contra esta definición.';
+
+CREATE TABLE consultations (
+  organization_id    uuid NOT NULL,
+  id                 uuid NOT NULL DEFAULT app.uuid_v7(),
+  client_id          uuid NOT NULL,
+  membership_id      uuid NOT NULL,
+  specialty_code     text REFERENCES specialties(code),
+  appointment_id     uuid,
+  consultation_type  text NOT NULL DEFAULT 'follow_up' CHECK (consultation_type IN ('initial','follow_up','control','other')),
+  occurred_at        timestamptz NOT NULL,
+  duration_min       smallint,
+  reason             text,
+  notes              text,
+  assessment         text,
+  plan_notes         text,
+  next_visit_on      date,
+  custom_fields      jsonb NOT NULL DEFAULT '{}',
+  closed_at          timestamptz,                  -- cerrada: ya no se edita, solo se agregan notas
+  created_by         uuid,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  updated_at         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  FOREIGN KEY (organization_id, membership_id) REFERENCES memberships(organization_id, id)
+);
+COMMENT ON TABLE consultations IS 'Fase 1. Historial de consultas. El cliente no ve las notas del profesional.';
+CREATE INDEX consultations_client_idx ON consultations (organization_id, client_id, occurred_at DESC);
+CREATE INDEX consultations_member_idx ON consultations (organization_id, membership_id, occurred_at DESC);
+
+CREATE TABLE client_documents (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  client_id        uuid NOT NULL,
+  file_id          uuid NOT NULL,
+  category         text NOT NULL CHECK (category IN ('lab_result','medical_report','consent','device_report','other')),
+  title            text NOT NULL,
+  document_date    date,
+  notes            text,
+  uploaded_by      uuid,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  deleted_at       timestamptz,
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  FOREIGN KEY (organization_id, file_id) REFERENCES files(organization_id, id)
+);
+COMMENT ON TABLE client_documents IS 'Fase 1. Documentos adjuntos al expediente (exámenes, referencias).';
+CREATE INDEX client_documents_client_idx ON client_documents (organization_id, client_id, created_at DESC) WHERE deleted_at IS NULL;
+
+-- Consentimiento informado (Ley 8968: datos sensibles requieren consentimiento expreso).
+CREATE TABLE consent_documents (
+  id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  organization_id  uuid REFERENCES organizations(id),   -- NULL = plantilla de la plataforma
+  kind             text NOT NULL CHECK (kind IN ('data_processing','sensitive_data','progress_photos',
+                   'ai_processing','communications','terms')),
+  version          int NOT NULL,
+  title            text NOT NULL,
+  body_md          text NOT NULL,
+  effective_from   date NOT NULL,
+  published_at     timestamptz,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE consent_documents IS 'Fase 1. Textos de consentimiento versionados. Un texto publicado no se edita: se publica una versión nueva.';
+CREATE UNIQUE INDEX consent_documents_version_uq
+  ON consent_documents (coalesce(organization_id, '00000000-0000-0000-0000-000000000000'::uuid), kind, version);
+
+CREATE TABLE client_consents (
+  organization_id      uuid NOT NULL,
+  id                   uuid NOT NULL DEFAULT app.uuid_v7(),
+  client_id            uuid NOT NULL,
+  consent_document_id  uuid NOT NULL REFERENCES consent_documents(id),
+  kind                 text NOT NULL,             -- copia de consent_documents.kind para consultar rápido
+  granted              boolean NOT NULL,
+  decided_at           timestamptz NOT NULL DEFAULT now(),
+  revoked_at           timestamptz,
+  method               text NOT NULL CHECK (method IN ('web','in_person','paper')),
+  recorded_by          uuid,
+  ip                   inet,
+  user_agent           text,
+  evidence_file_id     uuid,
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  FOREIGN KEY (organization_id, evidence_file_id) REFERENCES files(organization_id, id)
+);
+COMMENT ON TABLE client_consents IS 'Fase 1. Cada decisión de consentimiento del cliente (otorgar o revocar). El estado vigente es la última por tipo.';
+CREATE INDEX client_consents_current_idx ON client_consents (organization_id, client_id, kind, decided_at DESC);
+
+-- #############################################################################
+-- 5. MEDICIONES Y CÁLCULOS
+-- #############################################################################
+
+CREATE TABLE metric_definitions (
+  id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  organization_id  uuid REFERENCES organizations(id),   -- NULL = métrica estándar de la plataforma
+  code             text NOT NULL,                 -- 'weight','height','bmi','body_fat_pct','waist','triceps_skinfold'...
+  name             text NOT NULL,
+  category         text NOT NULL CHECK (category IN ('anthropometry','body_composition','circumference',
+                   'skinfold','diameter','vital','biochemical','performance','energy')),
+  unit             text NOT NULL,                 -- 'kg','cm','mm','%','kcal','mg/dL'
+  decimals         smallint NOT NULL DEFAULT 1,
+  min_value        numeric,
+  max_value        numeric,
+  is_calculated    boolean NOT NULL DEFAULT false,
+  formula_code     text,                          -- 'bmi','mifflin_st_jeor','durnin_womersley'... (en packages/shared)
+  display_order    smallint NOT NULL DEFAULT 0,
+  is_active        boolean NOT NULL DEFAULT true,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE metric_definitions IS 'Fase 1. Catálogo de mediciones. Agregar una medición (o un campo de InBody) es una fila, no una columna nueva.';
+CREATE UNIQUE INDEX metric_definitions_code_uq
+  ON metric_definitions (coalesce(organization_id, '00000000-0000-0000-0000-000000000000'::uuid), code);
+
+CREATE TABLE measurement_sessions (
+  organization_id      uuid NOT NULL,
+  id                   uuid NOT NULL DEFAULT app.uuid_v7(),
+  client_id            uuid NOT NULL,
+  membership_id        uuid,
+  consultation_id      uuid,
+  measured_at          timestamptz NOT NULL,
+  source               text NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','device_report','client_self')),
+  device_report_id     uuid,
+  formula_set_version  text NOT NULL DEFAULT '1',  -- versión de las fórmulas usadas para los cálculos
+  notes                text,
+  custom_fields        jsonb NOT NULL DEFAULT '{}',
+  created_by           uuid,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  FOREIGN KEY (organization_id, membership_id) REFERENCES memberships(organization_id, id),
+  FOREIGN KEY (organization_id, consultation_id) REFERENCES consultations(organization_id, id)
+);
+COMMENT ON TABLE measurement_sessions IS 'Fase 1. Una toma de medidas (evaluación) en una fecha.';
+CREATE INDEX measurement_sessions_client_idx ON measurement_sessions (organization_id, client_id, measured_at DESC);
+
+CREATE TABLE measurement_values (
+  organization_id  uuid NOT NULL,
+  session_id       uuid NOT NULL,
+  metric_id        uuid NOT NULL REFERENCES metric_definitions(id),
+  client_id        uuid NOT NULL,                 -- copia de la sesión: gráficos sin JOIN
+  measured_at      timestamptz NOT NULL,          -- copia de la sesión: gráficos sin JOIN
+  value            numeric(12,4) NOT NULL,
+  is_calculated    boolean NOT NULL DEFAULT false,
+  formula_code     text,
+  PRIMARY KEY (organization_id, session_id, metric_id),
+  FOREIGN KEY (organization_id, session_id) REFERENCES measurement_sessions(organization_id, id) ON DELETE CASCADE
+);
+COMMENT ON TABLE measurement_values IS 'Fase 1. Un valor por medición. Medidos e indicadores calculados (IMC, % grasa, GEB) se guardan igual, con la fórmula usada.';
+-- Evolución de una métrica de un cliente y su último valor: solo índice, sin JOIN.
+CREATE INDEX measurement_values_series_idx
+  ON measurement_values (organization_id, client_id, metric_id, measured_at DESC) INCLUDE (value);
+
+-- Mantiene measured_at y client_id de measurement_values iguales a los de la sesión.
+CREATE OR REPLACE FUNCTION app.sync_measurement_values() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.measured_at IS DISTINCT FROM OLD.measured_at OR NEW.client_id IS DISTINCT FROM OLD.client_id THEN
+    UPDATE measurement_values
+       SET measured_at = NEW.measured_at, client_id = NEW.client_id
+     WHERE organization_id = NEW.organization_id AND session_id = NEW.id;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER measurement_sessions_sync AFTER UPDATE ON measurement_sessions
+  FOR EACH ROW EXECUTE FUNCTION app.sync_measurement_values();
+
+-- #############################################################################
+-- 6. NUTRICIÓN: alimentos y planes alimenticios
+-- #############################################################################
+
+CREATE TABLE food_groups (
+  id                 uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  organization_id    uuid REFERENCES organizations(id),
+  code               text NOT NULL,               -- 'dairy','starch','protein','fat','fruit','vegetable','sugar'
+  name               text NOT NULL,
+  exchange_kcal      numeric(7,2),                -- aporte de 1 intercambio (porción)
+  exchange_protein_g numeric(7,2),
+  exchange_carbs_g   numeric(7,2),
+  exchange_fat_g     numeric(7,2),
+  sort_order         smallint NOT NULL DEFAULT 0,
+  created_at         timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE food_groups IS 'Fase 1. Grupos del sistema de intercambios (porciones por grupo).';
+CREATE UNIQUE INDEX food_groups_code_uq
+  ON food_groups (coalesce(organization_id, '00000000-0000-0000-0000-000000000000'::uuid), code);
+
+CREATE TABLE foods (
+  id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  organization_id  uuid REFERENCES organizations(id),   -- NULL = base de alimentos de la plataforma
+  food_group_id    uuid REFERENCES food_groups(id),
+  name             text NOT NULL,
+  search_text      text GENERATED ALWAYS AS (app.normalize_text(name)) STORED,
+  brand            text,
+  source           text NOT NULL DEFAULT 'custom',  -- tabla de composición de origen
+  source_ref       text,
+  kcal_100g        numeric(8,2),
+  protein_g_100g   numeric(8,2),
+  carbs_g_100g     numeric(8,2),
+  fat_g_100g       numeric(8,2),
+  fiber_g_100g     numeric(8,2),
+  sugar_g_100g     numeric(8,2),
+  sodium_mg_100g   numeric(8,2),
+  nutrients        jsonb NOT NULL DEFAULT '{}',    -- micronutrientes
+  allergen_codes   text[] NOT NULL DEFAULT '{}',   -- se cruzan con client_conditions.code
+  is_active        boolean NOT NULL DEFAULT true,
+  created_by       uuid,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE foods IS 'Fase 1. Alimentos con su composición por 100 g. Catálogo global más los alimentos propios de cada organización.';
+CREATE INDEX foods_search_idx ON foods USING gin (search_text gin_trgm_ops);
+CREATE INDEX foods_org_idx ON foods (organization_id) WHERE organization_id IS NOT NULL;
+CREATE INDEX foods_allergens_idx ON foods USING gin (allergen_codes);
+
+CREATE TABLE food_portions (
+  id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  food_id          uuid NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
+  organization_id  uuid REFERENCES organizations(id),
+  name             text NOT NULL,                 -- '1 taza', '1 cucharada', '1 unidad mediana'
+  grams            numeric(8,2) NOT NULL,
+  is_default       boolean NOT NULL DEFAULT false
+);
+COMMENT ON TABLE food_portions IS 'Fase 1. Medidas caseras de cada alimento en gramos.';
+CREATE INDEX food_portions_food_idx ON food_portions (food_id);
+
+CREATE TABLE meal_plans (
+  organization_id   uuid NOT NULL,
+  id                uuid NOT NULL DEFAULT app.uuid_v7(),
+  client_id         uuid,                          -- NULL = plantilla reutilizable
+  is_template       boolean NOT NULL DEFAULT false,
+  title             text NOT NULL,
+  status            text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','archived')),
+  plan_type         text NOT NULL DEFAULT 'mixed' CHECK (plan_type IN ('exchanges','menu','mixed')),
+  valid_from        date,
+  valid_to          date,
+  energy_kcal       numeric(7,1),
+  protein_g         numeric(7,1),
+  carbs_g           numeric(7,1),
+  fat_g             numeric(7,1),
+  water_goal_ml     int,
+  notes             text,                          -- indicaciones generales
+  based_on_plan_id  uuid,                          -- de qué plan o plantilla salió
+  version           int NOT NULL DEFAULT 1,
+  created_by        uuid,
+  published_at      timestamptz,
+  archived_at       timestamptz,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  CHECK (is_template = (client_id IS NULL)),
+  CHECK (NOT is_template OR status <> 'active')
+);
+COMMENT ON TABLE meal_plans IS 'Fase 1. Plan alimenticio. Un plan publicado no cambia de estructura: cambios grandes crean una versión nueva y la anterior queda en el historial.';
+CREATE UNIQUE INDEX meal_plans_one_active_uq ON meal_plans (organization_id, client_id) WHERE status = 'active';
+CREATE INDEX meal_plans_client_idx ON meal_plans (organization_id, client_id, created_at DESC) WHERE client_id IS NOT NULL;
+CREATE INDEX meal_plans_templates_idx ON meal_plans (organization_id, title) WHERE is_template;
+
+CREATE TABLE meal_plan_meals (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  meal_plan_id     uuid NOT NULL,
+  meal_type        text NOT NULL CHECK (meal_type IN ('breakfast','morning_snack','lunch','afternoon_snack',
+                   'dinner','evening_snack','pre_workout','post_workout','other')),
+  name             text NOT NULL,                 -- "Desayuno"
+  sort_order       smallint NOT NULL DEFAULT 0,
+  scheduled_time   time,                          -- hora sugerida, base de los recordatorios
+  days_of_week     smallint NOT NULL DEFAULT 127 CHECK (days_of_week BETWEEN 1 AND 127), -- máscara lun=1 ... dom=64
+  energy_kcal      numeric(7,1),
+  exchanges        jsonb NOT NULL DEFAULT '{}',   -- {"starch":2,"protein":1.5,"fat":1}
+  instructions     text,
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, meal_plan_id) REFERENCES meal_plans(organization_id, id) ON DELETE CASCADE
+);
+COMMENT ON TABLE meal_plan_meals IS 'Fase 1. Tiempos de comida del plan (desayuno, almuerzo...). Cada uno es una casilla del checklist diario.';
+CREATE INDEX meal_plan_meals_plan_idx ON meal_plan_meals (organization_id, meal_plan_id, sort_order);
+
+CREATE TABLE meal_plan_options (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  meal_id          uuid NOT NULL,
+  label            text NOT NULL,                 -- "Opción 1"
+  sort_order       smallint NOT NULL DEFAULT 0,
+  notes            text,
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, meal_id) REFERENCES meal_plan_meals(organization_id, id) ON DELETE CASCADE
+);
+COMMENT ON TABLE meal_plan_options IS 'Fase 1. Opciones intercambiables de un mismo tiempo de comida.';
+CREATE INDEX meal_plan_options_meal_idx ON meal_plan_options (organization_id, meal_id, sort_order);
+
+CREATE TABLE meal_plan_items (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  option_id        uuid NOT NULL,
+  food_id          uuid REFERENCES foods(id),
+  food_portion_id  uuid REFERENCES food_portions(id),
+  description      text,                          -- texto libre si no viene de la base de alimentos
+  quantity         numeric(8,2),
+  unit             text,                          -- 'g','ml','taza','unidad'
+  grams            numeric(8,2),
+  energy_kcal      numeric(7,1),                  -- copia calculada al guardar (el plan no cambia si cambia el alimento)
+  protein_g        numeric(7,1),
+  carbs_g          numeric(7,1),
+  fat_g            numeric(7,1),
+  sort_order       smallint NOT NULL DEFAULT 0,
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, option_id) REFERENCES meal_plan_options(organization_id, id) ON DELETE CASCADE,
+  CHECK (food_id IS NOT NULL OR description IS NOT NULL)
+);
+COMMENT ON TABLE meal_plan_items IS 'Fase 1. Alimentos y cantidades de cada opción.';
+CREATE INDEX meal_plan_items_option_idx ON meal_plan_items (organization_id, option_id, sort_order);
+
+CREATE TABLE meal_plan_supplements (
+  organization_id       uuid NOT NULL,
+  id                    uuid NOT NULL DEFAULT app.uuid_v7(),
+  meal_plan_id          uuid NOT NULL,
+  name                  text NOT NULL,
+  dose                  text,
+  timing_note           text,                     -- "con el desayuno"
+  scheduled_time        time,
+  days_of_week          smallint NOT NULL DEFAULT 127 CHECK (days_of_week BETWEEN 1 AND 127),
+  sort_order            smallint NOT NULL DEFAULT 0,
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, meal_plan_id) REFERENCES meal_plans(organization_id, id) ON DELETE CASCADE
+);
+COMMENT ON TABLE meal_plan_supplements IS 'Fase 1. Suplementos indicados en el plan; cada uno es una casilla del checklist.';
+CREATE INDEX meal_plan_supplements_plan_idx ON meal_plan_supplements (organization_id, meal_plan_id);
+
+-- #############################################################################
+-- 7. CUMPLIMIENTO DIARIO (checklist) y resumen de adherencia
+-- #############################################################################
+
+-- Solo se guarda lo que el cliente marca (no se generan filas pendientes).
+-- Lo pendiente se deduce del plan vigente menos lo marcado.
+CREATE TABLE checklist_entries (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  entry_date       date NOT NULL,                 -- día del cliente en su zona horaria
+  client_id        uuid NOT NULL,
+  item_type        text NOT NULL CHECK (item_type IN ('meal','supplement','water','workout')),
+  ref_id           uuid,                          -- meal_plan_meals.id / meal_plan_supplements.id / routine_sessions.id
+  plan_id          uuid,                          -- meal_plans.id o training_routines.id vigente ese día
+  status           text NOT NULL DEFAULT 'done' CHECK (status IN ('done','skipped')),
+  meal_option_id   uuid,                          -- qué opción del menú comió
+  quantity_ml      int CHECK (quantity_ml > 0),   -- solo agua; puede haber varios registros por día
+  note             text,
+  recorded_at      timestamptz NOT NULL DEFAULT now(),
+  recorded_by      uuid,
+  PRIMARY KEY (organization_id, entry_date, id),
+  CHECK ((item_type = 'water') = (quantity_ml IS NOT NULL)),
+  CHECK (item_type = 'water' OR ref_id IS NOT NULL)
+) PARTITION BY RANGE (entry_date);
+COMMENT ON TABLE checklist_entries IS 'Fase 1. Casillas marcadas por el cliente: comidas, suplementos, agua y entrenamiento. Particionada por mes.';
+CREATE UNIQUE INDEX checklist_entries_once_uq
+  ON checklist_entries (organization_id, client_id, entry_date, item_type, ref_id) WHERE item_type <> 'water';
+CREATE INDEX checklist_entries_client_day_idx ON checklist_entries (organization_id, client_id, entry_date);
+
+-- Una fila por cliente por día. Se actualiza en cada marca y un trabajo nocturno
+-- "cierra el día" (fija lo planificado aunque el cliente no haya marcado nada).
+-- Reportes y tendencias leen de aquí: 365 filas por cliente al año.
+CREATE TABLE daily_adherence (
+  organization_id      uuid NOT NULL,
+  client_id            uuid NOT NULL,
+  day                  date NOT NULL,
+  meal_plan_id         uuid,
+  routine_id           uuid,
+  meals_planned        smallint NOT NULL DEFAULT 0,
+  meals_done           smallint NOT NULL DEFAULT 0,
+  supplements_planned  smallint NOT NULL DEFAULT 0,
+  supplements_done     smallint NOT NULL DEFAULT 0,
+  water_goal_ml        int NOT NULL DEFAULT 0,
+  water_ml             int NOT NULL DEFAULT 0,
+  workouts_planned     smallint NOT NULL DEFAULT 0,
+  workouts_done        smallint NOT NULL DEFAULT 0,
+  score_pct            numeric(5,2),              -- adherencia general del día
+  is_closed            boolean NOT NULL DEFAULT false,
+  updated_at           timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, client_id, day),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
+);
+COMMENT ON TABLE daily_adherence IS 'Fase 1. Resumen diario de adherencia (% comidas, agua, suplementos, entrenos). Los reportes nunca recorren checklist_entries.';
+CREATE INDEX daily_adherence_open_idx ON daily_adherence (day) WHERE NOT is_closed;
+
+
+
+-- #############################################################################
+-- 13. AUDITORÍA (bitácora de cambios y accesos)
+-- #############################################################################
+
+CREATE TABLE audit_log (
+  organization_id  uuid,                          -- NULL = evento de plataforma
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  occurred_at      timestamptz NOT NULL DEFAULT now(),
+  actor_user_id    uuid,
+  actor_type       text NOT NULL DEFAULT 'user' CHECK (actor_type IN ('user','client','platform','system')),
+  action           text NOT NULL CHECK (action IN ('insert','update','delete','read','export','login',
+                   'login_failed','permission_change','consent_change')),
+  entity_type      text NOT NULL,
+  entity_id        uuid,
+  client_id        uuid,                          -- de quién es el dato tocado
+  changes          jsonb,                         -- {"campo":[antes, después]}
+  ip               inet,
+  user_agent       text,
+  request_id       uuid,
+  PRIMARY KEY (occurred_at, id)
+) PARTITION BY RANGE (occurred_at);
+COMMENT ON TABLE audit_log IS 'Fase 1. Bitácora de solo inserción: quién vio o cambió qué dato y cuándo. Particionada por mes; el rol de la app no puede modificarla ni borrarla.';
+CREATE INDEX audit_log_client_idx ON audit_log (organization_id, client_id, occurred_at DESC) WHERE client_id IS NOT NULL;
+CREATE INDEX audit_log_entity_idx ON audit_log (organization_id, entity_type, entity_id, occurred_at DESC);
+CREATE INDEX audit_log_org_idx ON audit_log (organization_id, occurred_at DESC);
+
+-- Disparador genérico: registra cambios de las tablas clínicas con el usuario
+-- tomado de app.user_id. Las lecturas las registra la API.
+CREATE OR REPLACE FUNCTION app.audit_row_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_old jsonb;
+  v_new jsonb;
+  v_row jsonb;
+  v_changes jsonb;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    v_row := to_jsonb(NEW);
+  ELSIF TG_OP = 'UPDATE' THEN
+    v_old := to_jsonb(OLD);
+    v_new := to_jsonb(NEW);
+    v_row := v_new;
+    SELECT jsonb_object_agg(n.key, jsonb_build_array(
+             CASE WHEN n.key LIKE '%\_enc' THEN '"***"'::jsonb ELSE v_old -> n.key END,
+             CASE WHEN n.key LIKE '%\_enc' THEN '"***"'::jsonb ELSE n.value END))
+      INTO v_changes
+      FROM jsonb_each(v_new) AS n
+     WHERE n.key NOT IN ('updated_at', 'search_text')
+       AND (v_old -> n.key) IS DISTINCT FROM n.value;
+    IF v_changes IS NULL THEN
+      RETURN NEW;
+    END IF;
+  ELSE
+    v_row := to_jsonb(OLD);
+  END IF;
+
+  INSERT INTO audit_log (organization_id, actor_user_id, actor_type, action, entity_type, entity_id, client_id, changes)
+  VALUES (
+    (v_row ->> 'organization_id')::uuid,
+    app.current_user_id(),
+    CASE WHEN app.current_client_id() IS NOT NULL THEN 'client' ELSE 'user' END,
+    lower(TG_OP),
+    TG_TABLE_NAME,
+    (v_row ->> 'id')::uuid,
+    CASE WHEN TG_TABLE_NAME = 'clients' THEN (v_row ->> 'id')::uuid ELSE (v_row ->> 'client_id')::uuid END,
+    v_changes);
+  RETURN COALESCE(NEW, OLD);
+END $$;
+
+-- #############################################################################
+-- 14. DISPARADORES updated_at y auditoría
+-- #############################################################################
+
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOR t IN
+    SELECT c.relname
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'updated_at' AND NOT a.attisdropped
+     WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND NOT c.relispartition
+  LOOP
+    EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION app.touch_updated_at()',
+                   t || '_touch', t);
+  END LOOP;
+
+  FOREACH t IN ARRAY ARRAY[
+    'clients','client_care_team','client_intake','client_conditions','client_medications','consultations',
+    'client_documents','client_consents','measurement_sessions','meal_plans',
+    'memberships','role_permissions','subscriptions'
+  ] LOOP
+    EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION app.audit_row_change()',
+                   t || '_audit', t);
+  END LOOP;
+END $$;
+
+-- #############################################################################
+-- 15. ROW LEVEL SECURITY
+-- #############################################################################
+
+-- Tablas de la organización a las que el cliente (paciente) puede llegar:
+-- además del aislamiento por organización, solo ve sus propias filas.
+SELECT app.enable_tenant_rls(t::regclass, 'client_id') FROM unnest(ARRAY[
+  'client_care_team','client_intake','client_conditions','client_medications','consultations',
+  'client_documents','client_consents','measurement_sessions','measurement_values','meal_plans',
+  'checklist_entries','daily_adherence','files'
+]) AS t;
+SELECT app.enable_tenant_rls('clients'::regclass, 'id');
+
+-- Tablas de la organización sin columna de cliente (se leen a través del padre).
+SELECT app.enable_tenant_rls(t::regclass) FROM unnest(ARRAY[
+  'subscriptions','subscription_events','organization_sequences','roles',
+  'role_permissions','memberships','custom_field_definitions','meal_plan_meals','meal_plan_options',
+  'meal_plan_items','meal_plan_supplements','audit_log'
+]) AS t;
+
+-- Tablas 1 a 1 con la organización (la llave es organization_id).
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['organization_branding','organization_usage'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY tenant_isolation ON %I USING (organization_id = (SELECT app.current_org_id())) WITH CHECK (organization_id = (SELECT app.current_org_id()))', t);
+  END LOOP;
+END $$;
+
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organizations FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON organizations USING (id = (SELECT app.current_org_id()));
+
+-- Catálogos: lo global (organization_id NULL) más lo propio.
+SELECT app.enable_catalog_rls(t::regclass) FROM unnest(ARRAY[
+  'consent_documents','metric_definitions','food_groups','foods','food_portions'
+]) AS t;
+
+-- Usuarios: cada quien se ve a sí mismo y a las personas de su organización.
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users FORCE ROW LEVEL SECURITY;
+CREATE POLICY users_visible ON users FOR SELECT USING (
+  id = (SELECT app.current_user_id())
+  OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = users.id AND m.organization_id = (SELECT app.current_org_id()))
+  OR EXISTS (SELECT 1 FROM clients c WHERE c.user_id = users.id AND c.organization_id = (SELECT app.current_org_id()))
+);
+CREATE POLICY users_self_update ON users FOR UPDATE
+  USING (id = (SELECT app.current_user_id())) WITH CHECK (id = (SELECT app.current_user_id()));
+
+-- Resolver la organización por dominio ANTES de iniciar sesión (pantalla de
+-- acceso con logo y colores). Devuelve solo datos públicos.
+-- Fase 1: solo por subdominio (slug). Los dominios propios llegan en fase 3.
+CREATE OR REPLACE FUNCTION app.resolve_organization(p_host text)
+RETURNS TABLE (organization_id uuid, slug citext, name text, status text, branding jsonb)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, app AS $$
+  SELECT o.id, o.slug, o.name, o.status, to_jsonb(b) - 'organization_id'
+    FROM organizations o
+    LEFT JOIN organization_branding b ON b.organization_id = o.id
+   WHERE o.slug = split_part(split_part(lower(p_host), ':', 1), '.', 1)
+   LIMIT 1
+$$;
+
+-- #############################################################################
+-- 16. PERMISOS DE LOS ROLES
+-- #############################################################################
+
+GRANT USAGE ON SCHEMA public, app TO sn_app, sn_system;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA app TO sn_app, sn_system;
+
+-- Crear particiones exige ser dueño de la tabla: la función corre con los
+-- permisos de su dueño (el de las migraciones) y solo el trabajador la llama.
+ALTER FUNCTION app.ensure_monthly_partitions(regclass, int) SECURITY DEFINER SET search_path = public, app;
+REVOKE EXECUTE ON FUNCTION app.ensure_monthly_partitions(regclass, int) FROM PUBLIC, sn_app;
+GRANT EXECUTE ON FUNCTION app.ensure_monthly_partitions(regclass, int) TO sn_system;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sn_system;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sn_app;
+-- Credenciales: solo el módulo de autenticación (sn_system).
+REVOKE ALL ON user_sessions, auth_tokens, platform_staff FROM sn_app;
+-- Datos de la plataforma: la organización los lee, solo el proveedor los cambia.
+REVOKE INSERT, UPDATE, DELETE ON plans, organizations, subscriptions, subscription_events, organization_usage,
+  specialties FROM sn_app;
+-- La bitácora es de solo inserción.
+REVOKE UPDATE, DELETE ON audit_log FROM sn_app;
+REVOKE UPDATE, DELETE ON audit_log FROM sn_system;
+-- users: sin password_hash ni campos de seguridad.
+REVOKE ALL ON users FROM sn_app;
+GRANT SELECT (id, email, first_name, last_name, phone, avatar_url, locale, timezone, status,
+              email_verified_at, mfa_enabled, last_login_at, created_at, updated_at) ON users TO sn_app;
+GRANT UPDATE (first_name, last_name, phone, avatar_url, locale, timezone) ON users TO sn_app;
+
+-- Falla rápido en lugar de dejar una consulta lenta colgada. Ojo: estos valores
+-- solo aplican al iniciar sesión directo con el rol; la API los fija además con
+-- SET LOCAL en cada transacción porque entra con SET ROLE.
+ALTER ROLE sn_app SET statement_timeout = '5s';
+ALTER ROLE sn_app SET idle_in_transaction_session_timeout = '15s';
+
+-- #############################################################################
+-- 17. PARTICIONES INICIALES (un trabajo diario crea las siguientes)
+-- #############################################################################
+
+SELECT app.ensure_monthly_partitions('checklist_entries', 3);
+SELECT app.ensure_monthly_partitions('audit_log', 3);

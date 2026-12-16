@@ -1,0 +1,17 @@
+{
+  "name": "sistema-nutricional",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm --filter @sn/shared build && pnpm -r --parallel --filter @sn/shared --filter @sn/api --filter @sn/web dev",
+    "db:migrate": "pnpm --filter @sn/api db:migrate",
+    "db:seed": "pnpm --filter @sn/api db:seed",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:seed:demo": "pnpm --filter @sn/api db:seed:demo"
+  }
+}
