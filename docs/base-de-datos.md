@@ -235,7 +235,8 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 
 | Pantalla o proceso | Consulta | Índice |
 |---|---|---|
-| Buscar cliente por nombre (sin tildes) | `search_text % 'jose perez'` | `clients_search_idx` (GIN trigram con organización) |
+| Lista de clientes, página por página | `(apellidos, nombre, id) > cursor` en orden `es-x-icu` | `clients_list_idx` |
+| Buscar cliente por nombre, número o correo (sin tildes) | `search_text LIKE '%jose perez%'` | `clients_search_idx` sin RLS; con RLS recorre `clients_list_idx` de la organización (decisión D29) |
 | Lista de "mis clientes" | por profesional | `client_care_team_member_idx` |
 | Gráfico de peso de un cliente | por cliente y métrica | `measurement_values_series_idx` (solo índice) |
 | Plan vigente del cliente | `status = 'active'` | `meal_plans_one_active_uq` |
@@ -247,6 +248,10 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Historial de un cliente en la bitácora | cliente y fecha | `audit_log_client_idx` |
 | Conversación (últimos mensajes) | conversación y fecha | `messages_conversation_idx` |
 | Agenda del profesional | profesional y fecha | `appointments_member_idx` |
+
+### 8.1 Contadores de uso
+
+`organization_usage.professionals` cuenta las membresías que no están desactivadas (incluye invitaciones pendientes) y `active_clients` los clientes sin archivar en estado prospecto, activo o en pausa. Los mantienen los disparadores `memberships_usage` y `clients_usage` (migración 0002), que llaman a `app.bump_usage`: actualiza el contador y, si sube por encima de `app.plan_limit` del plan actual, cancela la operación con el error `plan_limit`. Nadie más puede llamar a `app.bump_usage`.
 
 ## 9. Migraciones
 

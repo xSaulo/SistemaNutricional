@@ -15,8 +15,8 @@ Requerimientos: `Requerimientos_Plataforma_Nutricion_Entrenamiento.pdf`, en los 
 
 Fase 1 en construcción, por entregas (un PR cada una):
 
-1. Base del proyecto, migración de fase 1 e inicio de sesión. **En revisión.**
-2. Organizaciones (registro con prueba de 15 días), equipo e invitaciones, marca y clientes.
+1. Base del proyecto, migración de fase 1 e inicio de sesión. **Unida a `main`.**
+2. Organizaciones (registro con prueba de 15 días), equipo e invitaciones, marca y clientes. **En revisión.**
 3. Expediente y mediciones con cálculos.
 4. Planes alimenticios.
 5. Checklist diario del cliente y adherencia.
@@ -51,6 +51,12 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - **Roles:** la API se conecta con `sn_api` (NOINHERIT). `DatabaseService.asTenant()` abre la transacción con `SET LOCAL ROLE sn_app` y el contexto de organización; `asSystem()` usa `sn_system`. `db.tx()` da la transacción activa; fuera de una transacción no hay permisos.
 - **Peticiones:** `AuthGuard` valida el token (cookie `sn_at` o `Authorization: Bearer`). `TenantInterceptor` abre la transacción con RLS, vuelve a verificar el acceso y revisa `@RequirePermission(...)` y `@AllowKinds(...)`. Rutas sin sesión: `@Public()`.
 - **Organización:** se reconoce por el subdominio (`OrganizationsService.resolveFromHost`).
+- **Registro:** `POST /api/public/signup` en la dirección de la plataforma (`PLATFORM_WEB_URL`, en local `localhost:5173`). La web pregunta `GET /api/public/platform` cuando la dirección no tiene organización.
+- **Invitaciones:** `InvitationsService` (módulo `auth`) crea la cuenta y el enlace en una transacción de sistema; el enlace va a `/aceptar-invitacion?token=`. Al aceptar sin contraseña o sin correo confirmado se elige contraseña nueva y se cierran las sesiones.
+- **Límites del plan:** los disparadores de la migración 0002 mantienen `organization_usage` y lanzan `plan_limit` (409 `plan_limit_reached`). No cuentes filas en el código.
+- **Alcance de clientes:** `ClientsService.scope()`; otros módulos llaman a `clients.assertAccess(actor, clientId)` antes de tocar datos de un cliente.
+- **Archivos:** `StorageService` (controladores `local` y `memory`; S3 en la entrega 3). Las pruebas usan `memory`.
+- **Errores de la base:** `apiErrorFromDb` traduce `plan_limit` y llaves únicas a respuestas 409.
 - **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.
 - **Pruebas de RLS:** `apps/api/test/rls.test.ts` falla si una tabla con `organization_id` no tiene RLS forzado.
 - **Scripts que usan servicios de Nest** se compilan antes de correr (tsx no emite los metadatos de los decoradores).

@@ -102,6 +102,31 @@ export class AuthService {
     return { sessionId, info: this.access.toSessionInfo(grant, kind), accessToken, refreshToken, refreshExpiresAt };
   }
 
+  /**
+   * Abre una sesión para alguien que acaba de probar quién es por otro medio
+   * (aceptar una invitación). Corre dentro de una transacción de sistema activa.
+   */
+  async issueForUser(userId: string, orgId: string, preferred: SessionKind, meta: RequestMeta): Promise<IssuedSession> {
+    const grant = await this.access.evaluate(userId, orgId);
+    if (typeof grant === 'string') throw denialError(grant);
+    const kind = grant.availableKinds.includes(preferred) ? preferred : grant.availableKinds[0]!;
+    await this.users.recordSuccessfulLogin(userId);
+    const issued = await this.issue(grant, kind, meta);
+    await this.audit.record({
+      organizationId: orgId,
+      actorUserId: userId,
+      actorType: kind === 'client' ? 'client' : 'user',
+      action: 'login',
+      entityType: 'user',
+      entityId: userId,
+      clientId: grant.client?.clientId ?? null,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      requestId: meta.requestId,
+    });
+    return issued;
+  }
+
   async login(email: string, password: string, meta: RequestMeta): Promise<IssuedSession> {
     const outcome = await this.db.asSystem(async () => {
       const org = await this.resolveOrg(meta.hostname);

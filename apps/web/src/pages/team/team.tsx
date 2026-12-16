@@ -1,0 +1,201 @@
+import { type InviteMemberInput, inviteMemberSchema, type MemberStatus, type MemberSummary, type RoleSummary, type Specialty } from '@sn/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { FormField } from '@/components/form-field';
+import { PageHeader } from '@/components/page-header';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { useCan } from '@/features/auth/permissions';
+import { useCurrentSession } from '@/features/auth/require-session';
+import { memberName } from '@/features/clients/queries';
+import { api, fieldErrorsOf } from '@/lib/api';
+import { zodFieldErrors } from '@/lib/zod-errors';
+
+const STATUS_LABEL: Record<MemberStatus, string> = { invited: 'Invitación enviada', active: 'Activo', disabled: 'Desactivado' };
+
+/** Equipo de la organización: quién está, con qué rol, e invitaciones. */
+export function TeamPage() {
+  const can = useCan();
+  const session = useCurrentSession();
+  const qc = useQueryClient();
+  const [inviting, setInviting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const members = useQuery({ queryKey: ['members'], queryFn: () => api<MemberSummary[]>('/members') });
+  const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<RoleSummary[]>('/roles') });
+  const manage = can('members.manage');
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['members'] });
+    qc.invalidateQueries({ queryKey: ['roles'] });
+  };
+  const update = useMutation({
+    mutationFn: ({ id, ...body }: { id: string; roleId?: string; status?: 'active' | 'disabled' }) =>
+      api<MemberSummary>(`/members/${id}`, { method: 'PATCH', body }),
+    onSuccess: refresh,
+  });
+  const resend = useMutation({
+    mutationFn: (id: string) => api<void>(`/members/${id}/resend-invitation`, { method: 'POST' }),
+    onSuccess: () => setNotice('Reenviamos la invitación.'),
+  });
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Equipo"
+        description="Nutricionistas, entrenadores y asistentes de la organización."
+        actions={manage && !inviting && <Button onClick={() => setInviting(true)}>Invitar</Button>}
+      />
+      {notice && <Alert tone="info">{notice}</Alert>}
+      {(update.error ?? resend.error) && <Alert>{(update.error ?? resend.error)?.message}</Alert>}
+      {inviting && roles.data && (
+        <InviteForm
+          roles={roles.data}
+          canGrantOwner={session.membership?.roleKey === 'owner'}
+          onDone={(email) => {
+            setInviting(false);
+            if (email) {
+              setNotice(`Le enviamos la invitación a ${email}. El enlace vence en 7 días.`);
+              refresh();
+            }
+          }}
+        />
+      )}
+      {members.error && <Alert>{members.error.message}</Alert>}
+      <Card className="divide-y">
+        {members.data?.map((m) => {
+          const isMe = m.id === session.membership?.id;
+          return (
+            <div key={m.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">
+                  {memberName(m)} {isMe && <span className="text-sm text-muted-foreground">(vos)</span>}
+                </p>
+                <p className="truncate text-sm text-muted-foreground">
+                  {m.email}
+                  {m.professionalTitle ? ` · ${m.professionalTitle}` : ''}
+                </p>
+              </div>
+              <Badge tone={m.status === 'active' ? 'primary' : m.status === 'invited' ? 'accent' : 'danger'} className="self-start sm:self-center">
+                {STATUS_LABEL[m.status]}
+              </Badge>
+              {manage && !isMe && roles.data ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Select
+                    aria-label={`Rol de ${memberName(m)}`}
+                    className="h-9 w-44"
+                    value={m.role.id}
+                    disabled={update.isPending}
+                    onChange={(e) => update.mutate({ id: m.id, roleId: e.target.value })}
+                  >
+                    {roles.data
+                      .filter((r) => r.key !== 'owner' || session.membership?.roleKey === 'owner' || r.id === m.role.id)
+                      .map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                  </Select>
+                  {m.status === 'invited' && (
+                    <Button size="sm" variant="ghost" disabled={resend.isPending} onClick={() => resend.mutate(m.id)}>
+                      Reenviar
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={update.isPending}
+                    onClick={() => {
+                      if (m.status === 'disabled') update.mutate({ id: m.id, status: 'active' });
+                      else if (window.confirm(`¿Desactivar a ${memberName(m)}? Pierde el acceso de inmediato.`)) update.mutate({ id: m.id, status: 'disabled' });
+                    }}
+                  >
+                    {m.status === 'disabled' ? 'Reactivar' : 'Desactivar'}
+                  </Button>
+                </div>
+              ) : (
+                <span className="text-sm text-muted-foreground">{m.role.name}</span>
+              )}
+            </div>
+          );
+        })}
+      </Card>
+    </div>
+  );
+}
+
+function InviteForm({ roles, canGrantOwner, onDone }: { roles: RoleSummary[]; canGrantOwner: boolean; onDone: (email?: string) => void }) {
+  const specialties = useQuery({ queryKey: ['specialties'], queryFn: () => api<Specialty[]>('/specialties'), staleTime: Infinity });
+  const choices = roles.filter((r) => r.key !== 'owner' || canGrantOwner);
+  const [v, setV] = useState({ email: '', firstName: '', lastName: '', roleId: choices.find((r) => r.key === 'nutritionist')?.id ?? choices[0]?.id ?? '', specialtyCode: '', professionalTitle: '' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const invite = useMutation({
+    mutationFn: (input: InviteMemberInput) => api<{ membershipId: string }>('/members/invitations', { method: 'POST', body: input }),
+    onSuccess: (_r, input) => onDone(input.email),
+    onError: (err) => setErrors(fieldErrorsOf(err)),
+  });
+  const field = (key: keyof typeof v) => ({ id: `inv-${key}`, value: v[key], 'aria-invalid': !!errors[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [key]: e.target.value }) });
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = inviteMemberSchema.safeParse(v);
+    if (!parsed.success) return setErrors(zodFieldErrors(parsed.error));
+    setErrors({});
+    invite.mutate(parsed.data);
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Invitar a alguien al equipo</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form className="grid gap-4 sm:grid-cols-2" noValidate onSubmit={submit}>
+          {invite.error && !Object.keys(fieldErrorsOf(invite.error)).length && <Alert className="sm:col-span-2">{invite.error.message}</Alert>}
+          <FormField id="inv-firstName" label="Nombre" error={errors.firstName}>
+            <Input {...field('firstName')} />
+          </FormField>
+          <FormField id="inv-lastName" label="Apellidos" error={errors.lastName}>
+            <Input {...field('lastName')} />
+          </FormField>
+          <FormField id="inv-email" label="Correo" error={errors.email}>
+            <Input type="email" inputMode="email" {...field('email')} />
+          </FormField>
+          <FormField id="inv-roleId" label="Rol" error={errors.roleId}>
+            <Select {...field('roleId')}>
+              {choices.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <FormField id="inv-specialtyCode" label="Especialidad" error={errors.specialtyCode}>
+            <Select {...field('specialtyCode')}>
+              <option value="">Sin indicar</option>
+              {specialties.data?.map((s) => (
+                <option key={s.code} value={s.code}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <FormField id="inv-professionalTitle" label="Título profesional (opcional)" error={errors.professionalTitle}>
+            <Input placeholder="Lic. en Nutrición" {...field('professionalTitle')} />
+          </FormField>
+          <div className="flex justify-end gap-2 sm:col-span-2">
+            <Button type="button" variant="outline" onClick={() => onDone()}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={invite.isPending}>
+              {invite.isPending ? 'Enviando…' : 'Enviar invitación'}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

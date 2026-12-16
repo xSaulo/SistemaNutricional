@@ -15,4 +15,6 @@ export const TEST_ENV: Record<string, string> = {
   MAIL_TRANSPORT: 'memory',
   THROTTLE_DISABLED: 'true',
   COOKIE_SECURE: 'false',
+  STORAGE_DRIVER: 'memory',
+  PLATFORM_WEB_URL: 'http://localhost:5173',
 };

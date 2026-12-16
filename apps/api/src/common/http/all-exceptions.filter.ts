@@ -2,6 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logge
 import { ThrottlerException } from '@nestjs/throttler';
 import { ApiErrorBody, ERROR_CODES } from '@sn/shared';
 import type { Request, Response } from 'express';
+import { apiErrorFromDb } from './db-errors';
 
 function isApiErrorBody(value: unknown): value is ApiErrorBody {
   return typeof value === 'object' && value !== null && 'error' in value && typeof (value as ApiErrorBody).error?.code === 'string';
@@ -25,6 +26,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       res.status(HttpStatus.TOO_MANY_REQUESTS).json({
         error: { code: ERROR_CODES.TOO_MANY_REQUESTS, message: 'Demasiados intentos. Esperá un momento y probá de nuevo.' },
       } satisfies ApiErrorBody);
+      return;
+    }
+
+    const fromDb = apiErrorFromDb(exception);
+    if (fromDb) {
+      res.status(fromDb.getStatus()).json(fromDb.getResponse());
       return;
     }
 

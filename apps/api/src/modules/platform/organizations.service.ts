@@ -21,6 +21,11 @@ export interface OrganizationAccessInfo {
   timezone: string;
 }
 
+/** Dirección pública del logo; el id del archivo en la dirección evita que el navegador muestre uno viejo. */
+export function logoUrl(fileId: string | null): string | null {
+  return fileId ? `/api/public/organization/logo?v=${fileId}` : null;
+}
+
 /** Subdominio de la petición: "clinica-x.tuapp.com" → "clinica-x". */
 export function hostLabel(hostname: string | undefined): string | null {
   if (!hostname) return null;
@@ -59,6 +64,7 @@ export class OrganizationsService {
       secondaryColor: organizationBranding.secondaryColor,
       accentColor: organizationBranding.accentColor,
       fontFamily: organizationBranding.fontFamily,
+      logoFileId: organizationBranding.logoFileId,
     };
     const base = tx
       .select(select)
@@ -87,13 +93,38 @@ export class OrganizationsService {
       timezone: r.timezone,
       branding: {
         displayName: r.displayName,
-        logoUrl: null, // la subida del logo llega con el módulo de marca
+        logoUrl: logoUrl(r.logoFileId),
         primaryColor: r.primaryColor,
         secondaryColor: r.secondaryColor,
         accentColor: r.accentColor,
         fontFamily: r.fontFamily,
       },
     };
+  }
+
+  /** Marca de la organización (sin fila = tema base). */
+  async getBranding(orgId: string): Promise<{
+    displayName: string | null;
+    logoFileId: string | null;
+    primaryColor: string | null;
+    secondaryColor: string | null;
+    accentColor: string | null;
+    fontFamily: string | null;
+  } | null> {
+    const [row] = await this.db
+      .tx()
+      .select({
+        displayName: organizationBranding.displayName,
+        logoFileId: organizationBranding.logoFileId,
+        primaryColor: organizationBranding.primaryColor,
+        secondaryColor: organizationBranding.secondaryColor,
+        accentColor: organizationBranding.accentColor,
+        fontFamily: organizationBranding.fontFamily,
+      })
+      .from(organizationBranding)
+      .where(eq(organizationBranding.organizationId, orgId))
+      .limit(1);
+    return row ?? null;
   }
 
   async getAccessInfo(orgId: string): Promise<OrganizationAccessInfo | null> {

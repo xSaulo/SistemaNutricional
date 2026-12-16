@@ -13,6 +13,9 @@ export const ERROR_CODES = {
   INVALID_TOKEN: 'invalid_token',
   TOO_MANY_REQUESTS: 'too_many_requests',
   NOT_FOUND: 'not_found',
+  CONFLICT: 'conflict',
+  PLAN_LIMIT_REACHED: 'plan_limit_reached',
+  SIGNUP_CLOSED: 'signup_closed',
   INTERNAL: 'internal_error',
 } as const;
 

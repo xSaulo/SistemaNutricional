@@ -1,5 +1,7 @@
 import { trialDaysLeft } from '@sn/shared';
-import { Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useNavigate } from 'react-router';
+import { useCan } from '@/features/auth/permissions';
+import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/button';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
@@ -12,6 +14,13 @@ export function AppShell() {
   const org = useOrganization();
   const logout = useLogout();
   const navigate = useNavigate();
+  const can = useCan();
+  const nav = [
+    { to: '/app', label: 'Inicio', end: true, show: true },
+    { to: '/app/clientes', label: 'Clientes', show: can('clients.read') },
+    { to: '/app/equipo', label: 'Equipo', show: can('members.read') },
+    { to: '/app/configuracion', label: 'Configuración', show: can('organization.manage') || can('roles.manage') },
+  ].filter((n) => n.show);
   const daysLeft = session.organization.status === 'trial' ? trialDaysLeft(session.organization.trialEndsAt) : null;
 
   return (
@@ -40,6 +49,20 @@ export function AppShell() {
             Salir
           </Button>
         </div>
+        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4" aria-label="Secciones">
+          {nav.map((n) => (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              className={({ isActive }) =>
+                cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm', isActive ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')
+              }
+            >
+              {n.label}
+            </NavLink>
+          ))}
+        </nav>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Outlet />

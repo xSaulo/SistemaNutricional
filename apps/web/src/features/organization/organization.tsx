@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { applyBranding } from '@/lib/branding';
-import { OrganizationNotFound } from '@/pages/organization-not-found';
+import { PlatformGate } from '@/features/platform/platform-gate';
 import { FullPageMessage } from '@/components/full-page-message';
 
 const OrganizationContext = createContext<PublicOrganization | null>(null);
@@ -22,7 +22,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   }, [query.data]);
 
   if (query.isPending) return <FullPageMessage title="Cargando…" />;
-  if (query.error instanceof ApiError && query.error.status === 404) return <OrganizationNotFound />;
+  if (query.error instanceof ApiError && query.error.status === 404) return <PlatformGate />;
   if (query.error) return <FullPageMessage title="No pudimos cargar la página" description={query.error.message} />;
   return <OrganizationContext.Provider value={query.data}>{children}</OrganizationContext.Provider>;
 }

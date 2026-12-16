@@ -41,7 +41,9 @@ Cuentas de la demostración (contraseña `Demo12345!`):
 | `nutri@demo.test` | Nutricionista |
 | `cliente@demo.test` | Cliente (portal) |
 
-Los correos (por ejemplo, el de recuperar contraseña) llegan a Mailpit: <http://localhost:8025>.
+Para probar el registro de una organización nueva con 15 días de prueba, abrí <http://localhost:5173> (la dirección de la plataforma, sin subdominio). La organización nueva queda en `http://<dirección>.localhost:5173`.
+
+Los correos (bienvenida, invitaciones, recuperar contraseña) llegan a Mailpit: <http://localhost:8025>. Los logos subidos se guardan en `apps/api/storage/` (no va al repositorio).
 
 ## Pruebas
 
@@ -55,7 +57,7 @@ Las pruebas de la API crean de cero la base `sistema_nutricional_test` en el Pos
 ## Estructura
 
 ```
-apps/api         API en NestJS (inicio de sesión, organizaciones, más módulos por fase)
+apps/api         API en NestJS (acceso, organizaciones, equipo, clientes; más módulos por fase)
 apps/web         Web en React: panel del equipo y portal del cliente
 packages/shared  Esquemas Zod, permisos y reglas compartidas entre API y web
 db/migrations    Migraciones SQL en orden (no se editan una vez aplicadas)

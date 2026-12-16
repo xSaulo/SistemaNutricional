@@ -39,9 +39,14 @@ export function brandingVariables(branding: PublicBranding): Record<string, stri
   return vars;
 }
 
+const BRAND_VARIABLES = ['primary', 'secondary', 'accent'].flatMap((n) => [`--${n}`, `--${n}-foreground`]).concat('--font-brand');
+
 export function applyBranding(branding: PublicBranding, name: string): void {
   const root = document.documentElement;
-  for (const [key, value] of Object.entries(brandingVariables(branding))) root.style.setProperty(key, value);
+  const vars = brandingVariables(branding);
+  // Lo que la organización ya no define vuelve al tema base de index.css.
+  for (const key of BRAND_VARIABLES) if (!(key in vars)) root.style.removeProperty(key);
+  for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value);
   document.title = branding.displayName ?? name;
   const primary = branding.primaryColor;
   if (primary && HEX.test(primary)) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', primary);

@@ -10,6 +10,7 @@ import { HealthController } from './modules/health/health.controller';
 import { IamModule } from './modules/iam/iam.module';
 import { MailModule } from './modules/mail/mail.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { StorageModule } from './modules/storage/storage.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { PlatformModule } from './modules/platform/platform.module';
     DatabaseModule,
     AuditModule,
     MailModule,
+    StorageModule,
     PlatformModule,
     IamModule,
     ClientsModule,
