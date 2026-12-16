@@ -1,11 +1,4 @@
-import {
-  type ClientCreateInput,
-  clientCreateSchema,
-  type ClientDetail,
-  type ClientStatus,
-  CLIENT_STATUS_LABELS,
-  validateCustomFields,
-} from '@sn/shared';
+import { type ClientCreateInput, clientCreateSchema, type ClientDetail, type ClientStatus, CLIENT_STATUS_LABELS, validateCustomFields } from '@sn/shared';
 import { useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
@@ -22,6 +15,7 @@ interface Values {
   firstName: string;
   lastName: string;
   birthDate: string;
+  nationalId: string;
   sex: '' | 'female' | 'male';
   genderIdentity: string;
   email: string;
@@ -42,6 +36,7 @@ function initialValues(client?: ClientDetail): Values {
     firstName: client?.firstName ?? '',
     lastName: client?.lastName ?? '',
     birthDate: client?.birthDate ?? '',
+    nationalId: client?.nationalId ?? '',
     sex: client?.sex ?? '',
     genderIdentity: client?.genderIdentity ?? '',
     email: client?.email ?? '',
@@ -103,6 +98,7 @@ export function ClientForm({
       firstName: values.firstName,
       lastName: values.lastName,
       birthDate: values.birthDate,
+      nationalId: values.nationalId,
       sex: values.sex || null,
       genderIdentity: values.genderIdentity,
       email: values.email,
@@ -139,6 +135,9 @@ export function ClientForm({
           </FormField>
           <FormField id="lastName" label="Apellidos *" error={allErrors.lastName}>
             <Input autoComplete="off" {...text('lastName')} />
+          </FormField>
+          <FormField id="nationalId" label="Cédula o identificación" error={allErrors.nationalId}>
+            <Input autoComplete="off" {...text('nationalId')} />
           </FormField>
           <FormField id="birthDate" label="Fecha de nacimiento" error={allErrors.birthDate}>
             <Input type="date" {...text('birthDate')} />

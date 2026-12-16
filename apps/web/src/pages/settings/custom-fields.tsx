@@ -12,9 +12,20 @@ import { api, fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
 
 /** Campos propios del expediente del cliente (los que cada profesional quiera registrar). */
+const ENTITIES = {
+  client: { label: 'Datos del cliente', hint: 'Aparecen en la ficha de cada cliente, en “Datos adicionales”.' },
+  client_intake: { label: 'Objetivos y hábitos', hint: 'Aparecen en el expediente, en “Objetivos y hábitos”.' },
+  consultation: { label: 'Consultas', hint: 'Aparecen en cada consulta.' },
+} as const;
+type Entity = keyof typeof ENTITIES;
+
 export function CustomFieldsSettingsPage() {
   const qc = useQueryClient();
-  const fields = useQuery({ queryKey: ['custom-fields', 'client', 'all'], queryFn: () => api<CustomFieldDefinition[]>('/custom-fields?entity=client&archived=true') });
+  const [entity, setEntity] = useState<Entity>('client');
+  const fields = useQuery({
+    queryKey: ['custom-fields', entity, 'all'],
+    queryFn: () => api<CustomFieldDefinition[]>(`/custom-fields?entity=${entity}&archived=true`),
+  });
   const [adding, setAdding] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['custom-fields'] });
   const toggle = useMutation({
@@ -22,15 +33,26 @@ export function CustomFieldsSettingsPage() {
     onSuccess: refresh,
   });
 
-  if (fields.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  const picker = (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Parte del expediente">
+      {(Object.keys(ENTITIES) as Entity[]).map((e) => (
+        <Button key={e} size="sm" variant={e === entity ? 'default' : 'outline'} aria-pressed={e === entity} onClick={() => setEntity(e)}>
+          {ENTITIES[e].label}
+        </Button>
+      ))}
+    </div>
+  );
+  if (fields.isPending) return picker;
   if (fields.error) return <Alert>{fields.error.message}</Alert>;
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Aparecen en la ficha de cada cliente, en “Datos adicionales”. Un campo archivado deja de pedirse pero sus datos se conservan.</p>
+      {picker}
+      <p className="text-sm text-muted-foreground">{ENTITIES[entity].hint} Un campo archivado deja de pedirse pero sus datos se conservan.</p>
       {toggle.error && <Alert>{toggle.error.message}</Alert>}
       {adding ? (
         <NewFieldForm
+          entity={entity}
           onDone={() => {
             setAdding(false);
             refresh();
@@ -68,7 +90,7 @@ export function CustomFieldsSettingsPage() {
   );
 }
 
-function NewFieldForm({ onDone }: { onDone: () => void }) {
+function NewFieldForm({ entity, onDone }: { entity: Entity; onDone: () => void }) {
   const [label, setLabel] = useState('');
   const [fieldType, setFieldType] = useState<CustomFieldType>('text');
   const [options, setOptions] = useState('');
@@ -86,7 +108,7 @@ function NewFieldForm({ onDone }: { onDone: () => void }) {
     e.preventDefault();
     const key = suggestSlug(label).replace(/-/g, '_').replace(/^[^a-z]+/, '') || 'campo';
     const parsed = customFieldInputSchema.safeParse({
-      entity: 'client',
+      entity,
       key,
       label,
       fieldType,

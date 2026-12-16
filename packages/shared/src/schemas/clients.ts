@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { isRealDate } from '../dates';
+import { nationalIdSchema } from './records';
 
 export const clientStatusSchema = z.enum(['prospect', 'active', 'paused', 'discharged', 'archived']);
 export type ClientStatus = z.infer<typeof clientStatusSchema>;
@@ -29,7 +31,7 @@ const birthDate = z
   .transform((v) => (v === '' ? null : v))
   .nullable()
   .optional()
-  .refine((v) => v == null || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))), {
+  .refine((v) => v == null || isRealDate(v), {
     error: 'La fecha no es válida.',
   })
   .refine((v) => v == null || (v >= '1900-01-01' && Date.parse(`${v}T00:00:00Z`) <= Date.now()), {
@@ -63,6 +65,7 @@ const clientFields = {
   genderIdentity: text(60),
   email: optionalEmail,
   phone: text(40),
+  nationalId: nationalIdSchema,
   city: text(80),
   occupation: text(120),
   emergencyContact: emergencyContactSchema,
@@ -114,6 +117,8 @@ export interface ClientDetail extends ClientSummary {
   birthDate: string | null;
   sex: 'female' | 'male' | null;
   genderIdentity: string | null;
+  /** Cédula descifrada; solo la reciben quienes pueden ver al cliente. */
+  nationalId: string | null;
   city: string | null;
   occupation: string | null;
   emergencyContact: { name: string; phone: string; relationship: string } | null;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isRealDate } from '../dates';
 
 export const customFieldEntitySchema = z.enum(['client', 'client_intake', 'consultation', 'measurement_session']);
 export type CustomFieldEntity = z.infer<typeof customFieldEntitySchema>;
@@ -106,7 +107,7 @@ export function validateCustomFields(
         break;
       }
       case 'date': {
-        if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) {
+        if (typeof raw !== 'string' || !isRealDate(raw)) {
           errors[def.key] = `${def.label} debe ser una fecha.`;
         } else out[def.key] = raw;
         break;

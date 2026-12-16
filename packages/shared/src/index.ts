@@ -8,3 +8,5 @@ export * from './schemas/team';
 export * from './schemas/branding';
 export * from './schemas/custom-fields';
 export * from './schemas/clients';
+export * from './schemas/records';
+export * from './dates';

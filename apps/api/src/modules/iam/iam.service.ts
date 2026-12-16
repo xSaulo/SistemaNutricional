@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { BASE_ROLES, isPermission, Permission } from '@sn/shared';
 import { DatabaseService } from '../../database/database.service';
-import { memberships, rolePermissions, roles } from '../../database/schema';
+import { memberships, rolePermissions, roles, users } from '../../database/schema';
 
 export interface ActiveMembership {
   membershipId: string;
@@ -96,6 +96,42 @@ export class IamService {
       .where(and(eq(memberships.organizationId, orgId), eq(memberships.userId, userId)))
       .limit(1);
     return row ?? null;
+  }
+
+  /** Nombres de miembros por id de membresía, en una sola consulta (sin N+1). */
+  async namesByMembership(orgId: string, membershipIds: readonly string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(membershipIds)];
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .tx()
+      .select({ id: memberships.id, firstName: users.firstName, lastName: users.lastName })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(eq(memberships.organizationId, orgId), inArray(memberships.id, ids)));
+    return new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()]));
+  }
+
+  /** Nombres de miembros de la organización por id de usuario (quién subió o registró algo). */
+  async namesByUser(orgId: string, userIds: readonly (string | null)[]): Promise<Map<string, string>> {
+    const ids = [...new Set(userIds.filter((v): v is string => !!v))];
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .tx()
+      .select({ id: users.id, firstName: users.firstName, lastName: users.lastName })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(eq(memberships.organizationId, orgId), inArray(memberships.userId, ids)));
+    return new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()]));
+  }
+
+  async findMembershipSpecialty(orgId: string, membershipId: string): Promise<string | null> {
+    const [row] = await this.db
+      .tx()
+      .select({ specialtyCode: memberships.specialtyCode })
+      .from(memberships)
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.id, membershipId)))
+      .limit(1);
+    return row?.specialtyCode ?? null;
   }
 
   async findMembership(orgId: string, membershipId: string): Promise<MembershipRow | null> {

@@ -31,6 +31,8 @@ const envSchema = z.object({
   STORAGE_DRIVER: z.enum(['local', 'memory']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('./storage'),
   STORAGE_BUCKET: z.string().default('sn-files'),
+  // Llave para cifrar datos personales (cédula): 32 bytes en base64. Obligatoria en producción.
+  DATA_ENCRYPTION_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean };

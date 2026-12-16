@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
-import { LOGO_MAX_BYTES, LOGO_MIME_TYPES } from '@sn/shared';
+import { DOCUMENT_MAX_BYTES, DOCUMENT_MIME_TYPES } from '@sn/shared';
 import { AllExceptionsFilter } from './common/http/all-exceptions.filter';
 import { ENV, Env } from './config/env';
 
@@ -17,8 +17,9 @@ export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix('api');
   app.use(helmet());
   app.use(cookieParser());
-  // El logo se sube como el cuerpo crudo de la petición (sin multipart).
-  express.useBodyParser('raw', { type: [...LOGO_MIME_TYPES], limit: LOGO_MAX_BYTES + 1024 });
+  // Logo y documentos se suben como el cuerpo crudo de la petición (sin multipart).
+  // Cada servicio revisa su propio límite y el formato real del archivo.
+  express.useBodyParser('raw', { type: [...DOCUMENT_MIME_TYPES], limit: DOCUMENT_MAX_BYTES + 1024 });
   app.use((req: Request, res: Response, next: NextFunction) => {
     const incoming = req.get('x-request-id');
     req.requestId = incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();
