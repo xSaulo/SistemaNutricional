@@ -217,7 +217,7 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D15 | Sesión con token de acceso de 15 min y token de renovación rotativo de 30 días, ambos en cookies httpOnly solo del subdominio. Si se reutiliza un token ya rotado se cierran todas las sesiones (con 30 s de gracia para dos pestañas). Bloqueo de 5 intentos por 15 min | Propuesta |
 | D16 | La organización se reconoce por el subdominio (`demo.localhost` en desarrollo). `app.resolve_organization` ignora el puerto. En instalación independiente siempre es la única organización | Propuesta |
 | D17 | La API se conecta con `sn_api` (NOINHERIT, sin permisos propios); cada transacción toma `sn_app` o `sn_system` con `SET LOCAL ROLE` y fija su `statement_timeout` | Propuesta |
-| D18 | **Cambio al modelo de datos:** `user_sessions.session_kind` (`member` o `client`). Una persona que es del equipo y también cliente entra con un perfil y puede cambiar al otro | Propuesta |
+| D18 | **Cambio al modelo de datos:** `user_sessions.session_kind` (`member` o `client`). Una persona que es del equipo y también cliente entra con un perfil y puede cambiar al otro | Aprobada |
 | D19 | `audit_log` es de solo inserción también para `sn_system`. Las particiones mensuales las crea una función `SECURITY DEFINER`; la API la llama al arrancar y una vez al día hasta que exista el trabajador | Propuesta |
 | D20 | Catálogo inicial de permisos y cuatro roles base: dueño (todo), nutricionista, entrenador y asistente (sin datos clínicos). Cada organización puede ajustarlos | Propuesta |
 | D21 | El acceso se vuelve a verificar en cada petición (miembro activo, organización vigente): desactivar a alguien o suspender una organización corta el acceso enseguida, no al vencer el token | Propuesta |
