@@ -165,6 +165,10 @@ Las plantillas son planes sin cliente (`is_template`); asignar una plantilla es 
 
 Los ítems guardan una copia de kcal y macros al momento de guardar, para que el plan no cambie si alguien corrige un alimento del catálogo.
 
+Un borrador o una plantilla se guarda completo: cada guardado reemplaza sus hijos (decisión D51). Publicar archiva el plan vigente y le pone fecha final (D52). Los avisos de alergias se calculan al leer el plan (D53).
+
+La base de alimentos de la plataforma está en `db/seeds/0003_alimentos.sql` (D47). Cada organización puede ajustar el aporte de cada intercambio (D48) y crear sus alimentos; los de la plataforma se copian, no se editan (D49).
+
 ### 4.3 Checklist: solo se guarda lo marcado
 No se crean filas "pendientes" cada noche para cada cliente (serían millones de filas inútiles). `checklist_entries` guarda solo lo que el cliente marca; lo pendiente es "lo del plan vigente menos lo marcado". Un índice único parcial impide marcar dos veces la misma comida el mismo día; el agua admite varios registros por día.
 
@@ -247,7 +251,13 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Valores de esas sesiones | `session_id = ANY(...)`, una consulta por página | llave primaria de `measurement_values` (1,3 ms para 10 sesiones) |
 | Gráfico de una medida de un cliente | por cliente y métrica, hasta 500 puntos | `measurement_values_series_idx` (solo índice, 0,3 ms con 1,4 millones de valores) |
 | Último valor de cada medida y última talla | una búsqueda por métrica (`LATERAL ... LIMIT 1`) | `measurement_values_series_idx` (0,2 ms para 34 métricas) |
-| Plan vigente del cliente | `status = 'active'` | `meal_plans_one_active_uq` |
+| Lista de alimentos, página por página | base de la plataforma y propios por separado, `(search_text, id) > cursor` | `foods_list_platform_idx` y `foods_list_org_idx` (0,1 ms y 1,8 ms con 102 000 alimentos; D55) |
+| Buscar alimento sin tildes | `search_text LIKE '%pollo%'` en cada parte | los mismos índices parciales (0,5 ms y 0,7 ms) |
+| Medidas caseras de una página de alimentos | `food_id = ANY(...)`, una consulta | `food_portions_food_idx` |
+| Planes de un cliente | cliente, del más reciente | `meal_plans_client_idx` (0,08 ms con 20 000 planes) |
+| Contenido de un plan | tiempos del plan, luego opciones y líneas de todos sus tiempos con `ANY(...)`: cuatro consultas por plan | `meal_plan_meals_plan_idx`, `meal_plan_options_meal_idx`, `meal_plan_items_option_idx` (1 ms para 36 líneas con 720 000 líneas en total) |
+| ¿La medida casera se usa en un plan? | `food_portion_id = $1 LIMIT 1` | `meal_plan_items_portion_idx` (parcial, migración 0004; 0,03 ms) |
+| Plan vigente del cliente | `status = 'active'` | `meal_plans_one_active_uq` (0,03 ms) |
 | Checklist de hoy | cliente y fecha | `checklist_entries_client_day_idx` (una partición) |
 | Tendencia de adherencia 90 días | cliente y rango de días | llave primaria de `daily_adherence` |
 | Comparar cuestionarios semana a semana | cliente, pregunta y semana | `questionnaire_answers_series_idx` |

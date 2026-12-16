@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
   Condition,
   ConditionInput,
   ConditionUpdate,
+  FOOD_ALERT_KINDS,
   Intake,
   IntakeInput,
   Medication,
@@ -93,6 +94,27 @@ export class RecordsService {
   async activityLevel(orgId: string, clientId: string): Promise<Intake['activityLevel']> {
     const row = await this.intakeRow(orgId, clientId);
     return (row?.activityLevel as Intake['activityLevel']) ?? null;
+  }
+
+  /**
+   * Códigos de alergias, intolerancias y restricciones activas del cliente,
+   * para avisar al armar un plan. Uso interno: quien llama ya verificó el acceso.
+   */
+  async foodAlertCodes(orgId: string, clientId: string): Promise<string[]> {
+    const rows = await this.db
+      .tx()
+      .selectDistinct({ code: clientConditions.code })
+      .from(clientConditions)
+      .where(
+        and(
+          eq(clientConditions.organizationId, orgId),
+          eq(clientConditions.clientId, clientId),
+          eq(clientConditions.isActive, true),
+          inArray(clientConditions.kind, [...FOOD_ALERT_KINDS]),
+          isNotNull(clientConditions.code),
+        ),
+      );
+    return rows.map((r) => r.code).filter((c): c is string => !!c);
   }
 
   private toIntake(row: typeof clientIntake.$inferSelect | null): Intake {

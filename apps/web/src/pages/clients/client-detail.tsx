@@ -17,6 +17,7 @@ import { ConsultationsSection } from '@/features/records/consultations-section';
 import { DocumentsSection } from '@/features/records/documents-section';
 import { IntakeSection } from '@/features/records/intake-section';
 import { MeasurementsSection } from '@/features/measurements/measurements-section';
+import { MealPlansSection } from '@/features/nutrition/meal-plans-section';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { statusTone } from './clients-list';
@@ -87,6 +88,7 @@ export function ClientDetailPage() {
     can('records.read') && { key: 'expediente', label: 'Expediente' },
     can('records.read') && { key: 'consultas', label: 'Consultas' },
     can('measurements.read') && { key: 'mediciones', label: 'Mediciones' },
+    can('nutrition.plans.read') && { key: 'plan', label: 'Plan alimenticio' },
     (can('records.read') || can('files.upload')) && {
       key: 'documentos',
       label: 'Documentos',
@@ -191,6 +193,7 @@ export function ClientDetailPage() {
       {tab === 'mediciones' && (
         <MeasurementsSection clientId={id} editable={can('measurements.write') && !archived} profile={{ sex: c.sex ?? null, birthDate: c.birthDate ?? null }} />
       )}
+      {tab === 'plan' && <MealPlansSection clientId={id} editable={can('nutrition.plans.write') && !archived} />}
       {tab === 'documentos' && (
         <DocumentsSection clientId={id} canRead={can('records.read')} canUpload={can('files.upload') && !archived} canRetire={recordsEditable} />
       )}

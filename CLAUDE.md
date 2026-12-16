@@ -19,7 +19,7 @@ Fase 1 en construcción, por entregas (un PR cada una):
 2. Organizaciones (registro con prueba de 15 días), equipo e invitaciones, marca y clientes. **Unida a `main`.**
 3. Expediente (hábitos, condiciones, medicamentos, consultas, documentos, consentimientos y cédula cifrada). **Unida a `main`.**
 4. Mediciones con cálculos (IMC, gasto energético, % de grasa por pliegues, índices) y gráfico de evolución. **Unida a `main`.**
-5. Planes alimenticios.
+5. Planes alimenticios (alimentos e intercambios, planes con versiones, plantillas e impresión). **Unida a `main`.**
 6. Checklist diario del cliente y adherencia.
 
 ## Stack
@@ -60,6 +60,7 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - **Cifrado de columnas:** `FieldCryptoService` (módulo global) cifra la cédula y calcula su HMAC por organización. Llave en `DATA_ENCRYPTION_KEY`.
 - **Expediente:** módulo `records` (hábitos, condiciones, medicamentos, consultas, documentos y consentimientos). `ConsentsService.hasConsent()` es lo que usarán fotos e IA.
 - **Mediciones:** módulo `measurements`. Catálogo en `db/seeds/0002_mediciones.sql`; la API calcula los indicadores con `computeDerived` de `packages/shared/src/formulas` y guarda la fórmula de cada valor. Bitácora de valores con el disparador de la migración 0003.
+- **Planes alimenticios:** módulo `nutrition`. `FoodsService` (base de alimentos, grupos de intercambio y medidas) y `MealPlansService` (planes del cliente y plantillas). Los cálculos están en `packages/shared/src/formulas/nutrition.ts`; un borrador se guarda completo y un plan publicado no se edita. `MealPlansService.activeFor()` da el plan vigente para el checklist. Base de alimentos en `db/seeds/0003_alimentos.sql`.
 - **Errores de la base:** `apiErrorFromDb` traduce `plan_limit` y llaves únicas a respuestas 409.
 - **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.
 - **Pruebas de RLS:** `apps/api/test/rls.test.ts` falla si una tabla con `organization_id` no tiene RLS forzado.
