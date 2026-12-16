@@ -5,3 +5,4 @@ export * from './audit';
 export * from './files';
 export * from './records';
 export * from './measurements';
+export * from './nutrition';
