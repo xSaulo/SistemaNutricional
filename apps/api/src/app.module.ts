@@ -6,6 +6,7 @@ import { ConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { ChecklistModule } from './modules/checklist/checklist.module';
 import { ClientsModule } from './modules/clients/clients.module';
 import { HealthController } from './modules/health/health.controller';
 import { IamModule } from './modules/iam/iam.module';
@@ -35,6 +36,7 @@ import { StorageModule } from './modules/storage/storage.module';
     RecordsModule,
     MeasurementsModule,
     NutritionModule,
+    ChecklistModule,
     AuthModule,
   ],
   controllers: [HealthController],

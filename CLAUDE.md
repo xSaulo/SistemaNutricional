@@ -13,14 +13,14 @@ Requerimientos: `Requerimientos_Plataforma_Nutricion_Entrenamiento.pdf`, en los 
 
 ## Estado actual
 
-Fase 1 en construcción, por entregas (un PR cada una):
+Fase 1 completa, en seis entregas (un PR cada una):
 
 1. Base del proyecto, migración de fase 1 e inicio de sesión. **Unida a `main`.**
 2. Organizaciones (registro con prueba de 15 días), equipo e invitaciones, marca y clientes. **Unida a `main`.**
 3. Expediente (hábitos, condiciones, medicamentos, consultas, documentos, consentimientos y cédula cifrada). **Unida a `main`.**
 4. Mediciones con cálculos (IMC, gasto energético, % de grasa por pliegues, índices) y gráfico de evolución. **Unida a `main`.**
 5. Planes alimenticios (alimentos e intercambios, planes con versiones, plantillas e impresión). **Unida a `main`.**
-6. Checklist diario del cliente y adherencia.
+6. Checklist diario del cliente y adherencia. **Unida a `main`.**
 
 ## Stack
 
@@ -61,6 +61,7 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - **Expediente:** módulo `records` (hábitos, condiciones, medicamentos, consultas, documentos y consentimientos). `ConsentsService.hasConsent()` es lo que usarán fotos e IA.
 - **Mediciones:** módulo `measurements`. Catálogo en `db/seeds/0002_mediciones.sql`; la API calcula los indicadores con `computeDerived` de `packages/shared/src/formulas` y guarda la fórmula de cada valor. Bitácora de valores con el disparador de la migración 0003.
 - **Planes alimenticios:** módulo `nutrition`. `FoodsService` (base de alimentos, grupos de intercambio y medidas) y `MealPlansService` (planes del cliente y plantillas). Los cálculos están en `packages/shared/src/formulas/nutrition.ts`; un borrador se guarda completo y un plan publicado no se edita. `MealPlansService.activeFor()` da el plan vigente para el checklist. Base de alimentos en `db/seeds/0003_alimentos.sql`.
+- **Checklist y adherencia:** módulo `checklist`. Rutas del portal en `/portal/...` con `@AllowKinds('client')` (siempre sobre `actor.clientId`) y de lectura para el equipo en `/clients/:id/checklist` y `/clients/:id/adherence` (`adherence.read`). Cada marca recalcula la fila del día en `daily_adherence` con `adherenceScore` de `packages/shared/src/formulas/adherence.ts`. El plan de cada día sale de `MealPlansService.publishedBetween()`. Las particiones mensuales las crea `PartitionsService` (módulo `platform`).
 - **Errores de la base:** `apiErrorFromDb` traduce `plan_limit` y llaves únicas a respuestas 409.
 - **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.
 - **Pruebas de RLS:** `apps/api/test/rls.test.ts` falla si una tabla con `organization_id` no tiene RLS forzado.

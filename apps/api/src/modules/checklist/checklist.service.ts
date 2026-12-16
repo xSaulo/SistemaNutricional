@@ -1,0 +1,449 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import {
+  ADHERENCE_FORMULA_VERSION,
+  ADHERENCE_MAX_RANGE_DAYS,
+  AdherenceDay,
+  AdherenceQuery,
+  AdherenceReport,
+  addDaysIso,
+  adherenceScore,
+  CHECKLIST_BACKFILL_DAYS,
+  ChecklistDay,
+  ChecklistEntry,
+  ChecklistItemType,
+  ChecklistMark,
+  ChecklistStatus,
+  ChecklistUnmark,
+  dateInZone,
+  type DayCounts,
+  daysBetween,
+  ERROR_CODES,
+  hasWeekday,
+  type MealPlan,
+  WaterInput,
+  weekdayMondayZero,
+} from '@sn/shared';
+import { and, asc, between, eq, sql } from 'drizzle-orm';
+import type { Actor } from '../../common/context/request-context';
+import { ApiError } from '../../common/http/api-error';
+import { uuidv7 } from '../../common/ids';
+import { DatabaseService } from '../../database/database.service';
+import { checklistEntries, dailyAdherence } from '../../database/schema';
+import { ClientsService } from '../clients/clients.service';
+import { MealPlansService, type PlanSchedule, type PublishedPlanSpan } from '../nutrition/meal-plans.service';
+import { OrganizationsService } from '../platform/organizations.service';
+
+type EntryRow = Pick<typeof checklistEntries.$inferSelect, 'id' | 'itemType' | 'refId' | 'status' | 'mealOptionId' | 'quantityMl' | 'note' | 'recordedAt'>;
+
+/** Lo que define un día: la fecha y el plan que lo cubre (completo), si hay. */
+interface DayPlan {
+  date: string;
+  today: string;
+  span: PublishedPlanSpan | null;
+  plan: MealPlan | null;
+  nextPlanFrom: string | null;
+}
+
+const invalid = (fields: Record<string, string>) => new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
+const conflict = (message: string) => new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, message);
+
+/** ¿El plan cubre ese día? Un plan archivado deja de cubrir desde el día en que se archivó. */
+function covers(span: PublishedPlanSpan, date: string, timeZone: string): boolean {
+  if (span.validFrom > date) return false;
+  if (span.validTo && span.validTo < date) return false;
+  if (span.archivedAt && dateInZone(timeZone, span.archivedAt) <= date) return false;
+  return true;
+}
+
+/** El plan que cubre el día (el publicado más reciente, si se traslapan). Vienen del más reciente al más viejo. */
+function coveringPlan(spans: readonly PublishedPlanSpan[], date: string, timeZone: string): PublishedPlanSpan | null {
+  return spans.find((s) => covers(s, date, timeZone)) ?? null;
+}
+
+const entryOf = (e: EntryRow): ChecklistEntry => ({
+  status: e.status as ChecklistStatus,
+  optionId: e.mealOptionId ?? null,
+  note: e.note ?? null,
+  recordedAt: e.recordedAt.toISOString(),
+});
+
+const NO_WORKOUTS = { workoutsPlanned: 0, workoutsDone: 0 };
+
+/**
+ * Checklist diario del cliente y su resumen de adherencia.
+ *
+ * Solo se guarda lo que el cliente marca; lo pendiente sale del plan que
+ * cubre ese día. En cada marca se recalcula la fila del día en
+ * daily_adherence, que es lo único que leen la tendencia y los reportes. Los
+ * días con plan en que el cliente no marcó nada no tienen fila: la consulta
+ * de adherencia los completa con lo planificado y nada cumplido (D58).
+ */
+@Injectable()
+export class ChecklistService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly clients: ClientsService,
+    private readonly plans: MealPlansService,
+    private readonly organizations: OrganizationsService,
+  ) {}
+
+  // ---------------------------------------------------------------------------
+  // Portal del cliente
+  // ---------------------------------------------------------------------------
+
+  private clientOf(actor: Actor): string {
+    if (actor.kind !== 'client' || !actor.clientId) throw ApiError.forbidden();
+    return actor.clientId;
+  }
+
+  async dayForClient(actor: Actor, date?: string): Promise<ChecklistDay> {
+    const clientId = this.clientOf(actor);
+    const dayPlan = await this.dayPlan(actor.orgId, clientId, date);
+    return this.assemble(dayPlan, await this.entries(actor.orgId, clientId, dayPlan.date), true);
+  }
+
+  async mark(actor: Actor, input: ChecklistMark): Promise<ChecklistDay> {
+    const clientId = this.clientOf(actor);
+    const dayPlan = await this.editableDay(actor.orgId, clientId, input.date);
+    const ref = this.findRef(dayPlan, input.itemType, input.refId);
+    if (input.optionId && !ref.optionIds.includes(input.optionId)) throw invalid({ optionId: 'Esa opción no es de esta comida.' });
+
+    const optionId = input.status === 'done' ? (input.optionId ?? null) : null;
+    await this.db
+      .tx()
+      .insert(checklistEntries)
+      .values({
+        organizationId: actor.orgId,
+        id: uuidv7(),
+        entryDate: input.date,
+        clientId,
+        itemType: input.itemType,
+        refId: input.refId,
+        planId: dayPlan.span!.id,
+        status: input.status,
+        mealOptionId: optionId,
+        note: input.note ?? null,
+        recordedBy: actor.userId,
+      })
+      .onConflictDoUpdate({
+        target: [checklistEntries.organizationId, checklistEntries.clientId, checklistEntries.entryDate, checklistEntries.itemType, checklistEntries.refId],
+        targetWhere: sql`item_type <> 'water'`,
+        set: {
+          status: input.status,
+          mealOptionId: optionId,
+          note: input.note ?? null,
+          planId: dayPlan.span!.id,
+          recordedAt: sql`now()`,
+          recordedBy: actor.userId,
+        },
+      });
+    return this.afterWrite(actor.orgId, clientId, dayPlan);
+  }
+
+  async unmark(actor: Actor, input: ChecklistUnmark): Promise<ChecklistDay> {
+    const clientId = this.clientOf(actor);
+    const dayPlan = await this.editableDay(actor.orgId, clientId, input.date, { requirePlan: false });
+    await this.db
+      .tx()
+      .delete(checklistEntries)
+      .where(
+        and(
+          eq(checklistEntries.organizationId, actor.orgId),
+          eq(checklistEntries.clientId, clientId),
+          eq(checklistEntries.entryDate, input.date),
+          eq(checklistEntries.itemType, input.itemType),
+          eq(checklistEntries.refId, input.refId),
+        ),
+      );
+    return this.afterWrite(actor.orgId, clientId, dayPlan);
+  }
+
+  async addWater(actor: Actor, input: WaterInput): Promise<ChecklistDay> {
+    const clientId = this.clientOf(actor);
+    const dayPlan = await this.editableDay(actor.orgId, clientId, input.date, { requirePlan: false });
+    await this.db
+      .tx()
+      .insert(checklistEntries)
+      .values({
+        organizationId: actor.orgId,
+        id: uuidv7(),
+        entryDate: input.date,
+        clientId,
+        itemType: 'water',
+        planId: dayPlan.span?.id ?? null,
+        quantityMl: input.quantityMl,
+        recordedBy: actor.userId,
+      });
+    return this.afterWrite(actor.orgId, clientId, dayPlan);
+  }
+
+  async removeWater(actor: Actor, date: string, id: string): Promise<ChecklistDay> {
+    const clientId = this.clientOf(actor);
+    const dayPlan = await this.editableDay(actor.orgId, clientId, date, { requirePlan: false });
+    const deleted = await this.db
+      .tx()
+      .delete(checklistEntries)
+      .where(
+        and(
+          eq(checklistEntries.organizationId, actor.orgId),
+          eq(checklistEntries.clientId, clientId),
+          eq(checklistEntries.entryDate, date),
+          eq(checklistEntries.id, id),
+          eq(checklistEntries.itemType, 'water'),
+        ),
+      )
+      .returning({ id: checklistEntries.id });
+    if (!deleted.length) throw ApiError.notFound('No encontramos ese registro de agua.');
+    return this.afterWrite(actor.orgId, clientId, dayPlan);
+  }
+
+  async adherenceForClient(actor: Actor, query: AdherenceQuery): Promise<AdherenceReport> {
+    return this.report(actor.orgId, this.clientOf(actor), query);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Profesional (solo lectura)
+  // ---------------------------------------------------------------------------
+
+  async dayForMember(actor: Actor, clientId: string, date?: string): Promise<ChecklistDay> {
+    await this.clients.assertAccess(actor, clientId);
+    const dayPlan = await this.dayPlan(actor.orgId, clientId, date);
+    return this.assemble(dayPlan, await this.entries(actor.orgId, clientId, dayPlan.date), false);
+  }
+
+  async adherenceForMember(actor: Actor, clientId: string, query: AdherenceQuery): Promise<AdherenceReport> {
+    await this.clients.assertAccess(actor, clientId);
+    return this.report(actor.orgId, clientId, query);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Día
+  // ---------------------------------------------------------------------------
+
+  private async timeZone(orgId: string): Promise<string> {
+    const org = await this.organizations.getAccessInfo(orgId);
+    return org?.timezone ?? 'America/Costa_Rica';
+  }
+
+  /** El plan que cubre el día (completo) y, si no hay, cuándo empieza el siguiente. */
+  private async dayPlan(orgId: string, clientId: string, date?: string): Promise<DayPlan> {
+    const timeZone = await this.timeZone(orgId);
+    const today = dateInZone(timeZone);
+    const day = date ?? today;
+    // Un año hacia adelante alcanza para avisar cuándo empieza un plan ya publicado.
+    const spans = await this.plans.publishedBetween(orgId, clientId, day, addDaysIso(day, 366));
+    const span = coveringPlan(spans, day, timeZone);
+    const plan = span ? await this.plans.loadPublished(orgId, clientId, span.id) : null;
+    const next = span
+      ? null
+      : (spans
+          .filter((s) => s.validFrom > day && !s.archivedAt)
+          .map((s) => s.validFrom)
+          .sort()[0] ?? null);
+    return { date: day, today, span: plan ? span : null, plan, nextPlanFrom: next };
+  }
+
+  /** Un día que el cliente puede completar: hoy o hasta CHECKLIST_BACKFILL_DAYS atrás. */
+  private async editableDay(orgId: string, clientId: string, date: string, opts: { requirePlan?: boolean } = {}): Promise<DayPlan> {
+    const dayPlan = await this.dayPlan(orgId, clientId, date);
+    const back = daysBetween(date, dayPlan.today);
+    if (back < 0) throw invalid({ date: 'Todavía no llega ese día.' });
+    if (back > CHECKLIST_BACKFILL_DAYS) throw invalid({ date: `Solo podés completar hoy y los ${CHECKLIST_BACKFILL_DAYS} días anteriores.` });
+    if ((opts.requirePlan ?? true) && !dayPlan.span) throw conflict('No tenés un plan vigente ese día.');
+    return dayPlan;
+  }
+
+  /** La comida o el suplemento del plan de ese día (y las opciones de la comida). */
+  private findRef(dayPlan: DayPlan, itemType: ChecklistItemType, refId: string): { optionIds: string[] } {
+    const wd = weekdayMondayZero(dayPlan.date);
+    const plan = dayPlan.plan!;
+    if (itemType === 'meal') {
+      const meal = plan.meals.find((m) => m.id === refId && hasWeekday(m.daysOfWeek, wd));
+      if (!meal) throw ApiError.notFound('Esa comida no está en tu plan de ese día.');
+      return { optionIds: meal.options.map((o) => o.id) };
+    }
+    const supplement = plan.supplements.find((s) => s.id === refId && hasWeekday(s.daysOfWeek, wd));
+    if (!supplement) throw ApiError.notFound('Ese suplemento no está en tu plan de ese día.');
+    return { optionIds: [] };
+  }
+
+  /** Lo marcado ese día (una partición, índice por cliente y fecha). */
+  private entries(orgId: string, clientId: string, date: string): Promise<EntryRow[]> {
+    return this.db
+      .tx()
+      .select({
+        id: checklistEntries.id,
+        itemType: checklistEntries.itemType,
+        refId: checklistEntries.refId,
+        status: checklistEntries.status,
+        mealOptionId: checklistEntries.mealOptionId,
+        quantityMl: checklistEntries.quantityMl,
+        note: checklistEntries.note,
+        recordedAt: checklistEntries.recordedAt,
+      })
+      .from(checklistEntries)
+      .where(and(eq(checklistEntries.organizationId, orgId), eq(checklistEntries.clientId, clientId), eq(checklistEntries.entryDate, date)))
+      .orderBy(asc(checklistEntries.recordedAt));
+  }
+
+  private assemble(dayPlan: DayPlan, entries: readonly EntryRow[], forClient: boolean): ChecklistDay {
+    const wd = weekdayMondayZero(dayPlan.date);
+    const byRef = new Map<string, EntryRow>();
+    for (const e of entries) if (e.itemType !== 'water' && e.refId) byRef.set(`${e.itemType}:${e.refId}`, e);
+    const plan = dayPlan.plan;
+
+    const meals = (plan?.meals ?? [])
+      .filter((m) => hasWeekday(m.daysOfWeek, wd))
+      .map((m) => {
+        const e = byRef.get(`meal:${m.id}`);
+        return {
+          id: m.id,
+          name: m.name,
+          mealType: m.mealType,
+          scheduledTime: m.scheduledTime,
+          instructions: m.instructions,
+          exchanges: m.exchanges,
+          options: m.options,
+          entry: e ? entryOf(e) : null,
+        };
+      });
+    const supplements = (plan?.supplements ?? [])
+      .filter((s) => hasWeekday(s.daysOfWeek, wd))
+      .map((s) => {
+        const e = byRef.get(`supplement:${s.id}`);
+        return { id: s.id, name: s.name, dose: s.dose, timingNote: s.timingNote, scheduledTime: s.scheduledTime, entry: e ? entryOf(e) : null };
+      });
+    const water = entries
+      .filter((e) => e.itemType === 'water')
+      .map((e) => ({ id: e.id, quantityMl: e.quantityMl ?? 0, recordedAt: e.recordedAt.toISOString() }));
+
+    const counts: DayCounts = {
+      mealsPlanned: meals.length,
+      mealsDone: meals.filter((m) => m.entry?.status === 'done').length,
+      supplementsPlanned: supplements.length,
+      supplementsDone: supplements.filter((s) => s.entry?.status === 'done').length,
+      waterGoalMl: plan?.waterGoalMl ?? 0,
+      waterMl: water.reduce((s, w) => s + w.quantityMl, 0),
+      ...NO_WORKOUTS,
+    };
+    const back = daysBetween(dayPlan.date, dayPlan.today);
+
+    return {
+      date: dayPlan.date,
+      today: dayPlan.today,
+      editable: forClient && back >= 0 && back <= CHECKLIST_BACKFILL_DAYS,
+      plan: plan ? { id: plan.id, title: plan.title, version: plan.version, notes: plan.notes } : null,
+      nextPlanFrom: dayPlan.nextPlanFrom,
+      meals,
+      supplements,
+      water: { goalMl: counts.waterGoalMl, totalMl: counts.waterMl, entries: water },
+      summary: this.summary(dayPlan.date, dayPlan.today, plan?.id ?? null, counts, entries.length > 0),
+    };
+  }
+
+  private summary(day: string, today: string, mealPlanId: string | null, c: DayCounts, recorded: boolean): AdherenceDay {
+    return {
+      day,
+      mealPlanId,
+      mealsPlanned: c.mealsPlanned,
+      mealsDone: c.mealsDone,
+      supplementsPlanned: c.supplementsPlanned,
+      supplementsDone: c.supplementsDone,
+      waterGoalMl: c.waterGoalMl,
+      waterMl: c.waterMl,
+      scorePct: adherenceScore(c),
+      recorded,
+      isToday: day === today,
+    };
+  }
+
+  /** Tras cada marca: vuelve a leer el día y guarda su resumen en daily_adherence. */
+  private async afterWrite(orgId: string, clientId: string, dayPlan: DayPlan): Promise<ChecklistDay> {
+    const day = this.assemble(dayPlan, await this.entries(orgId, clientId, dayPlan.date), true);
+    const s = day.summary;
+    const values = {
+      mealPlanId: s.mealPlanId,
+      mealsPlanned: s.mealsPlanned,
+      mealsDone: s.mealsDone,
+      supplementsPlanned: s.supplementsPlanned,
+      supplementsDone: s.supplementsDone,
+      waterGoalMl: s.waterGoalMl,
+      waterMl: s.waterMl,
+      scorePct: s.scorePct,
+      scoreFormula: ADHERENCE_FORMULA_VERSION,
+      updatedAt: sql`now()`,
+    };
+    await this.db
+      .tx()
+      .insert(dailyAdherence)
+      .values({ organizationId: orgId, clientId, day: dayPlan.date, ...values })
+      .onConflictDoUpdate({ target: [dailyAdherence.organizationId, dailyAdherence.clientId, dailyAdherence.day], set: values });
+    return day;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Adherencia por rango
+  // ---------------------------------------------------------------------------
+
+  private async report(orgId: string, clientId: string, query: AdherenceQuery): Promise<AdherenceReport> {
+    if (daysBetween(query.from, query.to) + 1 > ADHERENCE_MAX_RANGE_DAYS) {
+      throw invalid({ from: `Pedí como máximo ${ADHERENCE_MAX_RANGE_DAYS} días.` });
+    }
+    const timeZone = await this.timeZone(orgId);
+    const today = dateInZone(timeZone);
+    const to = query.to < today ? query.to : today;
+    const base = { from: query.from, to: query.to, today, formula: ADHERENCE_FORMULA_VERSION };
+    if (query.from > to) return { ...base, days: [], averagePct: null, daysCounted: 0 };
+
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(dailyAdherence)
+      .where(and(eq(dailyAdherence.organizationId, orgId), eq(dailyAdherence.clientId, clientId), between(dailyAdherence.day, query.from, to)))
+      .orderBy(asc(dailyAdherence.day));
+    const byDay = new Map(rows.map((r) => [r.day, r]));
+    const spans = await this.plans.publishedBetween(orgId, clientId, query.from, to);
+    const schedules = await this.plans.schedules(
+      orgId,
+      spans.map((s) => s.id),
+    );
+
+    const days: AdherenceDay[] = [];
+    for (let day = query.from; day <= to; day = addDaysIso(day, 1)) {
+      const row = byDay.get(day);
+      if (row) {
+        days.push({
+          day,
+          mealPlanId: row.mealPlanId ?? null,
+          mealsPlanned: row.mealsPlanned,
+          mealsDone: row.mealsDone,
+          supplementsPlanned: row.supplementsPlanned,
+          supplementsDone: row.supplementsDone,
+          waterGoalMl: row.waterGoalMl,
+          waterMl: row.waterMl,
+          scorePct: row.scorePct ?? null,
+          recorded: true,
+          isToday: day === today,
+        });
+        continue;
+      }
+      const span = coveringPlan(spans, day, timeZone);
+      const schedule: PlanSchedule | undefined = span ? schedules.get(span.id) : undefined;
+      const wd = weekdayMondayZero(day);
+      const counts: DayCounts = {
+        mealsPlanned: schedule ? schedule.mealDays.filter((m) => hasWeekday(m, wd)).length : 0,
+        mealsDone: 0,
+        supplementsPlanned: schedule ? schedule.supplementDays.filter((m) => hasWeekday(m, wd)).length : 0,
+        supplementsDone: 0,
+        waterGoalMl: span?.waterGoalMl ?? 0,
+        waterMl: 0,
+        ...NO_WORKOUTS,
+      };
+      days.push(this.summary(day, today, span?.id ?? null, counts, false));
+    }
+
+    const counted = days.filter((d) => !d.isToday && d.scorePct !== null);
+    const averagePct = counted.length ? Math.round((counted.reduce((s, d) => s + d.scorePct!, 0) / counted.length) * 10) / 10 : null;
+    return { ...base, days, averagePct, daysCounted: counted.length };
+  }
+}

@@ -13,3 +13,4 @@ export * from './dates';
 export * from './formulas';
 export * from './schemas/measurements';
 export * from './schemas/nutrition';
+export * from './schemas/checklist';

@@ -174,6 +174,12 @@ No se crean filas "pendientes" cada noche para cada cliente (serían millones de
 
 `daily_adherence` tiene una fila por cliente por día con lo planificado y lo cumplido. Se actualiza en cada marca y un trabajo nocturno cierra el día. Los reportes y tendencias leen de aquí: un año de un cliente son 365 filas.
 
+Cómo quedó en la entrega 6 (decisiones D57 a D61):
+- El plan de cada día es el publicado que lo cubre: empezó ese día o antes, no había terminado (`valid_to`) y no se había archivado antes de ese día. Si dos se traslapan, manda el publicado más reciente. Por eso al publicar una versión nueva, ayer sigue con el plan anterior y hoy con el nuevo.
+- Cada marca (y cada registro de agua) vuelve a leer las marcas del día, una sola partición por el índice `(organization_id, client_id, entry_date)`, y reescribe la fila de `daily_adherence` con la nota del día y la fórmula usada (`score_formula`, columna de la migración 0005).
+- Todavía no hay trabajo nocturno (no existe el trabajador de fondo). Los días con plan en que el cliente no marcó nada no tienen fila: la consulta de adherencia los completa con lo planificado y nada cumplido, a partir de los pocos planes del cliente (D58).
+- `checklist_entries` tiene además una partición por defecto (migración 0005) y la API crea los meses que vienen al arrancar y cada 12 horas (D57).
+
 ### 4.4 Campos configurables
 Los campos que todos usan son columnas con tipo e índice. Lo que cada profesional agrega se define en `custom_field_definitions` y se guarda en `custom_fields` (JSONB) de la entidad. La API valida tipo, obligatoriedad y opciones con la definición. Si algún día hay que filtrar por un campo propio, se agrega un índice de expresión para esa organización.
 
@@ -258,7 +264,12 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Contenido de un plan | tiempos del plan, luego opciones y líneas de todos sus tiempos con `ANY(...)`: cuatro consultas por plan | `meal_plan_meals_plan_idx`, `meal_plan_options_meal_idx`, `meal_plan_items_option_idx` (1 ms para 36 líneas con 720 000 líneas en total) |
 | ¿La medida casera se usa en un plan? | `food_portion_id = $1 LIMIT 1` | `meal_plan_items_portion_idx` (parcial, migración 0004; 0,03 ms) |
 | Plan vigente del cliente | `status = 'active'` | `meal_plans_one_active_uq` (0,03 ms) |
-| Checklist de hoy | cliente y fecha | `checklist_entries_client_day_idx` (una partición) |
+| Checklist de un día | cliente y fecha | `checklist_entries_client_day_idx`, solo la partición del mes (0,46 ms con 1,8 millones de marcas) |
+| Marcar o corregir una comida | `INSERT … ON CONFLICT` | `checklist_entries_once_uq` como árbitro (1,3 ms) |
+| Quitar un registro de agua | cliente, fecha e id | `checklist_entries_client_day_idx` (0,03 ms) |
+| Resumen del día al marcar | `INSERT … ON CONFLICT` | llave primaria de `daily_adherence` (1,4 ms) |
+| Adherencia de 90 días | cliente y rango de días | llave primaria de `daily_adherence` (4,9 ms en frío con 9,1 millones de filas) |
+| Planes que cubren un rango de días | cliente | `meal_plans_client_idx` (0,08 ms) |
 | Tendencia de adherencia 90 días | cliente y rango de días | llave primaria de `daily_adherence` |
 | Comparar cuestionarios semana a semana | cliente, pregunta y semana | `questionnaire_answers_series_idx` |
 | Cuestionarios por revisar | enviados sin revisar | `questionnaire_responses_to_review_idx` (parcial) |
