@@ -24,6 +24,7 @@ import { QuestionnaireSection } from '@/features/questionnaires/questionnaire-se
 import { api, fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { RemindersCard } from '@/features/reminders/reminders-card';
+import { ProgressSection } from '@/features/reports/progress-section';
 import { statusTone } from './clients-list';
 
 function age(birthDate: string | null): string | null {
@@ -96,6 +97,7 @@ export function ClientDetailPage() {
     can('training.routines.read') && { key: 'entrenamiento', label: 'Entrenamiento' },
     can('adherence.read') && { key: 'cumplimiento', label: 'Cumplimiento' },
     can('questionnaires.read') && { key: 'cuestionario', label: 'Cuestionario' },
+    (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) && { key: 'avance', label: 'Avance' },
     can('reminders.manage') && { key: 'recordatorios', label: 'Recordatorios' },
     (can('records.read') || can('files.upload')) && {
       key: 'documentos',
@@ -203,6 +205,7 @@ export function ClientDetailPage() {
       )}
       {tab === 'cumplimiento' && <AdherenceSection clientId={id} />}
       {tab === 'cuestionario' && <QuestionnaireSection clientId={id} editable={can('questionnaires.manage') && !archived} />}
+      {tab === 'avance' && <ProgressSection clientId={id} />}
       {tab === 'recordatorios' && <RemindersCard clientId={id} editable={!archived} />}
       {tab === 'plan' && <MealPlansSection clientId={id} editable={can('nutrition.plans.write') && !archived} />}
       {tab === 'entrenamiento' && <RoutinesSection clientId={id} editable={can('training.routines.write') && !archived} />}

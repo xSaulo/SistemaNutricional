@@ -16,6 +16,9 @@ import { NotificationsPage } from './pages/notifications';
 import { PortalHomePage } from './pages/portal-home';
 import { PortalQuestionnairePage } from './pages/portal-questionnaire';
 import { PortalTrainingPage } from './pages/portal-training';
+import { PortalProgressPage } from './pages/portal-progress';
+import { PrintProgressReportPage } from './pages/reports/print-progress';
+import { ReportsPage } from './pages/reports/reports';
 import { QuestionnairesPage } from './pages/questionnaires';
 import { ResetPasswordPage } from './pages/reset-password';
 import { RequirePermission } from './features/auth/permissions';
@@ -68,6 +71,7 @@ const router = createBrowserRouter([
       { path: 'rutinas', element: guard('training.routines.read', <RoutineTemplatesPage />) },
       { path: 'ejercicios', element: guard('training.routines.read', <ExercisesPage />) },
       { path: 'cuestionarios', element: guard('questionnaires.read', <QuestionnairesPage />) },
+      { path: 'reportes', element: guard('clients.read', <ReportsPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       { path: 'avisos', element: <NotificationsPage portal={false} /> },
       {
@@ -93,6 +97,7 @@ const router = createBrowserRouter([
     children: [
       { path: 'clientes/:clientId/planes/:planId', element: guard('nutrition.plans.read', <PrintClientPlanPage />) },
       { path: 'plantillas/:id', element: guard('nutrition.plans.read', <PrintTemplatePage />) },
+      { path: 'clientes/:clientId/avance', element: guard('clients.read', <PrintProgressReportPage />) },
     ],
   },
   {
@@ -106,6 +111,7 @@ const router = createBrowserRouter([
       { index: true, element: <PortalHomePage /> },
       { path: 'entrenamiento', element: <PortalTrainingPage /> },
       { path: 'cuestionario', element: <PortalQuestionnairePage /> },
+      { path: 'avance', element: <PortalProgressPage /> },
       { path: 'avisos', element: <NotificationsPage portal /> },
     ],
   },
