@@ -13,6 +13,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { DatabaseService } from '../../database/database.service';
+import { ExportRow, forExport } from '../../database/export-rows';
 import { reminderRules } from '../../database/schema';
 import { ChecklistService } from '../checklist/checklist.service';
 import { ClientsService } from '../clients/clients.service';
@@ -142,6 +143,17 @@ export class RemindersService implements OnModuleInit {
   private async list(orgId: string, clientId: string): Promise<ReminderList> {
     const target = (await this.clients.portalTargets(orgId, [clientId])).get(clientId);
     return { hasPortalAccess: !!target?.userId, rules: (await this.rows(orgId, clientId)).map(ruleDto) };
+  }
+
+  /** Exportación (módulo privacy): los recordatorios del cliente. */
+  async exportData(orgId: string, clientId: string): Promise<ExportRow[]> {
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(reminderRules)
+      .where(and(eq(reminderRules.organizationId, orgId), eq(reminderRules.clientId, clientId)))
+      .orderBy(asc(reminderRules.createdAt));
+    return forExport(rows);
   }
 
   async listForClient(actor: Actor): Promise<ReminderList> {

@@ -31,7 +31,8 @@ import { and, asc, desc, eq, inArray, isNull, lte, sql, SQL } from 'drizzle-orm'
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { DatabaseService } from '../../database/database.service';
-import { clientQuestionnaireSchedules, questionnaireAnswers, questionnaireResponses } from '../../database/schema';
+import { ExportRow, forExport, groupRows } from '../../database/export-rows';
+import { clientQuestionnaireSchedules, questionnaireAnswers, questionnaireQuestions, questionnaireResponses } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { IamService } from '../iam/iam.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -177,6 +178,29 @@ export class QuestionnairesService {
    * tocó y sigue abierto, marca sin contestar los que vencieron y corre el
    * próximo envío. Quien llama ya verificó el acceso.
    */
+  /** Exportación (módulo privacy): cada cuestionario con sus respuestas y el texto de cada pregunta. */
+  async exportData(orgId: string, clientId: string): Promise<ExportRow[]> {
+    const tx = this.db.tx();
+    const responses = forExport(
+      await tx
+        .select()
+        .from(questionnaireResponses)
+        .where(and(eq(questionnaireResponses.organizationId, orgId), eq(questionnaireResponses.clientId, clientId)))
+        .orderBy(asc(questionnaireResponses.createdAt)),
+    );
+    if (!responses.length) return [];
+    const answers = forExport(
+      await tx
+        .select({ answer: questionnaireAnswers, prompt: questionnaireQuestions.prompt })
+        .from(questionnaireAnswers)
+        .innerJoin(questionnaireQuestions, eq(questionnaireQuestions.id, questionnaireAnswers.questionId))
+        .where(and(eq(questionnaireAnswers.organizationId, orgId), eq(questionnaireAnswers.clientId, clientId)))
+        .then((rows) => rows.map((r) => ({ ...r.answer, prompt: r.prompt }))),
+    );
+    const by = groupRows(answers, 'responseId');
+    return responses.map((r) => ({ ...r, answers: by.get(r.id as string) ?? [] }));
+  }
+
   async ensureCurrent(orgId: string, clientId: string, now: Date = new Date()): Promise<ScheduleRow | null> {
     const tx = this.db.tx();
     let s = await this.scheduleRow(orgId, clientId);

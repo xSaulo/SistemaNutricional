@@ -27,6 +27,7 @@ import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
 import { DatabaseService } from '../../database/database.service';
+import { ExportRow, forExport, groupRows } from '../../database/export-rows';
 import { foodPortions, foods, mealPlanItems, mealPlanMeals, mealPlanOptions, mealPlans, mealPlanSupplements } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { OrganizationsService } from '../platform/organizations.service';
@@ -303,6 +304,67 @@ export class MealPlansService {
   private async loadForClient(orgId: string, row: PlanRow): Promise<MealPlan> {
     const codes = row.clientId ? await this.records.foodAlertCodes(orgId, row.clientId) : [];
     return this.load(orgId, row, codes);
+  }
+
+  /** Exportación (módulo privacy): todos los planes del cliente y sus versiones, con comidas, opciones, alimentos y suplementos. */
+  async exportData(orgId: string, clientId: string): Promise<ExportRow[]> {
+    const tx = this.db.tx();
+    const plans = forExport(
+      await tx
+        .select()
+        .from(mealPlans)
+        .where(and(eq(mealPlans.organizationId, orgId), eq(mealPlans.clientId, clientId)))
+        .orderBy(asc(mealPlans.createdAt)),
+    );
+    const planIds = plans.map((p) => p.id as string);
+    if (!planIds.length) return [];
+    const meals = forExport(
+      await tx
+        .select()
+        .from(mealPlanMeals)
+        .where(and(eq(mealPlanMeals.organizationId, orgId), inArray(mealPlanMeals.mealPlanId, planIds)))
+        .orderBy(asc(mealPlanMeals.sortOrder)),
+    );
+    const mealIds = meals.map((m) => m.id as string);
+    const options = mealIds.length
+      ? forExport(
+          await tx
+            .select()
+            .from(mealPlanOptions)
+            .where(and(eq(mealPlanOptions.organizationId, orgId), inArray(mealPlanOptions.mealId, mealIds)))
+            .orderBy(asc(mealPlanOptions.sortOrder)),
+        )
+      : [];
+    const optionIds = options.map((o) => o.id as string);
+    const items = optionIds.length
+      ? forExport(
+          await tx
+            .select({ item: mealPlanItems, foodName: foods.name })
+            .from(mealPlanItems)
+            .leftJoin(foods, eq(foods.id, mealPlanItems.foodId))
+            .where(and(eq(mealPlanItems.organizationId, orgId), inArray(mealPlanItems.optionId, optionIds)))
+            .orderBy(asc(mealPlanItems.sortOrder))
+            .then((rows) => rows.map((r) => ({ ...r.item, foodName: r.foodName }))),
+        )
+      : [];
+    const supplements = forExport(
+      await tx
+        .select()
+        .from(mealPlanSupplements)
+        .where(and(eq(mealPlanSupplements.organizationId, orgId), inArray(mealPlanSupplements.mealPlanId, planIds)))
+        .orderBy(asc(mealPlanSupplements.sortOrder)),
+    );
+    const itemsBy = groupRows(items, 'optionId');
+    const optionsBy = groupRows(
+      options.map((o) => ({ ...o, items: itemsBy.get(o.id as string) ?? [] })),
+      'mealId',
+    );
+    const mealsBy = groupRows(
+      meals.map((m) => ({ ...m, options: optionsBy.get(m.id as string) ?? [] })),
+      'mealPlanId',
+    );
+    const supplementsBy = groupRows(supplements, 'mealPlanId');
+    return plans.map((p) => ({ ...p, meals: mealsBy.get(p.id as string) ?? [], supplements: supplementsBy.get(p.id as string) ?? [] }));
   }
 
   async listForClient(actor: Actor, clientId: string): Promise<MealPlanSummary[]> {

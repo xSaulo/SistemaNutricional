@@ -7,6 +7,7 @@ import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
 import { NotificationBell } from '@/features/notifications/bell';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
+import { useDataRequestCount } from '@/features/privacy/queries';
 import { ProfileSwitcher } from './profile-switcher';
 
 /** Marco del panel del equipo (nutricionistas, entrenadores, asistentes). */
@@ -16,6 +17,7 @@ export function AppShell() {
   const logout = useLogout();
   const navigate = useNavigate();
   const can = useCan();
+  const requests = useDataRequestCount(can('privacy.manage'));
   const nav = [
     { to: '/app', label: 'Inicio', end: true, show: true },
     { to: '/app/clientes', label: 'Clientes', show: can('clients.read') },
@@ -27,6 +29,7 @@ export function AppShell() {
     { to: '/app/agenda', label: 'Agenda', show: can('appointments.manage') },
     { to: '/app/guias', label: 'Guías', show: true },
     { to: '/app/reportes', label: 'Reportes', show: can('clients.read') && (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) },
+    { to: '/app/solicitudes', label: 'Solicitudes', show: can('privacy.manage'), count: requests.data?.open },
     { to: '/app/equipo', label: 'Equipo', show: can('members.read') },
     { to: '/app/configuracion', label: 'Configuración', show: can('organization.manage') || can('roles.manage') },
   ].filter((n) => n.show);
@@ -73,6 +76,11 @@ export function AppShell() {
               }
             >
               {n.label}
+              {'count' in n && !!n.count && (
+                <span className="ml-1.5 rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={`${n.count} abiertas`}>
+                  {n.count}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>

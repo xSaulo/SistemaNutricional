@@ -17,7 +17,8 @@ import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
 import { DatabaseService } from '../../database/database.service';
-import { routineExercises, routineSessions, trainingRoutines } from '../../database/schema';
+import { ExportRow, forExport, groupRows } from '../../database/export-rows';
+import { exercises, routineExercises, routineSessions, trainingRoutines } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { OrganizationsService } from '../platform/organizations.service';
 import { ExercisesService } from './exercises.service';
@@ -120,6 +121,45 @@ export class RoutinesService {
     private readonly organizations: OrganizationsService,
     private readonly exercises: ExercisesService,
   ) {}
+
+  /** Exportación (módulo privacy): las rutinas del cliente y sus versiones, con sesiones y ejercicios. */
+  async exportData(orgId: string, clientId: string): Promise<ExportRow[]> {
+    const tx = this.db.tx();
+    const routines = forExport(
+      await tx
+        .select()
+        .from(trainingRoutines)
+        .where(and(eq(trainingRoutines.organizationId, orgId), eq(trainingRoutines.clientId, clientId)))
+        .orderBy(asc(trainingRoutines.createdAt)),
+    );
+    const routineIds = routines.map((r) => r.id as string);
+    if (!routineIds.length) return [];
+    const sessions = forExport(
+      await tx
+        .select()
+        .from(routineSessions)
+        .where(and(eq(routineSessions.organizationId, orgId), inArray(routineSessions.routineId, routineIds)))
+        .orderBy(asc(routineSessions.sortOrder)),
+    );
+    const sessionIds = sessions.map((x) => x.id as string);
+    const items = sessionIds.length
+      ? forExport(
+          await tx
+            .select({ item: routineExercises, exerciseName: exercises.name })
+            .from(routineExercises)
+            .innerJoin(exercises, eq(exercises.id, routineExercises.exerciseId))
+            .where(and(eq(routineExercises.organizationId, orgId), inArray(routineExercises.sessionId, sessionIds)))
+            .orderBy(asc(routineExercises.sortOrder))
+            .then((rows) => rows.map((r) => ({ ...r.item, exerciseName: r.exerciseName }))),
+        )
+      : [];
+    const itemsBy = groupRows(items, 'sessionId');
+    const sessionsBy = groupRows(
+      sessions.map((x) => ({ ...x, exercises: itemsBy.get(x.id as string) ?? [] })),
+      'routineId',
+    );
+    return routines.map((r) => ({ ...r, sessions: sessionsBy.get(r.id as string) ?? [] }));
+  }
 
   async timeZone(orgId: string): Promise<string> {
     const org = await this.organizations.getAccessInfo(orgId);

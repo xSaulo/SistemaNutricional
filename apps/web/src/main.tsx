@@ -19,6 +19,8 @@ import { PortalTrainingPage } from './pages/portal-training';
 import { PortalProgressPage } from './pages/portal-progress';
 import { PortalAppointmentsPage } from './pages/portal-appointments';
 import { PortalGuidePage, PortalGuidesPage } from './pages/portal-guides';
+import { PortalDataPage } from './pages/portal-data';
+import { DataRequestsPage } from './pages/privacy/data-requests';
 import { GuideEditPage, GuidesPage, GuideViewPage } from './pages/guides/guides';
 import { AgendaPage } from './pages/agenda/agenda';
 import { AvailabilityPage } from './pages/agenda/availability';
@@ -84,6 +86,7 @@ const router = createBrowserRouter([
       { path: 'guias/nueva', element: guard('learning.manage', <GuideEditPage />) },
       { path: 'guias/:id', element: <GuideViewPage /> },
       { path: 'guias/:id/editar', element: guard('learning.manage', <GuideEditPage />) },
+      { path: 'solicitudes', element: guard('privacy.manage', <DataRequestsPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       { path: 'avisos', element: <NotificationsPage portal={false} /> },
       {
@@ -128,6 +131,7 @@ const router = createBrowserRouter([
       { path: 'citas', element: <PortalAppointmentsPage /> },
       { path: 'guias', element: <PortalGuidesPage /> },
       { path: 'guias/:id', element: <PortalGuidePage /> },
+      { path: 'datos', element: <PortalDataPage /> },
       { path: 'avisos', element: <NotificationsPage portal /> },
     ],
   },

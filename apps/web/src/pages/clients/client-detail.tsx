@@ -26,6 +26,7 @@ import { cn } from '@/lib/cn';
 import { RemindersCard } from '@/features/reminders/reminders-card';
 import { ProgressSection } from '@/features/reports/progress-section';
 import { ClientAppointmentsSection } from '@/features/appointments/client-appointments-section';
+import { ExportsCard, RequestsCard } from '@/features/privacy/privacy-parts';
 import { statusTone } from './clients-list';
 
 function age(birthDate: string | null): string | null {
@@ -106,6 +107,7 @@ export function ClientDetailPage() {
       label: 'Documentos',
     },
     { key: 'consentimientos', label: 'Consentimientos' },
+    can('privacy.manage') && { key: 'privacidad', label: 'Privacidad' },
   ].filter(Boolean) as Array<{ key: string; label: string }>;
   const tab = tabs.find((t) => t.key === params.get('seccion'))?.key ?? 'resumen';
 
@@ -218,6 +220,12 @@ export function ClientDetailPage() {
         <DocumentsSection clientId={id} canRead={can('records.read')} canUpload={can('files.upload') && !archived} canRetire={recordsEditable} />
       )}
       {tab === 'consentimientos' && <ConsentsSection clientId={id} editable={!archived} />}
+      {tab === 'privacidad' && (
+        <div className="space-y-4">
+          <ExportsCard owner={{ kind: 'client', clientId: id }} />
+          <RequestsCard owner={{ kind: 'client', clientId: id }} />
+        </div>
+      )}
 
       {tab === 'resumen' && (
         <div className="grid gap-6 lg:grid-cols-3">

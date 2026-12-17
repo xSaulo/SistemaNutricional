@@ -9,12 +9,13 @@ import { ENV, Env } from './config/env';
 import { PartitionsService } from './database/partitions.service';
 import { AppointmentsService } from './modules/appointments/appointments.service';
 import { DispatchService } from './modules/notifications/dispatch.service';
+import { PrivacyService } from './modules/privacy/privacy.service';
 import { QuestionnairesService } from './modules/questionnaires/questionnaires.service';
 import { RemindersService } from './modules/reminders/reminders.service';
 
-/** Cada minuto: cuestionarios, recordatorios y citas que tocaban, y luego el envío de avisos. */
+/** Cada minuto: cuestionarios, recordatorios, citas y exportaciones de datos, y luego el envío de avisos. */
 const MINUTE_QUEUE = 'cada-minuto';
-/** Una vez al día: particiones mensuales que vienen. */
+/** Una vez al día: particiones mensuales que vienen y exportaciones vencidas. */
 const DAILY_QUEUE = 'cada-dia';
 
 /**
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
   const appointments = app.get(AppointmentsService);
   const dispatch = app.get(DispatchService);
   const partitions = app.get(PartitionsService);
+  const privacy = app.get(PrivacyService);
 
   const pool = new Pool({ connectionString: env.DATABASE_URL, max: env.JOBS_POOL_MAX, options: '-c role=sn_system' });
   const boss = new PgBoss({ db: { executeSql: (text: string, values?: unknown[]) => pool.query(text, values) }, schema: 'pgboss', createSchema: false });
@@ -53,6 +55,7 @@ async function main(): Promise<void> {
       ['cuestionarios', () => questionnaires.sendDue(now)],
       ['recordatorios', () => reminders.fireDue(now)],
       ['citas', () => appointments.remindDue(now)],
+      ['exportaciones', () => privacy.processExports(now)],
       ['avisos', () => dispatch.dispatchDue()],
     ];
     for (const [name, run] of steps) {
@@ -67,9 +70,11 @@ async function main(): Promise<void> {
   });
   await boss.work(DAILY_QUEUE, async () => {
     await partitions.ensure();
+    const expired = await privacy.expireExports();
+    if (expired) logger.log(`exportaciones vencidas: ${expired}`);
   });
 
-  logger.log('Listo: cuestionarios, recordatorios, citas y avisos cada minuto.');
+  logger.log('Listo: cuestionarios, recordatorios, citas, exportaciones y avisos cada minuto.');
 
   let stopping = false;
   const stop = async (signal: string) => {

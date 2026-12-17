@@ -16,6 +16,7 @@ import { ApiError } from '../../common/http/api-error';
 import { FieldCryptoService } from '../../common/crypto/field-crypto.service';
 import { isUniqueViolation } from '../../common/http/db-errors';
 import { DatabaseService } from '../../database/database.service';
+import { ExportRow, forExport } from '../../database/export-rows';
 import { clientCareTeam, clients, memberships, organizationSequences, users } from '../../database/schema';
 import { AuditService } from '../audit/audit.service';
 import { CustomFieldsService } from './custom-fields.service';
@@ -281,6 +282,19 @@ export class ClientsService {
   // ---------------------------------------------------------------------------
   // Detalle
   // ---------------------------------------------------------------------------
+
+  /** Exportación (módulo privacy): datos del cliente con la cédula descifrada y su equipo de atención. */
+  async exportData(orgId: string, clientId: string): Promise<{ cliente: ExportRow; equipo: CareTeamMember[] }> {
+    const [row] = await this.db
+      .tx()
+      .select()
+      .from(clients)
+      .where(and(eq(clients.organizationId, orgId), eq(clients.id, clientId)));
+    if (!row) throw ApiError.notFound('No encontramos ese cliente.');
+    const [cliente] = forExport([row], ['nationalIdEnc', 'nationalIdHash', 'userId', 'searchText']);
+    cliente!.nationalId = row.nationalIdEnc ? this.crypto.decrypt(row.nationalIdEnc) : null;
+    return { cliente: cliente!, equipo: await this.careTeam(orgId, clientId) };
+  }
 
   async careTeam(orgId: string, clientId: string): Promise<CareTeamMember[]> {
     const rows = await this.db

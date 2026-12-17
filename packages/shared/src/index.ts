@@ -20,3 +20,4 @@ export * from './schemas/notifications';
 export * from './schemas/reports';
 export * from './schemas/appointments';
 export * from './schemas/learning';
+export * from './schemas/privacy';
