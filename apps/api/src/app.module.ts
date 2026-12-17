@@ -21,6 +21,7 @@ import { RemindersModule } from './modules/reminders/reminders.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { LearningModule } from './modules/learning/learning.module';
+import { PrivacyModule } from './modules/privacy/privacy.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { TrainingModule } from './modules/training/training.module';
 
@@ -51,6 +52,7 @@ import { TrainingModule } from './modules/training/training.module';
     ReportsModule,
     AppointmentsModule,
     LearningModule,
+    PrivacyModule,
     AuthModule,
   ],
   controllers: [HealthController],

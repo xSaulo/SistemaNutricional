@@ -23,6 +23,7 @@ import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
 import { DatabaseService } from '../../database/database.service';
+import { ExportRow, forExport, groupRows } from '../../database/export-rows';
 import { exercises, routineExercises, routineSessions, workoutLogExercises, workoutLogs } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { ExercisesService } from './exercises.service';
@@ -115,6 +116,31 @@ export class WorkoutsService {
   }
 
   /** ¿El cliente ya registró esa sesión ese día (hecha o no)? Uso interno, para los recordatorios. */
+  /** Exportación (módulo privacy): cada entrenamiento registrado con lo que se hizo de cada ejercicio. */
+  async exportData(orgId: string, clientId: string): Promise<ExportRow[]> {
+    const tx = this.db.tx();
+    const logs = forExport(
+      await tx
+        .select()
+        .from(workoutLogs)
+        .where(and(eq(workoutLogs.organizationId, orgId), eq(workoutLogs.clientId, clientId)))
+        .orderBy(asc(workoutLogs.performedOn)),
+    );
+    const logIds = logs.map((l) => l.id as string);
+    if (!logIds.length) return [];
+    const done = forExport(
+      await tx
+        .select({ done: workoutLogExercises, exerciseName: exercises.name })
+        .from(workoutLogExercises)
+        .innerJoin(routineExercises, and(eq(routineExercises.organizationId, workoutLogExercises.organizationId), eq(routineExercises.id, workoutLogExercises.routineExerciseId)))
+        .innerJoin(exercises, eq(exercises.id, routineExercises.exerciseId))
+        .where(and(eq(workoutLogExercises.organizationId, orgId), inArray(workoutLogExercises.workoutLogId, logIds)))
+        .then((rows) => rows.map((r) => ({ ...r.done, exerciseName: r.exerciseName }))),
+    );
+    const doneBy = groupRows(done, 'workoutLogId');
+    return logs.map((l) => ({ ...l, exercises: doneBy.get(l.id as string) ?? [] }));
+  }
+
   async isLogged(orgId: string, clientId: string, sessionId: string, date: string): Promise<boolean> {
     const [row] = await this.db
       .tx()

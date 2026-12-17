@@ -36,6 +36,7 @@ export function PortalShell() {
             { to: '/portal/avance', label: 'Mi avance', end: false },
             { to: '/portal/citas', label: 'Citas', end: false },
             { to: '/portal/guias', label: 'Guías', end: false },
+            { to: '/portal/datos', label: 'Mis datos', end: false },
           ].map((n) => (
             <NavLink
               key={n.to}

@@ -25,6 +25,7 @@ import {
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { DatabaseService } from '../../database/database.service';
+import { ExportRow, forExport } from '../../database/export-rows';
 import { measurementSessions, measurementValues, metricDefinitions } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { CustomFieldsService } from '../clients/custom-fields.service';
@@ -112,6 +113,28 @@ export class MeasurementsService {
       });
     }
     return { byCode, byId: new Map([...byCode.values()].map((m) => [m.id, m])) };
+  }
+
+  /** Exportación (módulo privacy): cada toma con sus valores, con el nombre y la unidad de cada medida. */
+  async exportData(orgId: string, clientId: string): Promise<ExportRow[]> {
+    const tx = this.db.tx();
+    const sessions = await tx
+      .select()
+      .from(measurementSessions)
+      .where(and(eq(measurementSessions.organizationId, orgId), eq(measurementSessions.clientId, clientId)))
+      .orderBy(asc(measurementSessions.measuredAt));
+    const values = await tx
+      .select({ sessionId: measurementValues.sessionId, code: metricDefinitions.code, name: metricDefinitions.name, unit: metricDefinitions.unit, value: measurementValues.value, isCalculated: measurementValues.isCalculated, formulaCode: measurementValues.formulaCode })
+      .from(measurementValues)
+      .innerJoin(metricDefinitions, eq(metricDefinitions.id, measurementValues.metricId))
+      .where(and(eq(measurementValues.organizationId, orgId), eq(measurementValues.clientId, clientId)));
+    const bySession = new Map<string, ExportRow[]>();
+    for (const { sessionId, ...v } of values) {
+      const list = bySession.get(sessionId) ?? [];
+      list.push(v);
+      bySession.set(sessionId, list);
+    }
+    return forExport(sessions).map((s) => ({ ...s, values: bySession.get(s.id as string) ?? [] }));
   }
 
   async definitions(actor: Actor): Promise<MetricDefinition[]> {

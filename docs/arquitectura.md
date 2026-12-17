@@ -103,7 +103,7 @@ Un solo proceso de API y un proceso trabajador, con el mismo código. Cada domin
 | `appointments` | Servicios, horario de atención de cada profesional, agenda del equipo, citas de cada cliente, solicitudes desde el portal y recordatorio un día antes | 2 (lista) |
 | `learning` | Guías para el cliente: cómo pesar alimentos, medir porciones con tazas, medidas caseras y la mano, y el agua del día. Las de la plataforma se copian para ajustarlas | 2 (lista) |
 | `reports` | Reporte de avance de cada cliente (mediciones, cumplimiento y cuestionario), resumen de todos los clientes e impresión a PDF. Sin tablas propias: pide los datos a los servicios de cada módulo | 2 (lista) |
-| `privacy` | Exportación de datos y solicitudes del cliente sobre sus datos | 2 |
+| `privacy` | Exportación de los datos de un cliente (ZIP que arma el trabajador) y solicitudes del cliente sobre sus datos | 2 (lista) |
 | `messaging` | Chat cliente–profesional (WebSocket) | 3 |
 | `photos` | Fotos de progreso | 3 |
 | `device-reports` | Lectura de PDFs de InBody y otros equipos | 3 |
@@ -298,6 +298,10 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D95 | **Una copia reemplaza a la guía de la plataforma:** copiar una guía de la plataforma crea una propia sin publicar con `based_on_id`; desde ese momento el portal de esa organización ya no muestra la de la plataforma, aunque la copia siga sin publicar. Así una organización también oculta una guía que no quiere. Borrar la copia la devuelve | Propuesta |
 | D96 | **Ilustraciones de la plataforma, sin subir imágenes:** las guías usan dibujos SVG incluidos en la web (balanza, tazas, cucharas, porciones con la mano, vaso, plato) que toman el color de la marca. Subir fotos propias queda para después | Propuesta |
 | D97 | **Permiso `learning.manage`:** escribir, copiar, publicar y borrar guías propias, para dueño, nutricionista y entrenador. Cualquier miembro del equipo las lee. Hasta 100 guías propias por organización | Propuesta |
+| D98 | **Exportación de un cliente en ZIP:** el cliente (en «Mis datos») o el equipo (pestaña «Privacidad») la piden; el trabajador la arma en segundo plano y avisa cuando está lista. Trae `datos.json` (todo lo del cliente, con llaves en español y la cédula legible), los documentos del expediente y un `LEEME.txt`. Cada módulo entrega su parte con `exportData()`, para no leer tablas ajenas. No incluye la bitácora ni datos de otras personas | Propuesta |
+| D99 | **Reglas de la exportación:** el archivo se puede descargar durante 7 días y luego el trabajador lo retira; hasta 3 exportaciones por cliente al día; cada descarga queda en la bitácora (`export`). Si falla, se reintenta hasta 3 veces | Propuesta |
+| D100 | **Solicitudes sobre los datos:** acceso, rectificación, supresión, portabilidad y retiro del consentimiento. Se responden en 5 días hábiles (sin sábados ni domingos; los feriados no se descuentan) y la fecha límite se guarda al recibirla. Hasta 5 abiertas por cliente. Cerrar exige una respuesta que el cliente ve; se avisa al equipo a cargo cuando llega una y al cliente cuando se cierra. Permiso `privacy.manage` para dueño y nutricionista. El plazo legal (Ley 8968) lo debe confirmar un abogado | Propuesta |
+| D101 | **Pendiente para después:** la exportación de toda la organización espera a que exista la cancelación (cobro, fase 3). La supresión no borra nada sola por ahora: los datos clínicos se archivan y el equipo resuelve cada caso a mano y lo anota | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
 

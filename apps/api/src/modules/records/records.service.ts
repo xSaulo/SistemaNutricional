@@ -14,7 +14,8 @@ import {
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { DatabaseService } from '../../database/database.service';
-import { clientConditions, clientIntake, clientMedications } from '../../database/schema';
+import { ExportRow, forExport } from '../../database/export-rows';
+import { clientConditions, clientConsents, clientDocuments, clientIntake, clientMedications, consentDocuments, consultations } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { CustomFieldsService } from '../clients/custom-fields.service';
 
@@ -91,6 +92,57 @@ export class RecordsService {
   }
 
   /** Nivel de actividad del cliente para las fórmulas. Uso interno: quien llama ya verificó el acceso. */
+  /**
+   * Exportación (módulo privacy): todo el expediente del cliente, también lo
+   * desactivado o retirado, y la lista de documentos con su archivo.
+   */
+  async exportData(
+    orgId: string,
+    clientId: string,
+  ): Promise<{ sections: Record<string, ExportRow[] | ExportRow | null>; documents: { fileId: string; title: string; date: string }[] }> {
+    const tx = this.db.tx();
+    const [intake] = await tx.select().from(clientIntake).where(and(eq(clientIntake.organizationId, orgId), eq(clientIntake.clientId, clientId)));
+    const conditions = await tx
+      .select()
+      .from(clientConditions)
+      .where(and(eq(clientConditions.organizationId, orgId), eq(clientConditions.clientId, clientId)))
+      .orderBy(asc(clientConditions.createdAt));
+    const medications = await tx
+      .select()
+      .from(clientMedications)
+      .where(and(eq(clientMedications.organizationId, orgId), eq(clientMedications.clientId, clientId)))
+      .orderBy(asc(clientMedications.createdAt));
+    const visits = await tx
+      .select()
+      .from(consultations)
+      .where(and(eq(consultations.organizationId, orgId), eq(consultations.clientId, clientId)))
+      .orderBy(asc(consultations.occurredAt));
+    const docs = await tx
+      .select()
+      .from(clientDocuments)
+      .where(and(eq(clientDocuments.organizationId, orgId), eq(clientDocuments.clientId, clientId)))
+      .orderBy(asc(clientDocuments.createdAt));
+    const consents = await tx
+      .select({ consent: clientConsents, title: consentDocuments.title, version: consentDocuments.version, text: consentDocuments.bodyMd })
+      .from(clientConsents)
+      .innerJoin(consentDocuments, eq(consentDocuments.id, clientConsents.consentDocumentId))
+      .where(and(eq(clientConsents.organizationId, orgId), eq(clientConsents.clientId, clientId)))
+      .orderBy(asc(clientConsents.decidedAt));
+    return {
+      sections: {
+        objetivos_y_habitos: intake ? forExport([intake])[0]! : null,
+        condiciones: forExport(conditions),
+        medicamentos: forExport(medications),
+        consultas: forExport(visits),
+        documentos: forExport(docs),
+        consentimientos: consents.map((c) => ({ ...forExport([c.consent], ['ip', 'userAgent'])[0], documentTitle: c.title, documentVersion: c.version, documentText: c.text })),
+      },
+      documents: docs
+        .filter((d) => !d.deletedAt)
+        .map((d) => ({ fileId: d.fileId, title: d.title, date: (d.documentDate ?? d.createdAt.toISOString().slice(0, 10)) as string })),
+    };
+  }
+
   async activityLevel(orgId: string, clientId: string): Promise<Intake['activityLevel']> {
     const row = await this.intakeRow(orgId, clientId);
     return (row?.activityLevel as Intake['activityLevel']) ?? null;

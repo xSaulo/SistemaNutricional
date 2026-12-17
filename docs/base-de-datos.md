@@ -160,8 +160,14 @@ Los alimentos que el cliente no consume (por gusto, religión o ética) van en `
 
 Además está el esquema `pgboss`, que usa el trabajador para sus colas (lo crea la migración 0009, sin RLS: no guarda datos de las organizaciones).
 
-### Seguimiento (fase 2, pendiente)
-`services`, `membership_availability`, `appointments`, `data_export_requests`, `data_subject_requests`.
+### Citas (fase 2, migración 0010)
+`services`, `membership_availability`, `appointments` (ver 4.7).
+
+### Datos del titular (fase 2, migración 0012)
+| Tabla | Para qué |
+|---|---|
+| `data_export_requests` | Exportaciones de los datos de un cliente: quién la pidió (portal o equipo), el estado en la cola, el archivo ZIP (`files`, uso `export`) y cuándo vence |
+| `data_subject_requests` | Solicitudes del cliente sobre sus datos (acceso, rectificación, supresión, portabilidad, retiro del consentimiento), con fecha límite (`due_on`), estado y la respuesta que ve el cliente |
 
 ### Fase 3
 `progress_photos`, `device_report_formats`, `device_reports`, `conversations`, `conversation_participants`, `messages`, `public_sites`, `leads`, `ai_requests`, `ai_summaries`, `organization_domains`, `invoices`, `payments`.
@@ -224,10 +230,13 @@ Los avisos viven en `notifications`: una fila por aviso, con el canal por el que
 ### 4.8 Guías para el cliente
 `learning_resources` es un catálogo: las guías de la plataforma (`organization_id` NULL, con `code` estable para la semilla) las ven todas las organizaciones y no se editan; cada organización escribe las suyas o copia una de la plataforma (`based_on_id`), y la copia la reemplaza en su portal. El texto se guarda con formato sencillo en `body_md` y se revisa al guardar con `parseGuide` (decisiones D94 a D97).
 
-### 4.9 Alergias que el sistema entiende
+### 4.9 Datos del titular
+La exportación de un cliente no se arma en la petición: se guarda una fila `pending` y el trabajador la toma (`FOR UPDATE SKIP LOCKED`, de todas las organizaciones), pide a cada módulo su parte con `exportData()` y guarda un ZIP con `datos.json`, los documentos del expediente y un `LEEME.txt`. El archivo vence a los 7 días y el trabajador lo retira. Las solicitudes llevan su fecha límite calculada en días hábiles al recibirlas, así la lista de abiertas se ordena por `due_on` con un índice parcial. La supresión todavía no borra nada sola: el equipo la atiende y anota qué hizo (decisiones D98 a D101).
+
+### 4.10 Alergias que el sistema entiende
 `client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos, del catálogo `ALLERGENS` de `packages/shared`. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
 
-### 4.10 Archivos
+### 4.11 Archivos
 La base solo guarda metadatos (`files`) y solo `FilesService` los toca. Por ahora el archivo pasa por la API (decisión D34) y se guarda con la llave `org/{org}/{uso}/{id}`; más adelante puede subir directo al almacenamiento con una URL firmada de pocos minutos. Un archivo `pending` que nunca se confirma se borra en la limpieza diaria. Videos alojados quedan contemplados en `exercise_media.file_id`; se empieza con enlaces.
 
 ## 5. Seguridad a nivel de fila (RLS)
@@ -336,6 +345,8 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Citas de un cliente: anteriores, página por página | `(starts_at, id) < cursor`, de la más reciente | `appointments_client_idx` (3 ms con 3 000 citas de un cliente; con menos datos usa el índice en orden, 0,1 ms) |
 | Espacios ocupados de un profesional (portal) | `app.professional_busy()`, 2 semanas | `appointments_member_idx` (0,3 ms) |
 | Guías que ve una organización (equipo y portal) | las de la plataforma publicadas y las propias, en un solo viaje | `learning_resources_platform_code_uq` y `learning_resources_org_idx` (0,1 ms) |
+| Solicitudes de datos abiertas, por fecha límite | `(due_on, id) > cursor`, solo abiertas | `data_subject_requests_open_idx` (parcial) |
+| Cola de exportaciones del trabajador | pendientes o a medias, la más vieja, `SKIP LOCKED` | `data_export_requests_queue_idx` (parcial) |
 | Citas que necesitan recordatorio | confirmadas sin `reminded_at` en las próximas 24 horas, de a 200 con `SKIP LOCKED` | `appointments_remind_idx` (parcial; 0,2 ms) |
 
 ### 8.1 Contadores de uso

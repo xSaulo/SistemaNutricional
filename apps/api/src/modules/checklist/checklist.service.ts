@@ -30,6 +30,7 @@ import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
 import { DatabaseService } from '../../database/database.service';
+import { ExportRow, forExport } from '../../database/export-rows';
 import { checklistEntries, dailyAdherence } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { MealPlansService, type PlanSchedule, type PublishedPlanSpan } from '../nutrition/meal-plans.service';
@@ -85,6 +86,22 @@ export class ChecklistService implements OnModuleInit {
   }
 
   /** Vuelve a calcular el resumen de un día (lo llama el registro de entrenamiento, dentro de su transacción). */
+  /** Exportación (módulo privacy): todo lo marcado y el cumplimiento de cada día. */
+  async exportData(orgId: string, clientId: string): Promise<{ marcas: ExportRow[]; cumplimiento_diario: ExportRow[] }> {
+    const tx = this.db.tx();
+    const marks = await tx
+      .select()
+      .from(checklistEntries)
+      .where(and(eq(checklistEntries.organizationId, orgId), eq(checklistEntries.clientId, clientId)))
+      .orderBy(asc(checklistEntries.entryDate), asc(checklistEntries.recordedAt));
+    const days = await tx
+      .select()
+      .from(dailyAdherence)
+      .where(and(eq(dailyAdherence.organizationId, orgId), eq(dailyAdherence.clientId, clientId)))
+      .orderBy(asc(dailyAdherence.day));
+    return { marcas: forExport(marks), cumplimiento_diario: forExport(days) };
+  }
+
   async recomputeDay(orgId: string, clientId: string, date: string): Promise<void> {
     await this.afterWrite(orgId, clientId, await this.dayPlan(orgId, clientId, date));
   }

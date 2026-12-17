@@ -33,6 +33,7 @@ import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { DatabaseService } from '../../database/database.service';
+import { ExportRow, forExport } from '../../database/export-rows';
 import { appointments, membershipAvailability, services } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { TeamService } from '../iam/team.service';
@@ -720,6 +721,18 @@ export class AppointmentsService {
    * confirmada. Se marca aunque no se mande (sin portal o la organización
    * suspendida), para no volver a revisarla.
    */
+  /** Exportación (módulo privacy): las citas del cliente con el nombre del servicio. */
+  async exportData(orgId: string, clientId: string): Promise<ExportRow[]> {
+    const rows = await this.db
+      .tx()
+      .select({ appointment: appointments, serviceName: services.name })
+      .from(appointments)
+      .leftJoin(services, and(eq(services.organizationId, appointments.organizationId), eq(services.id, appointments.serviceId)))
+      .where(and(eq(appointments.organizationId, orgId), eq(appointments.clientId, clientId)))
+      .orderBy(asc(appointments.startsAt));
+    return forExport(rows.map((r) => ({ ...r.appointment, serviceName: r.serviceName })));
+  }
+
   async remindDue(now: Date = new Date()): Promise<number> {
     let sent = 0;
     const horizon = new Date(now.getTime() + APPOINTMENT_RULES.reminderHours * 3_600_000);
