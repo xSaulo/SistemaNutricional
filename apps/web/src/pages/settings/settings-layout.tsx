@@ -11,6 +11,7 @@ function useSettingsTabs() {
     can('roles.manage') && { to: 'roles', label: 'Roles' },
     can('organization.manage') && { to: 'campos', label: 'Campos del expediente' },
     can('organization.manage') && can('consents.manage') && { to: 'consentimientos', label: 'Consentimientos' },
+    can('organization.manage') && can('appointments.manage') && { to: 'servicios', label: 'Servicios' },
   ].filter(Boolean) as Array<{ to: string; label: string }>;
 }
 

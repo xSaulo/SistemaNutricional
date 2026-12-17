@@ -7,11 +7,12 @@ import { PgBoss } from 'pg-boss';
 import { AppModule } from './app.module';
 import { ENV, Env } from './config/env';
 import { PartitionsService } from './database/partitions.service';
+import { AppointmentsService } from './modules/appointments/appointments.service';
 import { DispatchService } from './modules/notifications/dispatch.service';
 import { QuestionnairesService } from './modules/questionnaires/questionnaires.service';
 import { RemindersService } from './modules/reminders/reminders.service';
 
-/** Cada minuto: cuestionarios y recordatorios que tocaban, y luego el envío de avisos. */
+/** Cada minuto: cuestionarios, recordatorios y citas que tocaban, y luego el envío de avisos. */
 const MINUTE_QUEUE = 'cada-minuto';
 /** Una vez al día: particiones mensuales que vienen. */
 const DAILY_QUEUE = 'cada-dia';
@@ -31,6 +32,7 @@ async function main(): Promise<void> {
   const env = app.get<Env>(ENV);
   const questionnaires = app.get(QuestionnairesService);
   const reminders = app.get(RemindersService);
+  const appointments = app.get(AppointmentsService);
   const dispatch = app.get(DispatchService);
   const partitions = app.get(PartitionsService);
 
@@ -50,6 +52,7 @@ async function main(): Promise<void> {
     const steps: [string, () => Promise<number>][] = [
       ['cuestionarios', () => questionnaires.sendDue(now)],
       ['recordatorios', () => reminders.fireDue(now)],
+      ['citas', () => appointments.remindDue(now)],
       ['avisos', () => dispatch.dispatchDue()],
     ];
     for (const [name, run] of steps) {
@@ -66,7 +69,7 @@ async function main(): Promise<void> {
     await partitions.ensure();
   });
 
-  logger.log('Listo: cuestionarios, recordatorios y avisos cada minuto.');
+  logger.log('Listo: cuestionarios, recordatorios, citas y avisos cada minuto.');
 
   let stopping = false;
   const stop = async (signal: string) => {

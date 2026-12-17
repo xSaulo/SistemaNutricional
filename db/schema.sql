@@ -1296,7 +1296,7 @@ CREATE TABLE notification_preferences (
   organization_id  uuid NOT NULL REFERENCES organizations(id),
   user_id          uuid NOT NULL REFERENCES users(id),
   channel          text NOT NULL CHECK (channel IN ('push','email','in_app')),
-  category         text NOT NULL CHECK (category IN ('reminders','questionnaires','messages','plans','system')),
+  category         text NOT NULL CHECK (category IN ('reminders','questionnaires','messages','plans','appointments','system')),
   enabled          boolean NOT NULL DEFAULT true,
   quiet_start      time,
   quiet_end        time,
@@ -1335,7 +1335,7 @@ CREATE TABLE notifications (
   created_at       timestamptz NOT NULL DEFAULT now(),
   user_id          uuid NOT NULL,
   client_id        uuid,
-  category         text NOT NULL CHECK (category IN ('reminders','questionnaires','messages','plans','system')),
+  category         text NOT NULL CHECK (category IN ('reminders','questionnaires','messages','plans','appointments','system')),
   title            text NOT NULL,
   body             text,
   data             jsonb NOT NULL DEFAULT '{}',   -- {"url": "/portal/checklist"}
@@ -1362,11 +1362,11 @@ CREATE INDEX notifications_queue_idx ON notifications (scheduled_for) WHERE stat
 CREATE TABLE services (
   organization_id  uuid NOT NULL REFERENCES organizations(id),
   id               uuid NOT NULL DEFAULT app.uuid_v7(),
-  name             text NOT NULL,
+  name             text NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 120),
   description      text,
   specialty_code   text REFERENCES specialties(code),
-  duration_min     smallint,
-  price            numeric(12,2),
+  duration_min     smallint CHECK (duration_min BETWEEN 10 AND 480),
+  price            numeric(12,2) CHECK (price >= 0),
   currency         char(3),
   is_visible       boolean NOT NULL DEFAULT true,
   sort_order       smallint NOT NULL DEFAULT 0,
@@ -1404,18 +1404,17 @@ CREATE TABLE membership_availability (
   day_of_week      smallint NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
   start_time       time NOT NULL,
   end_time         time NOT NULL CHECK (end_time > start_time),
-  slot_minutes     smallint NOT NULL DEFAULT 60,
+  slot_minutes     smallint NOT NULL DEFAULT 30 CHECK (slot_minutes BETWEEN 10 AND 240),
   PRIMARY KEY (organization_id, id),
   FOREIGN KEY (organization_id, membership_id) REFERENCES memberships(organization_id, id) ON DELETE CASCADE
 );
-COMMENT ON TABLE membership_availability IS 'Fase 2. Horario de atención de cada profesional para ofrecer citas.';
+COMMENT ON TABLE membership_availability IS 'Fase 2. Horario de atención de cada profesional para ofrecer citas (horas en la zona de la organización; día 1 = lunes).';
 CREATE INDEX membership_availability_member_idx ON membership_availability (organization_id, membership_id, day_of_week);
 
 CREATE TABLE appointments (
   organization_id   uuid NOT NULL,
   id                uuid NOT NULL DEFAULT app.uuid_v7(),
-  client_id         uuid,
-  lead_id           uuid,
+  client_id         uuid NOT NULL,
   membership_id     uuid NOT NULL,
   service_id        uuid,
   starts_at         timestamptz NOT NULL,
@@ -1427,24 +1426,27 @@ CREATE TABLE appointments (
   meeting_url       text,
   notes             text,
   cancelled_reason  text,
+  cancelled_by      uuid,
+  reminded_at       timestamptz,
   created_by        uuid,
   created_at        timestamptz NOT NULL DEFAULT now(),
   updated_at        timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
-  FOREIGN KEY (organization_id, lead_id) REFERENCES leads(organization_id, id),
   FOREIGN KEY (organization_id, membership_id) REFERENCES memberships(organization_id, id),
   FOREIGN KEY (organization_id, service_id) REFERENCES services(organization_id, id),
-  CHECK (ends_at > starts_at),
-  CHECK (client_id IS NOT NULL OR lead_id IS NOT NULL),
+  CHECK (ends_at > starts_at AND ends_at - starts_at <= interval '8 hours'),
   -- Un profesional no puede tener dos citas confirmadas que se traslapen.
   CONSTRAINT appointments_no_overlap EXCLUDE USING gist (
     organization_id WITH =, membership_id WITH =, tstzrange(starts_at, ends_at) WITH &&
   ) WHERE (status = 'confirmed')
 );
-COMMENT ON TABLE appointments IS 'Fase 2. Citas. El visitante del sitio público puede solicitarlas (fase 3).';
+COMMENT ON TABLE appointments IS 'Fase 2. Citas. El cliente las solicita desde el portal y el equipo las confirma; el visitante del sitio público llega en la fase 3.';
 CREATE INDEX appointments_member_idx ON appointments (organization_id, membership_id, starts_at);
-CREATE INDEX appointments_client_idx ON appointments (organization_id, client_id, starts_at DESC) WHERE client_id IS NOT NULL;
+CREATE INDEX appointments_client_idx ON appointments (organization_id, client_id, starts_at DESC, id DESC);
+-- Para el trabajador: citas confirmadas que todavía no tienen recordatorio.
+CREATE INDEX appointments_remind_idx ON appointments (starts_at) WHERE status = 'confirmed' AND reminded_at IS NULL;
+-- Fase 3: el visitante del sitio público (leads) pedirá citas; se agrega lead_id entonces (D87).
 
 ALTER TABLE consultations
   ADD FOREIGN KEY (organization_id, appointment_id) REFERENCES appointments(organization_id, id);
