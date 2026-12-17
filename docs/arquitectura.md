@@ -97,7 +97,7 @@ Un solo proceso de API y un proceso trabajador, con el mismo código. Cada domin
 | `adherence` | Checklist diario, agua, suplementos, resumen de adherencia, cierre del día | 1 |
 | `audit` | Bitácora de accesos y cambios | 1 |
 | `training` | Ejercicios con imágenes y videos, rutinas, plantillas, sesiones hechas | 2 (lista) |
-| `questionnaires` | Cuestionario semanal, plantillas, respuestas | 2 |
+| `questionnaires` | Cuestionario semanal, plantillas con versiones, horario por cliente, respuestas y revisión | 2 (lista) |
 | `notifications` | Push, correo, bandeja, recordatorios, preferencias | 2 |
 | `appointments` | Disponibilidad y citas | 2 |
 | `reports` | Estadísticas, gráficos, exportación a PDF | 2 |
@@ -269,6 +269,13 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D67 | **Registro del cliente:** hoy y hasta 2 días atrás, como el checklist. Un registro por sesión y día (se reemplaza al volver a guardar): completa, incompleta o «no la hice», con series hechas por ejercicio (repeticiones y kilos), esfuerzo percibido 1-10, cuánto le gustó 1-5, minutos y comentario. Borrar el registro lo quita, como desmarcar en el checklist (D61). El equipo solo lee | Propuesta |
 | D68 | **Entrenamiento en el cumplimiento** (`adherence-v1`, sin cambiar la fórmula): planificados = sesiones de la rutina vigente cuyo día cae ese día; hechos = sesiones registradas como completas o incompletas ese día (las libres suman si se hacen, pero no se exigen). `daily_adherence` guarda `routine_id`, `workouts_planned` y `workouts_done`. El módulo `training` avisa a `checklist` con un oyente para recalcular el día, sin que los módulos dependan en círculo | Propuesta |
 | D69 | Permisos nuevos: `training.exercises.manage`, `training.routines.read` y `training.routines.write`. El entrenador tiene los tres; el nutricionista puede ver las rutinas; el dueño, todo. La migración 0007 se los da a los roles base de las organizaciones que ya existen | Propuesta |
+| D70 | **Cuestionario de la plataforma y propios.** La plataforma trae uno inicial (`weekly_checkin`, 8 preguntas: cómo se sintió, energía, sueño, cumplimiento del plan y del entrenamiento en escala 1-10, y tres de texto libre) que no se edita: cada organización hace una copia y la ajusta. Una plantilla tiene versiones que comparten `family_id`; por familia hay a lo sumo una publicada y un borrador. Publicar retira la versión anterior y pasa a la nueva los horarios que la usaban. Cada pregunta tiene una llave (`key`) que se conserva entre versiones, así se comparan semanas aunque la plantilla cambie | Propuesta |
+| D71 | **Un horario por cliente:** cuestionario, día de la semana, hora (en la zona horaria de la organización), cada cuántas semanas (1 a 8, contadas desde `starts_on`), plazo para contestar (1 hora a 14 días; 2 días por defecto) y activo o en pausa. Por defecto, domingo a las 6 p. m. | Propuesta |
+| D72 | **Semana evaluada:** el cuestionario evalúa la semana que termina el día antes del envío; `period_start` es el lunes de esa semana. Hay una respuesta por cliente y semana, sea cual sea la versión de la plantilla | Propuesta |
+| D73 | **Hasta que exista el trabajador de fondo (entrega 3),** el cuestionario de la semana se crea al abrir el portal o la ficha del cliente, solo si su envío ya pasó, sigue abierto y es posterior a la creación del horario (lo anterior se manda con «Enviar ahora»). Al abrir también se marcan «sin contestar» los vencidos. El trabajador hará lo mismo a la hora de cada envío y mandará el aviso | Propuesta |
+| D74 | **Respuestas:** el cliente puede corregirlas hasta que vence el plazo o hasta que el profesional las revisa. «Enviar ahora» abre el de la semana si no existe o si venció sin contestar. Las notas de la revisión son del equipo; el cliente no las ve | Propuesta |
+| D75 | **Por revisar:** lista de lo contestado y no revisado de los clientes que cada quien atiende (el mismo alcance de `ClientsService`), la más reciente primero, por cursor `(submitted_at, id)`. `ClientsService.accessibleClientCondition()` da ese alcance a otros módulos sin que consulten la tabla de clientes | Propuesta |
+| D76 | Permisos nuevos: `questionnaires.read` y `questionnaires.manage` (configurar el horario, las plantillas y revisar). Nutricionista, entrenador y dueño tienen los dos; la migración 0008 se los da a los roles base de las organizaciones que ya existen | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
 

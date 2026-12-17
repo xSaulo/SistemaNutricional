@@ -1155,26 +1155,35 @@ COMMENT ON TABLE workout_log_exercises IS 'Fase 2. Checklist de ejercicios de un
 -- 9. CUESTIONARIO SEMANAL
 -- #############################################################################
 
+-- Ver la migración 0008 y las decisiones D70 a D76.
 CREATE TABLE questionnaire_templates (
   id                  uuid PRIMARY KEY DEFAULT app.uuid_v7(),
-  organization_id     uuid REFERENCES organizations(id),   -- NULL = plantilla inicial de la plataforma
+  organization_id     uuid REFERENCES organizations(id),
+  code                text,                          -- solo la plataforma: llave estable de la semilla
+  family_id           uuid NOT NULL,                 -- id de la versión 1; lo comparten todas las versiones
   kind                text NOT NULL DEFAULT 'weekly_checkin' CHECK (kind IN ('weekly_checkin','intake','custom')),
   name                text NOT NULL,
+  description         text,
   version             int NOT NULL DEFAULT 1,
   status              text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','retired')),
   parent_template_id  uuid REFERENCES questionnaire_templates(id),
   created_by          uuid,
   published_at        timestamptz,
-  created_at          timestamptz NOT NULL DEFAULT now()
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CHECK (code IS NULL OR organization_id IS NULL)
 );
 COMMENT ON TABLE questionnaire_templates IS 'Fase 2. Plantillas de cuestionario versionadas: editar una publicada crea versión nueva, así las respuestas viejas siguen comparables.';
+CREATE UNIQUE INDEX questionnaire_templates_platform_code_uq ON questionnaire_templates (code) WHERE organization_id IS NULL;
+CREATE UNIQUE INDEX questionnaire_templates_one_published_uq ON questionnaire_templates (family_id) WHERE status = 'published';
+CREATE UNIQUE INDEX questionnaire_templates_one_draft_uq ON questionnaire_templates (family_id) WHERE status = 'draft';
 CREATE INDEX questionnaire_templates_org_idx ON questionnaire_templates (organization_id, kind, status);
 
 CREATE TABLE questionnaire_questions (
   id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
   template_id      uuid NOT NULL REFERENCES questionnaire_templates(id) ON DELETE CASCADE,
-  organization_id  uuid REFERENCES organizations(id),
-  key              text NOT NULL,                 -- estable entre versiones: 'energy','sleep_quality','adherence'
+  organization_id  uuid REFERENCES organizations(id),   -- el de la plantilla (NULL en la plataforma)
+  key              text NOT NULL,                 -- estable entre versiones: 'energy','sleep_quality','plan_adherence'
   prompt           text NOT NULL,
   question_type    text NOT NULL CHECK (question_type IN ('scale','number','text','long_text','yes_no',
                    'single_choice','multiple_choice')),
@@ -1183,30 +1192,41 @@ CREATE TABLE questionnaire_questions (
   options          jsonb,
   is_required      boolean NOT NULL DEFAULT false,
   sort_order       smallint NOT NULL DEFAULT 0,
-  UNIQUE (template_id, key)
+  UNIQUE (template_id, key),
+  CHECK (question_type <> 'scale' OR (scale_min IS NOT NULL AND scale_max IS NOT NULL AND scale_min < scale_max))
 );
 COMMENT ON TABLE questionnaire_questions IS 'Fase 2. Preguntas de la plantilla (escala 1 a 10, texto libre, opciones).';
+CREATE INDEX questionnaire_questions_template_idx ON questionnaire_questions (template_id, sort_order);
 
+-- -----------------------------------------------------------------------------
+-- Horario de cada cliente
+-- -----------------------------------------------------------------------------
 CREATE TABLE client_questionnaire_schedules (
   organization_id        uuid NOT NULL,
   id                     uuid NOT NULL DEFAULT app.uuid_v7(),
   client_id              uuid NOT NULL,
   template_id            uuid NOT NULL REFERENCES questionnaire_templates(id),
-  day_of_week            smallint NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
+  day_of_week            smallint NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),   -- 1 = lunes, 7 = domingo
   send_time              time NOT NULL DEFAULT '08:00',
-  every_n_weeks          smallint NOT NULL DEFAULT 1 CHECK (every_n_weeks >= 1),
-  response_window_hours  int NOT NULL DEFAULT 48,
+  every_n_weeks          smallint NOT NULL DEFAULT 1 CHECK (every_n_weeks BETWEEN 1 AND 8),
+  response_window_hours  int NOT NULL DEFAULT 48 CHECK (response_window_hours BETWEEN 1 AND 336),
+  starts_on              date NOT NULL,
   is_active              boolean NOT NULL DEFAULT true,
   next_send_at           timestamptz,
+  created_by             uuid,
   created_at             timestamptz NOT NULL DEFAULT now(),
   updated_at             timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
+  UNIQUE (organization_id, client_id),
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
 );
-COMMENT ON TABLE client_questionnaire_schedules IS 'Fase 2. Día, hora, frecuencia y plazo del cuestionario de cada cliente.';
+COMMENT ON TABLE client_questionnaire_schedules IS 'Fase 2. Día, hora, frecuencia y plazo del cuestionario de cada cliente (uno por cliente).';
 CREATE INDEX client_questionnaire_schedules_due_idx ON client_questionnaire_schedules (next_send_at) WHERE is_active;
-CREATE INDEX client_questionnaire_schedules_client_idx ON client_questionnaire_schedules (organization_id, client_id);
+CREATE INDEX client_questionnaire_schedules_template_idx ON client_questionnaire_schedules (organization_id, template_id);
 
+-- -----------------------------------------------------------------------------
+-- Respuestas: una por cliente y semana
+-- -----------------------------------------------------------------------------
 CREATE TABLE questionnaire_responses (
   organization_id     uuid NOT NULL,
   id                  uuid NOT NULL DEFAULT app.uuid_v7(),
@@ -1215,19 +1235,24 @@ CREATE TABLE questionnaire_responses (
   schedule_id         uuid,
   period_start        date NOT NULL,              -- lunes de la semana evaluada
   sent_at             timestamptz NOT NULL DEFAULT now(),
-  due_at              timestamptz,
+  due_at              timestamptz NOT NULL,
   submitted_at        timestamptz,
   status              text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','submitted','expired')),
   reviewed_by         uuid,
   reviewed_at         timestamptz,
   professional_notes  text,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
-  UNIQUE (organization_id, client_id, template_id, period_start),
-  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
+  UNIQUE (organization_id, client_id, period_start),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  CHECK (extract(isodow FROM period_start) = 1),
+  CHECK (due_at > sent_at),
+  CHECK ((status = 'submitted') = (submitted_at IS NOT NULL))
 );
 COMMENT ON TABLE questionnaire_responses IS 'Fase 2. Un cuestionario enviado a un cliente para una semana.';
 CREATE INDEX questionnaire_responses_client_idx ON questionnaire_responses (organization_id, client_id, period_start DESC);
-CREATE INDEX questionnaire_responses_to_review_idx ON questionnaire_responses (organization_id, submitted_at DESC)
+CREATE INDEX questionnaire_responses_to_review_idx ON questionnaire_responses (organization_id, submitted_at DESC, id DESC)
   WHERE status = 'submitted' AND reviewed_at IS NULL;
 CREATE INDEX questionnaire_responses_due_idx ON questionnaire_responses (due_at) WHERE status = 'pending';
 
@@ -1763,12 +1788,16 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'clients','client_care_team','client_intake','client_conditions','client_medications','consultations',
     'client_documents','client_consents','measurement_sessions','meal_plans','training_routines',
-    'progress_photos','memberships','role_permissions','subscriptions'
+    'progress_photos','memberships','role_permissions','subscriptions','client_questionnaire_schedules'
   ] LOOP
     EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION app.audit_row_change()',
                    t || '_audit', t);
   END LOOP;
 END $$;
+
+-- Respuestas del cuestionario: la bitácora guarda cambios y borrados, no cada alta.
+CREATE TRIGGER questionnaire_responses_audit AFTER UPDATE OR DELETE ON questionnaire_responses
+  FOR EACH ROW EXECUTE FUNCTION app.audit_row_change();
 
 -- #############################################################################
 -- 14b. CONTADORES DE USO Y LÍMITES DEL PLAN (migración 0002)

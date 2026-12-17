@@ -13,7 +13,9 @@ import { DashboardPage } from './pages/dashboard';
 import { ForgotPasswordPage } from './pages/forgot-password';
 import { LoginPage } from './pages/login';
 import { PortalHomePage } from './pages/portal-home';
+import { PortalQuestionnairePage } from './pages/portal-questionnaire';
 import { PortalTrainingPage } from './pages/portal-training';
+import { QuestionnairesPage } from './pages/questionnaires';
 import { ResetPasswordPage } from './pages/reset-password';
 import { RequirePermission } from './features/auth/permissions';
 import { AcceptInvitationPage } from './pages/accept-invitation';
@@ -63,6 +65,7 @@ const router = createBrowserRouter([
       { path: 'alimentos', element: guard('nutrition.plans.read', <FoodsPage />) },
       { path: 'rutinas', element: guard('training.routines.read', <RoutineTemplatesPage />) },
       { path: 'ejercicios', element: guard('training.routines.read', <ExercisesPage />) },
+      { path: 'cuestionarios', element: guard('questionnaires.read', <QuestionnairesPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       {
         path: 'configuracion',
@@ -99,6 +102,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <PortalHomePage /> },
       { path: 'entrenamiento', element: <PortalTrainingPage /> },
+      { path: 'cuestionario', element: <PortalQuestionnairePage /> },
     ],
   },
   { path: '*', element: <FullPageMessage title="Página no encontrada" description="Revisá la dirección." /> },

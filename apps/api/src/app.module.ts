@@ -14,6 +14,7 @@ import { MailModule } from './modules/mail/mail.module';
 import { MeasurementsModule } from './modules/measurements/measurements.module';
 import { NutritionModule } from './modules/nutrition/nutrition.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { QuestionnairesModule } from './modules/questionnaires/questionnaires.module';
 import { RecordsModule } from './modules/records/records.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { TrainingModule } from './modules/training/training.module';
@@ -39,6 +40,7 @@ import { TrainingModule } from './modules/training/training.module';
     NutritionModule,
     TrainingModule,
     ChecklistModule,
+    QuestionnairesModule,
     AuthModule,
   ],
   controllers: [HealthController],

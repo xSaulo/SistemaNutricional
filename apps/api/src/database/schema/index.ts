@@ -8,3 +8,4 @@ export * from './measurements';
 export * from './nutrition';
 export * from './checklist';
 export * from './training';
+export * from './questionnaires';

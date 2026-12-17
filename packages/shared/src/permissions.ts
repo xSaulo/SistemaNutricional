@@ -25,6 +25,8 @@ export const PERMISSIONS = {
   'training.routines.read': 'Ver rutinas de entrenamiento',
   'training.routines.write': 'Crear y publicar rutinas de entrenamiento',
   'adherence.read': 'Ver el cumplimiento diario de los clientes',
+  'questionnaires.read': 'Ver las respuestas del cuestionario semanal',
+  'questionnaires.manage': 'Configurar el cuestionario semanal y revisar las respuestas',
   'audit.read': 'Ver la bitácora de accesos y cambios',
 } as const;
 
@@ -71,6 +73,8 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'nutrition.plans.write',
       'training.routines.read',
       'adherence.read',
+      'questionnaires.read',
+      'questionnaires.manage',
     ],
   },
   {
@@ -88,6 +92,8 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'training.routines.read',
       'training.routines.write',
       'adherence.read',
+      'questionnaires.read',
+      'questionnaires.manage',
     ],
   },
   {

@@ -20,6 +20,7 @@ import { MeasurementsSection } from '@/features/measurements/measurements-sectio
 import { AdherenceSection } from '@/features/checklist/adherence-section';
 import { MealPlansSection } from '@/features/nutrition/meal-plans-section';
 import { RoutinesSection } from '@/features/training/routines-section';
+import { QuestionnaireSection } from '@/features/questionnaires/questionnaire-section';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { statusTone } from './clients-list';
@@ -93,6 +94,7 @@ export function ClientDetailPage() {
     can('nutrition.plans.read') && { key: 'plan', label: 'Plan alimenticio' },
     can('training.routines.read') && { key: 'entrenamiento', label: 'Entrenamiento' },
     can('adherence.read') && { key: 'cumplimiento', label: 'Cumplimiento' },
+    can('questionnaires.read') && { key: 'cuestionario', label: 'Cuestionario' },
     (can('records.read') || can('files.upload')) && {
       key: 'documentos',
       label: 'Documentos',
@@ -198,6 +200,7 @@ export function ClientDetailPage() {
         <MeasurementsSection clientId={id} editable={can('measurements.write') && !archived} profile={{ sex: c.sex ?? null, birthDate: c.birthDate ?? null }} />
       )}
       {tab === 'cumplimiento' && <AdherenceSection clientId={id} />}
+      {tab === 'cuestionario' && <QuestionnaireSection clientId={id} editable={can('questionnaires.manage') && !archived} />}
       {tab === 'plan' && <MealPlansSection clientId={id} editable={can('nutrition.plans.write') && !archived} />}
       {tab === 'entrenamiento' && <RoutinesSection clientId={id} editable={can('training.routines.write') && !archived} />}
       {tab === 'documentos' && (

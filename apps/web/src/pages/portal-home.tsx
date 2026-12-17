@@ -6,6 +6,7 @@ import { useCurrentSession } from '@/features/auth/require-session';
 import { ChecklistDayView, DayNav, ProgressBar } from '@/features/checklist/checklist-day';
 import { useChecklistActions, usePortalAdherence, usePortalDay } from '@/features/checklist/queries';
 import { formatNumber } from '@/lib/format';
+import { PendingQuestionnaireNotice } from './portal-questionnaire';
 
 /** Inicio del portal del cliente: el checklist del día. */
 export function PortalHomePage() {
@@ -22,6 +23,7 @@ export function PortalHomePage() {
         <h1 className="text-2xl font-semibold">Hola, {session.user.firstName}</h1>
         <p className="text-sm text-muted-foreground">Marcá lo que vas cumpliendo de tu plan.</p>
       </div>
+      <PendingQuestionnaireNotice />
 
       {week.data && week.data.averagePct !== null && (
         <Card>
