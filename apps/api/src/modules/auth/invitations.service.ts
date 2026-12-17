@@ -10,6 +10,7 @@ import { IamService } from '../iam/iam.service';
 import { MailService, OutgoingMail } from '../mail/mail.service';
 import { layout } from '../mail/templates';
 import { OrganizationsService } from '../platform/organizations.service';
+import { MfaService } from './mfa.service';
 import { AuthTokensService } from './auth-tokens.service';
 import { AuthService, IssuedSession, RequestMeta } from './auth.service';
 import { PasswordService } from './password.service';
@@ -50,6 +51,7 @@ export class InvitationsService {
     private readonly audit: AuditService,
     private readonly mail: MailService,
     private readonly auth: AuthService,
+    private readonly mfa: MfaService,
   ) {}
 
   private acceptUrl(slug: string, token: string): string {
@@ -270,6 +272,8 @@ export class InvitationsService {
       }
       await this.users.setPassword(owner.userId, passwordHash!);
       await this.sessions.revokeAllForUser(owner.userId);
+      // Con segundo factor activo no se abre sesión aquí: ingresa con la contraseña y el código.
+      if (await this.mfa.isEnabled(owner.userId)) return { session: null };
       const session = await this.auth.issueForUser(owner.userId, org.id, payload.kind, meta);
       return { session };
     });

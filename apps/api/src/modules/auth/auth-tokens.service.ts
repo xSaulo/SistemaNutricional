@@ -4,7 +4,7 @@ import { TokenService } from '../../common/auth/token.service';
 import { DatabaseService } from '../../database/database.service';
 import { authTokens } from '../../database/schema';
 
-type Purpose = 'email_verification' | 'password_reset' | 'invitation';
+type Purpose = 'email_verification' | 'password_reset' | 'invitation' | 'mfa_challenge';
 
 export interface TokenOwner {
   userId: string;

@@ -1,8 +1,8 @@
 import { trialDaysLeft } from '@sn/shared';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useCan } from '@/features/auth/permissions';
 import { cn } from '@/lib/cn';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
 import { NotificationBell } from '@/features/notifications/bell';
@@ -53,6 +53,9 @@ export function AppShell() {
           </div>
           <NotificationBell to="/app/avisos" />
           <ProfileSwitcher />
+          <Link to="/app/cuenta" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            Mi cuenta
+          </Link>
           <Button
             variant="ghost"
             size="sm"

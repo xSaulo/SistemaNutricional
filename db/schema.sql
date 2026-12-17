@@ -181,6 +181,7 @@ CREATE TABLE organizations (
   trial_ends_at      timestamptz,
   suspended_at       timestamptz,
   suspension_reason  text,
+  require_member_mfa boolean NOT NULL DEFAULT false, -- el dueño exige el segundo factor al equipo (D103)
   settings           jsonb NOT NULL DEFAULT '{}',  -- inicio de semana, meta de agua por defecto, hora de cierre del día...
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now()
@@ -332,28 +333,39 @@ CREATE TABLE auth_tokens (
   id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
   user_id          uuid REFERENCES users(id) ON DELETE CASCADE,
   organization_id  uuid REFERENCES organizations(id),
-  purpose          text NOT NULL CHECK (purpose IN ('email_verification','password_reset','invitation')),
+  purpose          text NOT NULL CHECK (purpose IN ('email_verification','password_reset','invitation','mfa_challenge')),
   token_hash       bytea NOT NULL UNIQUE,
   payload          jsonb NOT NULL DEFAULT '{}',
   expires_at       timestamptz NOT NULL,
   used_at          timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE auth_tokens IS 'Fase 1. Tokens de un solo uso: verificar correo, recuperar contraseña, invitaciones. Solo sn_system.';
+COMMENT ON TABLE auth_tokens IS 'Fase 1. Tokens de un solo uso: verificar correo, recuperar contraseña, invitaciones y el paso del segundo factor al ingresar. Solo sn_system.';
 CREATE INDEX auth_tokens_user_idx ON auth_tokens (user_id, purpose) WHERE used_at IS NULL;
 CREATE INDEX auth_tokens_org_user_idx ON auth_tokens (organization_id, user_id, purpose) WHERE used_at IS NULL;
 
 CREATE TABLE user_mfa_factors (
-  id            uuid PRIMARY KEY DEFAULT app.uuid_v7(),
-  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind          text NOT NULL CHECK (kind IN ('totp')),
-  secret_enc    bytea NOT NULL,
-  confirmed_at  timestamptz,
-  last_used_at  timestamptz,
-  created_at    timestamptz NOT NULL DEFAULT now()
+  id              uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind            text NOT NULL DEFAULT 'totp' CHECK (kind IN ('totp')),
+  secret_enc      bytea NOT NULL,
+  confirmed_at    timestamptz,
+  last_used_step  bigint,                       -- último paso de 30 s aceptado: el mismo código no sirve dos veces
+  last_used_at    timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE user_mfa_factors IS 'Fase 2. Segundo factor (app autenticadora) para profesionales. Solo sn_system.';
-CREATE INDEX user_mfa_factors_user_idx ON user_mfa_factors (user_id);
+COMMENT ON TABLE user_mfa_factors IS 'Fase 2. Segundo factor (app autenticadora) de cada cuenta, con el secreto cifrado. Solo sn_system.';
+CREATE UNIQUE INDEX user_mfa_factors_user_uq ON user_mfa_factors (user_id);
+
+CREATE TABLE user_mfa_recovery_codes (
+  id          uuid PRIMARY KEY DEFAULT app.uuid_v7(),
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash   bytea NOT NULL,
+  used_at     timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE user_mfa_recovery_codes IS 'Fase 2. Códigos de recuperación del segundo factor, de un solo uso. Solo el hash. Solo sn_system.';
+CREATE INDEX user_mfa_recovery_codes_user_idx ON user_mfa_recovery_codes (user_id) WHERE used_at IS NULL;
 
 CREATE TABLE specialties (
   code        text PRIMARY KEY,                   -- 'nutrition', 'training', 'psychology'...
@@ -2004,7 +2016,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sn_system
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sn_app;
 -- Credenciales: solo el módulo de autenticación (sn_system).
-REVOKE ALL ON user_sessions, auth_tokens, user_mfa_factors, platform_staff FROM sn_app;
+REVOKE ALL ON user_sessions, auth_tokens, user_mfa_factors, user_mfa_recovery_codes, platform_staff FROM sn_app;
 -- Datos de la plataforma: la organización los lee, solo el proveedor los cambia.
 REVOKE INSERT, UPDATE, DELETE ON plans, organizations, subscriptions, subscription_events, organization_usage,
   invoices, payments, specialties, muscle_groups FROM sn_app;

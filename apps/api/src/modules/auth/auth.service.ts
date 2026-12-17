@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { ERROR_CODES, SessionInfo, SessionKind } from '@sn/shared';
+import { ERROR_CODES, MFA_RULES, type MfaChallenge, type MfaEnrollment, SessionInfo, SessionKind } from '@sn/shared';
 import { TokenService } from '../../common/auth/token.service';
 import { ApiError } from '../../common/http/api-error';
 import { ENV, Env } from '../../config/env';
@@ -10,6 +10,7 @@ import { layout } from '../mail/templates';
 import { OrganizationsService } from '../platform/organizations.service';
 import { AccessDenial, AccessGrant, AccessService } from './access.service';
 import { AuthTokensService } from './auth-tokens.service';
+import { MfaMethod, MfaService } from './mfa.service';
 import { PasswordService } from './password.service';
 import { SessionsService } from './sessions.service';
 import { UsersService } from './users.service';
@@ -71,6 +72,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
     private readonly mail: MailService,
+    private readonly mfa: MfaService,
   ) {}
 
   private async resolveOrg(hostname: string) {
@@ -127,7 +129,7 @@ export class AuthService {
     return issued;
   }
 
-  async login(email: string, password: string, meta: RequestMeta): Promise<IssuedSession> {
+  async login(email: string, password: string, meta: RequestMeta): Promise<IssuedSession | MfaChallenge> {
     const outcome = await this.db.asSystem(async () => {
       const org = await this.resolveOrg(meta.hostname);
       const creds = await this.users.findCredentialsByEmail(email);
@@ -148,12 +150,19 @@ export class AuthService {
       }
       if (creds.status === 'disabled') return { error: 'denied' as const, denial: 'user_inactive' as AccessDenial };
 
-      await this.users.recordSuccessfulLogin(creds.id);
       const grant = await this.access.evaluate(creds.id, org.id);
       if (typeof grant === 'string') {
+        await this.users.recordSuccessfulLogin(creds.id);
         await this.audit.record({ ...auditBase, actorUserId: creds.id, action: 'login_failed', entityType: 'user', entityId: creds.id, changes: { reason: grant } });
         return { error: 'denied' as const, denial: grant };
       }
+      // Segundo paso: el código de la app, o configurarla si la organización lo exige al equipo (D103, D104).
+      const stage = creds.mfaEnabled ? 'verify' : grant.membership && org.requireMemberMfa ? 'setup' : null;
+      if (stage) {
+        const challenge = await this.authTokens.issue({ userId: creds.id, orgId: org.id, purpose: 'mfa_challenge', ttlMinutes: MFA_RULES.challengeMinutes, payload: { stage } });
+        return { challenge: { mfa: stage, challenge } satisfies MfaChallenge };
+      }
+      await this.users.recordSuccessfulLogin(creds.id);
       const kind: SessionKind = grant.availableKinds[0]!;
       const issued = await this.issue(grant, kind, meta);
       await this.audit.record({
@@ -169,6 +178,7 @@ export class AuthService {
     });
 
     if (outcome.issued) return outcome.issued;
+    if (outcome.challenge) return outcome.challenge;
     if (outcome.error === 'locked') {
       const minutes = Math.max(1, Math.ceil((outcome.until.getTime() - Date.now()) / 60_000));
       throw new ApiError(
@@ -215,6 +225,11 @@ export class AuthService {
         await this.sessions.revoke(session.id);
         return { error: 'denied' as const, denial: grant };
       }
+      // Si la organización empezó a exigir el segundo factor, quien no lo tiene vuelve a ingresar y lo configura.
+      if (grant.membership && grant.organization.requireMemberMfa && !(await this.mfa.isEnabled(session.userId))) {
+        await this.sessions.revoke(session.id);
+        return { error: 'invalid' as const };
+      }
       const kind = grant.availableKinds.includes(session.sessionKind) ? session.sessionKind : grant.availableKinds[0]!;
       const issued = await this.issue(grant, kind, meta);
       await this.sessions.markReplaced(session.id, issued.sessionId);
@@ -250,6 +265,118 @@ export class AuthService {
       });
       return { info: this.access.toSessionInfo(grant, kind), accessToken };
     });
+  }
+
+  /** Lee el paso intermedio de ingresar; tiene que ser de esta organización y de la etapa pedida. */
+  private async challengeOwner(challenge: string, stage: 'verify' | 'setup', orgId: string) {
+    const owner = await this.authTokens.peek(challenge, 'mfa_challenge');
+    if (!owner || owner.orgId !== orgId || owner.payload.stage !== stage) return null;
+    return owner;
+  }
+
+  /**
+   * Revisa el código y, si sirve, abre la sesión. Un código equivocado cuenta
+   * como intento fallido de la cuenta (y la bloquea al llegar al máximo).
+   */
+  private async secondStep<T>(
+    challenge: string,
+    stage: 'verify' | 'setup',
+    meta: RequestMeta,
+    check: (userId: string) => Promise<{ method: MfaMethod; extra: T } | null>,
+  ): Promise<{ issued: IssuedSession; extra: T; method: MfaMethod; email: string; orgName: string }> {
+    const outcome = await this.db.asSystem(async () => {
+      const org = await this.resolveOrg(meta.hostname);
+      const owner = await this.challengeOwner(challenge, stage, org.id);
+      if (!owner) return { error: 'expired' as const };
+      const creds = await this.users.findCredentialsById(owner.userId);
+      if (!creds) return { error: 'expired' as const };
+      const auditBase = { organizationId: org.id, actorUserId: creds.id, entityType: 'user', entityId: creds.id, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId };
+      if (creds.lockedUntil && creds.lockedUntil.getTime() > Date.now()) {
+        await this.authTokens.consume(challenge, 'mfa_challenge');
+        return { error: 'locked' as const, until: creds.lockedUntil };
+      }
+      if (creds.status === 'disabled') return { error: 'denied' as const, denial: 'user_inactive' as AccessDenial };
+      const ok = await check(creds.id);
+      if (!ok) {
+        const locked = await this.users.recordFailedLogin(creds.id, this.env.LOGIN_MAX_FAILED_ATTEMPTS, this.env.LOGIN_LOCK_MINUTES);
+        if (locked) await this.authTokens.consume(challenge, 'mfa_challenge');
+        await this.audit.record({ ...auditBase, action: 'login_failed', changes: { reason: 'bad_mfa_code' } });
+        return { error: 'bad_code' as const };
+      }
+      await this.authTokens.consume(challenge, 'mfa_challenge');
+      await this.users.recordSuccessfulLogin(creds.id);
+      const grant = await this.access.evaluate(creds.id, org.id);
+      if (typeof grant === 'string') return { error: 'denied' as const, denial: grant };
+      const kind: SessionKind = grant.availableKinds[0]!;
+      const issued = await this.issue(grant, kind, meta);
+      await this.audit.record({
+        ...auditBase,
+        actorType: kind === 'client' ? 'client' : 'user',
+        action: 'login',
+        clientId: grant.client?.clientId ?? null,
+        changes: { mfa: ok.method },
+      });
+      return { issued, extra: ok.extra, method: ok.method, email: creds.email, orgName: org.branding.displayName ?? org.name };
+    });
+    if ('issued' in outcome && outcome.issued) return outcome as { issued: IssuedSession; extra: T; method: MfaMethod; email: string; orgName: string };
+    if (outcome.error === 'locked') {
+      const minutes = Math.max(1, Math.ceil((outcome.until.getTime() - Date.now()) / 60_000));
+      throw new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.ACCOUNT_LOCKED, `Tu cuenta quedó bloqueada por varios intentos fallidos. Probá de nuevo en ${minutes} min.`);
+    }
+    if (outcome.error === 'denied') throw denialError(outcome.denial);
+    if (outcome.error === 'bad_code') {
+      throw new ApiError(HttpStatus.UNAUTHORIZED, ERROR_CODES.INVALID_CREDENTIALS, 'El código no coincide. Revisá que la hora del teléfono esté al día y probá con el código nuevo.', {
+        code: 'El código no coincide.',
+      });
+    }
+    throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.INVALID_TOKEN, 'Pasó demasiado tiempo. Ingresá de nuevo con tu correo y contraseña.');
+  }
+
+  /** Segundo paso de ingresar: el código de la app o uno de recuperación. */
+  async verifyMfa(challenge: string, code: string, meta: RequestMeta): Promise<IssuedSession> {
+    const done = await this.secondStep(challenge, 'verify', meta, async (userId) => {
+      const method = await this.mfa.verify(userId, code);
+      return method ? { method, extra: null } : null;
+    });
+    if (done.method === 'recovery') await this.mail.send(this.mfaMail(done.email, done.orgName, 'recovery'));
+    return done.issued;
+  }
+
+  /** La organización lo exige: arranca la configuración desde el paso intermedio de ingresar. */
+  async startMfaSetup(challenge: string, meta: RequestMeta): Promise<MfaEnrollment> {
+    const enrollment = await this.db.asSystem(async () => {
+      const org = await this.resolveOrg(meta.hostname);
+      const owner = await this.challengeOwner(challenge, 'setup', org.id);
+      if (!owner) return null;
+      const account = await this.users.findAccountById(owner.userId);
+      if (!account) return null;
+      return this.mfa.startEnrollment(owner.userId, account.email, org.branding.displayName ?? org.name);
+    });
+    if (!enrollment) throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.INVALID_TOKEN, 'Pasó demasiado tiempo. Ingresá de nuevo con tu correo y contraseña.');
+    return enrollment;
+  }
+
+  /** Confirma la app con un código, abre la sesión y entrega los códigos de recuperación. */
+  async confirmMfaSetup(challenge: string, code: string, meta: RequestMeta): Promise<{ issued: IssuedSession; recoveryCodes: string[] }> {
+    const done = await this.secondStep(challenge, 'setup', meta, async (userId) => {
+      const codes = await this.mfa.confirmEnrollment(userId, code);
+      return codes ? { method: 'totp' as const, extra: codes } : null;
+    });
+    await this.mail.send(this.mfaMail(done.email, done.orgName, 'enabled'));
+    return { issued: done.issued, recoveryCodes: done.extra };
+  }
+
+  /** Aviso a la persona cuando cambia algo de su segundo factor, por si no fue ella. */
+  mfaMail(to: string, orgName: string, what: 'enabled' | 'disabled' | 'recovery' | 'codes'): OutgoingMail {
+    const texts = {
+      enabled: ['Activaste el segundo factor', 'Desde ahora, además de la contraseña, al ingresar te vamos a pedir el código de tu app autenticadora.'],
+      disabled: ['Desactivaste el segundo factor', 'Tu cuenta ya no pide el código de la app al ingresar.'],
+      recovery: ['Ingresaste con un código de recuperación', 'Ese código ya no sirve. Si perdiste el teléfono, configurá la app de nuevo en «Mi cuenta».'],
+      codes: ['Pediste códigos de recuperación nuevos', 'Los códigos anteriores dejaron de servir.'],
+    } as const;
+    const [title, body] = texts[what];
+    const content = layout({ orgName, title, paragraphs: [body, 'Si no fuiste vos, cambiá tu contraseña y escribile al administrador de tu organización.'] });
+    return { to, subject: title, ...content };
   }
 
   /**

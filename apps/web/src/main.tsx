@@ -9,6 +9,7 @@ import { OrganizationProvider } from './features/organization/organization';
 import './index.css';
 import { AppShell } from './layouts/app-shell';
 import { PortalShell } from './layouts/portal-shell';
+import { AccountPage } from './pages/account';
 import { DashboardPage } from './pages/dashboard';
 import { ForgotPasswordPage } from './pages/forgot-password';
 import { LoginPage } from './pages/login';
@@ -25,6 +26,7 @@ import { GuideEditPage, GuidesPage, GuideViewPage } from './pages/guides/guides'
 import { AgendaPage } from './pages/agenda/agenda';
 import { AvailabilityPage } from './pages/agenda/availability';
 import { ServicesSettingsPage } from './pages/settings/services';
+import { SecuritySettingsPage } from './pages/settings/security';
 import { PrintProgressReportPage } from './pages/reports/print-progress';
 import { ReportsPage } from './pages/reports/reports';
 import { QuestionnairesPage } from './pages/questionnaires';
@@ -89,6 +91,7 @@ const router = createBrowserRouter([
       { path: 'solicitudes', element: guard('privacy.manage', <DataRequestsPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       { path: 'avisos', element: <NotificationsPage portal={false} /> },
+      { path: 'cuenta', element: <AccountPage /> },
       {
         path: 'configuracion',
         element: <SettingsLayout />,
@@ -99,6 +102,7 @@ const router = createBrowserRouter([
           { path: 'campos', element: guard('organization.manage', <CustomFieldsSettingsPage />) },
           { path: 'consentimientos', element: guard('organization.manage', <ConsentsSettingsPage />) },
           { path: 'servicios', element: guard('organization.manage', <ServicesSettingsPage />) },
+          { path: 'seguridad', element: guard('organization.manage', <SecuritySettingsPage />) },
         ],
       },
     ],
@@ -133,6 +137,7 @@ const router = createBrowserRouter([
       { path: 'guias/:id', element: <PortalGuidePage /> },
       { path: 'datos', element: <PortalDataPage /> },
       { path: 'avisos', element: <NotificationsPage portal /> },
+      { path: 'cuenta', element: <AccountPage /> },
     ],
   },
   { path: '*', element: <FullPageMessage title="Página no encontrada" description="Revisá la dirección." /> },

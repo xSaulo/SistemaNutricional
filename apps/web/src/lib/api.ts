@@ -13,7 +13,7 @@ export class ApiError extends Error {
 }
 
 /** Rutas de acceso: un 401 aquí no se arregla renovando la sesión. */
-const NO_REFRESH = new Set(['/auth/login', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password']);
+const NO_REFRESH = new Set(['/auth/login', '/auth/mfa/verify', '/auth/mfa/setup', '/auth/mfa/setup/confirm', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password']);
 
 let refreshing: Promise<boolean> | null = null;
 

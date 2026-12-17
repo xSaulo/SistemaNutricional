@@ -99,7 +99,7 @@ erDiagram
 | `specialties` | 1 | Nutrición, entrenamiento y las que vengan |
 | `roles`, `role_permissions` | 1 | Roles por organización y sus permisos |
 | `memberships` | 1 | Profesional o asistente dentro de una organización |
-| `user_mfa_factors` | 2 | Segundo factor |
+| `user_mfa_factors`, `user_mfa_recovery_codes` | 2 | Segundo factor: secreto de la app autenticadora (cifrado) y códigos de recuperación de un solo uso. Solo el módulo de autenticación |
 
 ### Expediente del cliente
 | Tabla | Fase | Para qué |
@@ -233,10 +233,13 @@ Los avisos viven en `notifications`: una fila por aviso, con el canal por el que
 ### 4.9 Datos del titular
 La exportación de un cliente no se arma en la petición: se guarda una fila `pending` y el trabajador la toma (`FOR UPDATE SKIP LOCKED`, de todas las organizaciones), pide a cada módulo su parte con `exportData()` y guarda un ZIP con `datos.json`, los documentos del expediente y un `LEEME.txt`. El archivo vence a los 7 días y el trabajador lo retira. Las solicitudes llevan su fecha límite calculada en días hábiles al recibirlas, así la lista de abiertas se ordena por `due_on` con un índice parcial. La supresión todavía no borra nada sola: el equipo la atiende y anota qué hizo (decisiones D98 a D101).
 
-### 4.10 Alergias que el sistema entiende
+### 4.10 Segundo factor
+Es de la cuenta, no de una organización: las dos tablas solo las usa `sn_system`. El secreto TOTP se guarda cifrado con la misma llave de columnas que la cédula, y `last_used_step` impide usar dos veces el mismo código. Los códigos de recuperación se guardan solo como hash. El ingreso con segundo factor usa un `auth_tokens` de propósito `mfa_challenge` que dura 10 minutos. `organizations.require_member_mfa` lo exige al equipo; los clientes nunca están obligados (decisiones D102 a D105).
+
+### 4.11 Alergias que el sistema entiende
 `client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos, del catálogo `ALLERGENS` de `packages/shared`. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
 
-### 4.11 Archivos
+### 4.12 Archivos
 La base solo guarda metadatos (`files`) y solo `FilesService` los toca. Por ahora el archivo pasa por la API (decisión D34) y se guarda con la llave `org/{org}/{uso}/{id}`; más adelante puede subir directo al almacenamiento con una URL firmada de pocos minutos. Un archivo `pending` que nunca se confirma se borra en la limpieza diaria. Videos alojados quedan contemplados en `exercise_media.file_id`; se empieza con enlaces.
 
 ## 5. Seguridad a nivel de fila (RLS)

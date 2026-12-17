@@ -3,10 +3,11 @@ import { BrandingController } from './branding.controller';
 import { BrandingService } from './branding.service';
 import { OrganizationsService } from './organizations.service';
 import { PublicController } from './public.controller';
+import { SecurityController } from './security.controller';
 
 @Global()
 @Module({
-  controllers: [PublicController, BrandingController],
+  controllers: [PublicController, BrandingController, SecurityController],
   providers: [OrganizationsService, BrandingService],
   exports: [OrganizationsService],
 })

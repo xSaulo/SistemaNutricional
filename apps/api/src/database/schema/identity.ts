@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, pgTable, primaryKey, smallint, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
+import { bigint, boolean, pgTable, primaryKey, smallint, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
 import { bytea, citext, inet } from './types';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -50,7 +50,7 @@ export const authTokens = pgTable('auth_tokens', {
   id: uuid('id').primaryKey().default(newId),
   userId: uuid('user_id'),
   organizationId: uuid('organization_id'),
-  purpose: text('purpose').$type<'email_verification' | 'password_reset' | 'invitation'>().notNull(),
+  purpose: text('purpose').$type<'email_verification' | 'password_reset' | 'invitation' | 'mfa_challenge'>().notNull(),
   tokenHash: bytea('token_hash').notNull(),
   payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
   expiresAt: ts('expires_at').notNull(),
@@ -109,3 +109,22 @@ export const memberships = pgTable(
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
 );
+
+export const userMfaFactors = pgTable('user_mfa_factors', {
+  id: uuid('id').primaryKey().default(newId),
+  userId: uuid('user_id').notNull(),
+  kind: text('kind').$type<'totp'>().notNull().default('totp'),
+  secretEnc: bytea('secret_enc').notNull(),
+  confirmedAt: ts('confirmed_at'),
+  lastUsedStep: bigint('last_used_step', { mode: 'number' }),
+  lastUsedAt: ts('last_used_at'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+export const userMfaRecoveryCodes = pgTable('user_mfa_recovery_codes', {
+  id: uuid('id').primaryKey().default(newId),
+  userId: uuid('user_id').notNull(),
+  codeHash: bytea('code_hash').notNull(),
+  usedAt: ts('used_at'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
