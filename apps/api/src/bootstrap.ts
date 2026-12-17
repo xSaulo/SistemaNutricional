@@ -19,7 +19,7 @@ export function configureApp(app: INestApplication): void {
   app.use(cookieParser());
   // Logo y documentos se suben como el cuerpo crudo de la petición (sin multipart).
   // Cada servicio revisa su propio límite y el formato real del archivo.
-  express.useBodyParser('raw', { type: [...DOCUMENT_MIME_TYPES], limit: DOCUMENT_MAX_BYTES + 1024 });
+  express.useBodyParser('raw', { type: [...DOCUMENT_MIME_TYPES, 'text/csv'], limit: DOCUMENT_MAX_BYTES + 1024 });
   app.use((req: Request, res: Response, next: NextFunction) => {
     const incoming = req.get('x-request-id');
     req.requestId = incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : randomUUID();

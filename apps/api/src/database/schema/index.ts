@@ -15,3 +15,4 @@ export * from './learning';
 export * from './privacy';
 export * from './messaging';
 export * from './photos';
+export * from './device-reports';

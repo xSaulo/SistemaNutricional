@@ -1561,6 +1561,7 @@ CREATE INDEX progress_photos_client_idx ON progress_photos (organization_id, cli
 CREATE TABLE device_report_formats (
   id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
   organization_id  uuid REFERENCES organizations(id),
+  code             text NOT NULL,                 -- 'inbody_sheet', 'lookinbody_csv'
   vendor           text NOT NULL,                 -- 'InBody'
   model            text NOT NULL,                 -- '270', '570'
   parser_key       text NOT NULL,                 -- lector implementado en código
@@ -1569,7 +1570,9 @@ CREATE TABLE device_report_formats (
   is_active        boolean NOT NULL DEFAULT true,
   created_at       timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE device_report_formats IS 'Fase 3. Formatos de PDF de equipos soportados. Un formato nuevo = un lector en código + un mapeo aquí.';
+COMMENT ON TABLE device_report_formats IS 'Fase 3. Formatos de reportes de equipos soportados. Un formato nuevo = un lector en código + una fila aquí.';
+CREATE UNIQUE INDEX device_report_formats_code_uq
+  ON device_report_formats (coalesce(organization_id, '00000000-0000-0000-0000-000000000000'::uuid), code);
 
 CREATE TABLE device_reports (
   organization_id         uuid NOT NULL,
@@ -1577,8 +1580,8 @@ CREATE TABLE device_reports (
   client_id               uuid NOT NULL,
   file_id                 uuid NOT NULL,
   format_id               uuid REFERENCES device_report_formats(id),
-  status                  text NOT NULL DEFAULT 'uploaded'
-                          CHECK (status IN ('uploaded','parsing','needs_review','confirmed','failed')),
+  status                  text NOT NULL DEFAULT 'needs_review'
+                          CHECK (status IN ('uploaded','parsing','needs_review','confirmed','failed','discarded')),
   extracted               jsonb,                  -- lo que leyó el lector, antes de confirmar
   measured_at             timestamptz,
   measurement_session_id  uuid,
@@ -1590,10 +1593,13 @@ CREATE TABLE device_reports (
   PRIMARY KEY (organization_id, id),
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
   FOREIGN KEY (organization_id, file_id) REFERENCES files(organization_id, id),
-  FOREIGN KEY (organization_id, measurement_session_id) REFERENCES measurement_sessions(organization_id, id)
+  FOREIGN KEY (organization_id, measurement_session_id) REFERENCES measurement_sessions(organization_id, id),
+  CHECK (status <> 'confirmed' OR measurement_session_id IS NOT NULL)
 );
 COMMENT ON TABLE device_reports IS 'Fase 3. PDF de InBody u otro equipo. El profesional revisa lo extraído antes de que entre al expediente.';
-CREATE INDEX device_reports_client_idx ON device_reports (organization_id, client_id, created_at DESC);
+CREATE INDEX device_reports_client_idx ON device_reports (organization_id, client_id, created_at DESC, id DESC);
+ALTER TABLE measurement_sessions
+  ADD FOREIGN KEY (organization_id, device_report_id) REFERENCES device_reports(organization_id, id);
 
 ALTER TABLE measurement_sessions
   ADD FOREIGN KEY (organization_id, device_report_id) REFERENCES device_reports(organization_id, id);

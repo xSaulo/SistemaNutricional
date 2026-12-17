@@ -27,6 +27,7 @@ import { useCustomFieldsFor } from '@/features/records/queries';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDate, formatDateTime, formatNumber, fromLocalInput, toLocalInput } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { DeviceReportsCard } from './device-reports';
 import { measurementKeys, useLatestMeasurements, useMeasurements, useMetricDefinitions, useMetricSeries } from './queries';
 
 const MetricChart = lazy(() => import('./metric-chart'));
@@ -94,6 +95,7 @@ export function MeasurementsSection({ clientId, editable, profile }: { clientId:
           <EvolutionCard clientId={clientId} latest={latest.data} byCode={byCode} />
         </>
       )}
+      <DeviceReportsCard clientId={clientId} editable={editable} byCode={byCode} />
       <History clientId={clientId} editable={editable} byCode={byCode} />
     </div>
   );
@@ -302,7 +304,7 @@ function SessionCard({
           <CardTitle className="text-base">{formatDateTime(s.measuredAt)}</CardTitle>
           {weight && <Badge tone="primary">{show(byCode.get('weight'), weight.value)}</Badge>}
           <span className="text-sm text-muted-foreground">
-            {s.values.filter((v) => !v.isCalculated).length} medidas{s.professionalName ? ` · ${s.professionalName}` : ''}
+            {s.values.filter((v) => !v.isCalculated).length} medidas{s.source === 'device_report' ? ' · InBody' : ''}{s.professionalName ? ` · ${s.professionalName}` : ''}
           </span>
           <span className="ml-auto text-sm text-primary">{open ? 'Ocultar' : 'Ver'}</span>
         </button>

@@ -32,6 +32,7 @@ import { QuestionnairesService } from '../questionnaires/questionnaires.service'
 import { RecordsService } from '../records/records.service';
 import { RemindersService } from '../reminders/reminders.service';
 import { FilesService } from '../storage/files.service';
+import { DeviceReportsService } from '../device-reports/device-reports.service';
 import { PhotosService } from '../photos/photos.service';
 import { RoutinesService } from '../training/routines.service';
 import { WorkoutsService } from '../training/workouts.service';
@@ -56,10 +57,12 @@ Este archivo tiene los datos que la organización guarda sobre vos:
 
 - datos.json: todos tus datos en un formato que otro sistema puede leer
   (perfil, expediente, mediciones, planes, cumplimiento, entrenamiento,
-  cuestionarios, recordatorios, citas, mensajes y fotos de progreso).
+  cuestionarios, recordatorios, citas, mensajes, fotos de progreso y
+  reportes de InBody).
   Las fechas van en UTC.
 - documentos/: los documentos de tu expediente.
 - fotos/: tus fotos de progreso.
+- equipos/: los reportes de InBody que subió tu equipo.
 
 Si algún dato está mal, pedí que lo corrijan desde «Mis datos» en el portal.
 `;
@@ -127,6 +130,7 @@ export class PrivacyService {
     private readonly appointments: AppointmentsService,
     private readonly messaging: MessagingService,
     private readonly photos: PhotosService,
+    private readonly deviceReports: DeviceReportsService,
     private readonly files: FilesService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
@@ -230,6 +234,7 @@ export class PrivacyService {
     const record = await this.records.exportData(orgId, clientId);
     const checklist = await this.checklist.exportData(orgId, clientId);
     const photos = await this.photos.exportData(orgId, clientId);
+    const devices = await this.deviceReports.exportData(orgId, clientId);
     const data = {
       generado: now.toISOString(),
       formato: 'sistema-nutricional/exportacion-cliente@1',
@@ -247,6 +252,7 @@ export class PrivacyService {
       citas: await this.appointments.exportData(orgId, clientId),
       mensajes: await this.messaging.exportData(orgId, clientId),
       fotos_de_progreso: photos.rows,
+      reportes_de_equipos: devices.rows,
     };
     const entries: ZipEntry[] = [
       { name: 'LEEME.txt', body: Buffer.from(LEEME, 'utf8') },
@@ -268,6 +274,15 @@ export class PrivacyService {
       const base = `fotos/${photo.date}-${photo.pose}`;
       let name = `${base}.${EXTENSIONS[file.mimeType] ?? 'bin'}`;
       for (let i = 2; used.has(name); i++) name = `${base}-${i}.${EXTENSIONS[file.mimeType] ?? 'bin'}`;
+      used.add(name);
+      entries.push({ name, body: file.body });
+    }
+    for (const report of devices.files) {
+      const file = await this.files.read(orgId, report.fileId);
+      if (!file) continue;
+      const base = `equipos/${report.date}-inbody`;
+      let name = `${base}.${report.ext}`;
+      for (let i = 2; used.has(name); i++) name = `${base}-${i}.${report.ext}`;
       used.add(name);
       entries.push({ name, body: file.body });
     }

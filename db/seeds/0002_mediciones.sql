@@ -30,6 +30,9 @@ VALUES
   (NULL, 'muscle_mass_kg', 'Masa muscular (equipo)', 'body_composition', 'kg', 1, 1, 200, false, NULL, 310),
   (NULL, 'body_water_pct', 'Agua corporal (equipo)', 'body_composition', '%', 1, 10, 90, false, NULL, 320),
   (NULL, 'visceral_fat_level', 'Grasa visceral (nivel)', 'body_composition', 'nivel', 0, 1, 60, false, NULL, 330),
+  (NULL, 'total_body_water_l', 'Agua corporal total (equipo)', 'body_composition', 'L', 1, 5, 150, false, NULL, 325),
+  (NULL, 'inbody_score', 'Puntaje InBody', 'body_composition', 'pts', 0, 0, 120, false, NULL, 335),
+  (NULL, 'bmr_device', 'Metabolismo basal (equipo)', 'energy', 'kcal', 0, 500, 5000, false, NULL, 505),
   -- Signos vitales
   (NULL, 'resting_heart_rate', 'Frecuencia cardíaca en reposo', 'vital', 'lpm', 0, 20, 250, false, NULL, 400),
   (NULL, 'systolic_bp', 'Presión sistólica', 'vital', 'mmHg', 0, 50, 260, false, NULL, 410),
