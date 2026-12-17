@@ -68,17 +68,38 @@ const daysOfWeek = () => z.number({ error: 'Elegí al menos un día.' }).int().m
 // Grupos de intercambio
 // -----------------------------------------------------------------------------
 
-export const FOOD_GROUP_CODES = ['starch', 'vegetable', 'fruit', 'dairy', 'protein', 'fat', 'sugar'] as const;
+/**
+ * Grupos del sistema de intercambios, con los valores de las listas de la ADA
+ * (D62): los lácteos y las proteínas van separados por su grasa. Los códigos
+ * `dairy` y `protein` se conservan para los planes ya guardados.
+ */
+export const FOOD_GROUP_CODES = [
+  'starch',
+  'vegetable',
+  'fruit',
+  'dairy',
+  'dairy_reduced',
+  'dairy_whole',
+  'protein_lean',
+  'protein',
+  'protein_high',
+  'fat',
+  'sugar',
+] as const;
 export type FoodGroupCode = (typeof FOOD_GROUP_CODES)[number];
 
 export const FOOD_GROUP_LABELS: Record<FoodGroupCode, string> = {
   starch: 'Harinas',
   vegetable: 'Vegetales',
   fruit: 'Frutas',
-  dairy: 'Lácteos',
-  protein: 'Proteínas',
+  dairy: 'Lácteos descremados',
+  dairy_reduced: 'Lácteos semidescremados',
+  dairy_whole: 'Lácteos enteros',
+  protein_lean: 'Proteínas magras',
+  protein: 'Proteínas semigrasas',
+  protein_high: 'Proteínas grasas',
   fat: 'Grasas',
-  sugar: 'Azúcares',
+  sugar: 'Azúcares y dulces',
 };
 
 export interface FoodGroup {
@@ -153,7 +174,14 @@ export const foodListQuerySchema = z.object({
     .optional()
     .transform((v, ctx) => {
       if (!v) return undefined;
-      const list = [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))];
+      const list = [
+        ...new Set(
+          v
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean),
+        ),
+      ];
       if (list.length > 100 || list.some((x) => !z.uuid().safeParse(x).success)) {
         ctx.addIssue({ code: 'custom', message: 'La lista de alimentos no es válida.' });
         return z.NEVER;

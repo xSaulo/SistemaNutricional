@@ -10,6 +10,7 @@
     "dev": "pnpm --filter @sn/shared build && pnpm -r --parallel --filter @sn/shared --filter @sn/api --filter @sn/web dev",
     "db:migrate": "pnpm --filter @sn/api db:migrate",
     "db:seed": "pnpm --filter @sn/api db:seed",
+    "db:import:foods": "pnpm --filter @sn/api db:import:foods",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "db:seed:demo": "pnpm --filter @sn/api db:seed:demo"
