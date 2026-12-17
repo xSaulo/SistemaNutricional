@@ -7,5 +7,6 @@ import { MeasurementsService } from './measurements.service';
   imports: [RecordsModule],
   controllers: [MeasurementsController],
   providers: [MeasurementsService],
+  exports: [MeasurementsService],
 })
 export class MeasurementsModule {}

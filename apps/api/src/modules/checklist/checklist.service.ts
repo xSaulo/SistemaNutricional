@@ -23,6 +23,7 @@ import {
   type MealPlan,
   WaterInput,
   weekdayMondayZero,
+  type ClientAdherenceSummary,
 } from '@sn/shared';
 import { and, asc, between, eq, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
@@ -215,6 +216,37 @@ export class ChecklistService implements OnModuleInit {
   async adherenceForMember(actor: Actor, clientId: string, query: AdherenceQuery): Promise<AdherenceReport> {
     await this.clients.assertAccess(actor, clientId);
     return this.report(actor.orgId, clientId, query);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reportes (los llama ReportsService, que ya revisó el acceso)
+  // ---------------------------------------------------------------------------
+
+  /** El cumplimiento día por día de un rango, como lo ve el profesional. */
+  adherenceBetween(orgId: string, clientId: string, query: AdherenceQuery): Promise<AdherenceReport> {
+    return this.report(orgId, clientId, query);
+  }
+
+  /**
+   * Para el resumen de clientes, de una vez para toda la página: promedio de
+   * los días con registro del período y sesiones hechas (D84). Lee solo
+   * daily_adherence por su llave primaria.
+   */
+  async summaries(orgId: string, clientIds: readonly string[], from: string, to: string): Promise<Map<string, ClientAdherenceSummary>> {
+    const out = new Map<string, ClientAdherenceSummary>();
+    if (!clientIds.length || from > to) return out;
+    const result = await this.db.tx().execute<{ client_id: string; avg: string | null; days: number; wp: number; wd: number }>(sql`
+      SELECT client_id, round(avg(score_pct), 1) AS avg, count(*)::int AS days,
+             coalesce(sum(workouts_planned), 0)::int AS wp, coalesce(sum(workouts_done), 0)::int AS wd
+        FROM ${dailyAdherence}
+       WHERE organization_id = ${orgId}::uuid
+         AND client_id = ANY(string_to_array(${clientIds.join(',')}, ',')::uuid[])
+         AND day BETWEEN ${from}::date AND ${to}::date
+       GROUP BY client_id`);
+    for (const r of result.rows) {
+      out.set(r.client_id, { averagePct: r.avg === null ? null : Number(r.avg), daysRecorded: r.days, workoutsPlanned: r.wp, workoutsDone: r.wd });
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------------------

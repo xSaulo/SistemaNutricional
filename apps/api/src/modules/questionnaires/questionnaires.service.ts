@@ -24,6 +24,8 @@ import {
   QuestionnaireScheduleData,
   QuestionnaireSubmit,
   StoredAnswer,
+  type ClientQuestionnaireSummary,
+  type QuestionnaireResponseStatus,
 } from '@sn/shared';
 import { and, asc, desc, eq, inArray, isNull, lte, sql, SQL } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
@@ -483,22 +485,54 @@ export class QuestionnairesService {
   async compare(actor: Actor, clientId: string, weeks: number): Promise<QuestionnaireComparison> {
     await this.clients.assertAccess(actor, clientId);
     const today = dateInZone(await this.timeZone(actor.orgId));
-    const from = addDaysIso(mondayOf(today), -7 * weeks);
+    return this.comparison(actor.orgId, clientId, addDaysIso(mondayOf(today), -7 * weeks), null);
+  }
+
+  /**
+   * Las semanas evaluadas entre dos fechas (por el lunes de cada una), con las
+   * respuestas por llave de pregunta. Para el reporte de avance, que ya revisó
+   * el acceso.
+   */
+  reportBetween(orgId: string, clientId: string, from: string, to: string): Promise<QuestionnaireComparison> {
+    return this.comparison(orgId, clientId, mondayOf(from), to);
+  }
+
+  /** Último cuestionario de cada cliente de la página (resumen de clientes). */
+  async latestByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, ClientQuestionnaireSummary>> {
+    const out = new Map<string, ClientQuestionnaireSummary>();
+    if (!clientIds.length) return out;
+    const result = await this.db.tx().execute<{ client_id: string; period_start: string; status: string; due_at: string; reviewed_at: string | null }>(sql`
+      SELECT c.id AS client_id, r.period_start::text AS period_start, r.status, r.due_at, r.reviewed_at
+        FROM unnest(string_to_array(${clientIds.join(',')}, ',')::uuid[]) AS c(id)
+        CROSS JOIN LATERAL (
+          SELECT period_start, status, due_at, reviewed_at FROM ${questionnaireResponses}
+           WHERE organization_id = ${orgId}::uuid AND client_id = c.id
+           ORDER BY period_start DESC LIMIT 1) r`);
+    const now = Date.now();
+    for (const r of result.rows) {
+      const status = (r.status === 'pending' && new Date(r.due_at).getTime() <= now ? 'expired' : r.status) as QuestionnaireResponseStatus;
+      out.set(r.client_id, { periodStart: r.period_start, status, toReview: status === 'submitted' && !r.reviewed_at });
+    }
+    return out;
+  }
+
+  private async comparison(orgId: string, clientId: string, from: string, to: string | null): Promise<QuestionnaireComparison> {
     const rows = await this.db
       .tx()
       .select()
       .from(questionnaireResponses)
       .where(
         and(
-          eq(questionnaireResponses.organizationId, actor.orgId),
+          eq(questionnaireResponses.organizationId, orgId),
           eq(questionnaireResponses.clientId, clientId),
           sql`${questionnaireResponses.periodStart} >= ${from}::date`,
+          to ? sql`${questionnaireResponses.periodStart} <= ${to}::date` : undefined,
         ),
       )
       .orderBy(asc(questionnaireResponses.periodStart));
     const infos = await this.templates.versions(rows.map((r) => r.templateId));
     const stored = await this.answersOf(
-      actor.orgId,
+      orgId,
       rows.map((r) => r.id),
     );
     const questions = new Map<string, QuestionnaireComparison['questions'][number] & { version: number; order: number }>();

@@ -14,6 +14,10 @@ import {
   MeasurementValue,
   MetricCategory,
   MetricDefinition,
+  type MetricChange,
+  type MetricPoint,
+  metricChange,
+  type ClientMeasurementSummary,
   MetricSeries,
   Page,
   SeriesQuery,
@@ -331,6 +335,159 @@ export class MeasurementsService {
         formulaCode: r.formula_code,
       }))
       .sort((a, b) => catalog.byCode.get(a.code)!.displayOrder - catalog.byCode.get(b.code)!.displayOrder);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reportes (los llama ReportsService, que ya revisó el acceso al cliente)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Cada métrica al inicio y al final de [start, end) y los puntos de las que
+   * llevan gráfico (D84). Inicio: el último valor antes del rango o, si no hay,
+   * el primero dentro. Final: el último dentro. Salen solo las métricas con
+   * algún valor dentro del rango. Tres búsquedas en el índice por métrica.
+   */
+  async progress(
+    orgId: string,
+    clientId: string,
+    codes: readonly string[],
+    chartCodes: readonly string[],
+    start: Date,
+    end: Date,
+  ): Promise<{ metrics: MetricChange[]; series: MetricSeries[]; sessions: number }> {
+    const catalog = await this.catalog(orgId);
+    const defs = codes.map((c) => catalog.byCode.get(c)).filter((d): d is MetricDefinition => !!d);
+    if (!defs.length) return { metrics: [], series: [], sessions: 0 };
+    const value = (at: unknown, v: unknown): MetricPoint | null =>
+      at === null || at === undefined ? null : { value: Number(v), measuredAt: new Date(at as string).toISOString() };
+    const result = await this.db.tx().execute<{
+      metric_id: string;
+      b_at: string | null;
+      b_v: string | null;
+      f_at: string | null;
+      f_v: string | null;
+      l_at: string | null;
+      l_v: string | null;
+    }>(sql`
+      SELECT m.id AS metric_id, b.measured_at AS b_at, b.value AS b_v, f.measured_at AS f_at, f.value AS f_v, l.measured_at AS l_at, l.value AS l_v
+        FROM unnest(string_to_array(${defs.map((d) => d.id).join(',')}, ',')::uuid[]) AS m(id)
+        LEFT JOIN LATERAL (
+          SELECT measured_at, value FROM measurement_values
+           WHERE organization_id = ${orgId}::uuid AND client_id = ${clientId}::uuid AND metric_id = m.id AND measured_at < ${start}
+           ORDER BY measured_at DESC LIMIT 1) b ON true
+        LEFT JOIN LATERAL (
+          SELECT measured_at, value FROM measurement_values
+           WHERE organization_id = ${orgId}::uuid AND client_id = ${clientId}::uuid AND metric_id = m.id
+             AND measured_at >= ${start} AND measured_at < ${end}
+           ORDER BY measured_at ASC LIMIT 1) f ON true
+        LEFT JOIN LATERAL (
+          SELECT measured_at, value FROM measurement_values
+           WHERE organization_id = ${orgId}::uuid AND client_id = ${clientId}::uuid AND metric_id = m.id
+             AND measured_at >= ${start} AND measured_at < ${end}
+           ORDER BY measured_at DESC LIMIT 1) l ON true`);
+    const byId = new Map(result.rows.map((r) => [r.metric_id, r]));
+    const metrics: MetricChange[] = [];
+    for (const d of defs) {
+      const r = byId.get(d.id);
+      const endPoint = r ? value(r.l_at, r.l_v) : null;
+      if (!r || !endPoint) continue;
+      const startPoint = value(r.b_at, r.b_v) ?? value(r.f_at, r.f_v);
+      const distinct = startPoint && startPoint.measuredAt !== endPoint.measuredAt;
+      metrics.push({
+        code: d.code,
+        name: d.name,
+        unit: d.unit,
+        decimals: d.decimals,
+        start: startPoint,
+        end: endPoint,
+        change: distinct ? metricChange(startPoint.value, endPoint.value, d.decimals) : null,
+      });
+    }
+    const withData = new Set(metrics.map((m) => m.code));
+    const series = await Promise.all(
+      chartCodes
+        .filter((c) => withData.has(c))
+        .map(async (code) => {
+          const rows = await this.db
+            .tx()
+            .select({ measuredAt: measurementValues.measuredAt, value: measurementValues.value })
+            .from(measurementValues)
+            .where(
+              and(
+                eq(measurementValues.organizationId, orgId),
+                eq(measurementValues.clientId, clientId),
+                eq(measurementValues.metricId, catalog.byCode.get(code)!.id),
+                gte(measurementValues.measuredAt, start),
+                lt(measurementValues.measuredAt, end),
+              ),
+            )
+            .orderBy(asc(measurementValues.measuredAt))
+            .limit(SERIES_LIMIT);
+          return { code, points: rows.map((p) => ({ measuredAt: p.measuredAt.toISOString(), value: p.value })) };
+        }),
+    );
+    const [count] = await this.db
+      .tx()
+      .select({ n: sql<number>`count(*)::int` })
+      .from(measurementSessions)
+      .where(
+        and(
+          eq(measurementSessions.organizationId, orgId),
+          eq(measurementSessions.clientId, clientId),
+          gte(measurementSessions.measuredAt, start),
+          lt(measurementSessions.measuredAt, end),
+        ),
+      );
+    return { metrics, series, sessions: count?.n ?? 0 };
+  }
+
+  /**
+   * Para el resumen de clientes, de una vez para toda la página: última
+   * medición, último peso y cuánto cambió desde el inicio del período.
+   */
+  async summaries(orgId: string, clientIds: readonly string[], start: Date): Promise<Map<string, ClientMeasurementSummary>> {
+    const out = new Map<string, ClientMeasurementSummary>();
+    if (!clientIds.length) return out;
+    const weight = (await this.catalog(orgId)).byCode.get('weight');
+    const weightId = weight?.id ?? '00000000-0000-0000-0000-000000000000';
+    const result = await this.db.tx().execute<{
+      client_id: string;
+      last_at: string | null;
+      w_at: string | null;
+      w_v: string | null;
+      base_at: string | null;
+      base_v: string | null;
+    }>(sql`
+      SELECT c.id AS client_id, s.measured_at AS last_at, w.measured_at AS w_at, w.value AS w_v,
+             coalesce(b.measured_at, f.measured_at) AS base_at, coalesce(b.value, f.value) AS base_v
+        FROM unnest(string_to_array(${clientIds.join(',')}, ',')::uuid[]) AS c(id)
+        LEFT JOIN LATERAL (
+          SELECT measured_at FROM measurement_sessions
+           WHERE organization_id = ${orgId}::uuid AND client_id = c.id
+           ORDER BY measured_at DESC LIMIT 1) s ON true
+        LEFT JOIN LATERAL (
+          SELECT measured_at, value FROM measurement_values
+           WHERE organization_id = ${orgId}::uuid AND client_id = c.id AND metric_id = ${weightId}::uuid
+           ORDER BY measured_at DESC LIMIT 1) w ON true
+        LEFT JOIN LATERAL (
+          SELECT measured_at, value FROM measurement_values
+           WHERE organization_id = ${orgId}::uuid AND client_id = c.id AND metric_id = ${weightId}::uuid AND measured_at < ${start}
+           ORDER BY measured_at DESC LIMIT 1) b ON true
+        LEFT JOIN LATERAL (
+          SELECT measured_at, value FROM measurement_values
+           WHERE organization_id = ${orgId}::uuid AND client_id = c.id AND metric_id = ${weightId}::uuid AND measured_at >= ${start}
+           ORDER BY measured_at ASC LIMIT 1) f ON true`);
+    for (const r of result.rows) {
+      const w = r.w_at ? { value: Number(r.w_v), measuredAt: new Date(r.w_at).toISOString() } : null;
+      // Hay cambio solo si el último peso es del período y distinto del de la base.
+      const changed = w && r.base_at && new Date(r.w_at!).getTime() >= start.getTime() && new Date(r.base_at).getTime() !== new Date(r.w_at!).getTime();
+      out.set(r.client_id, {
+        lastMeasuredAt: r.last_at ? new Date(r.last_at).toISOString() : null,
+        weight: w,
+        weightChange: changed ? metricChange(Number(r.base_v), w.value, weight?.decimals ?? 1) : null,
+      });
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------------------

@@ -17,3 +17,4 @@ export * from './schemas/checklist';
 export * from './schemas/training';
 export * from './schemas/questionnaire';
 export * from './schemas/notifications';
+export * from './schemas/reports';

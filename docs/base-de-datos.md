@@ -308,7 +308,12 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Tendencia de adherencia 90 días | cliente y rango de días | llave primaria de `daily_adherence` |
 | Cuestionarios de un cliente, página por página | `(period_start, id) < cursor` | `questionnaire_responses_client_idx` (0,05 ms con 520 000 cuestionarios) |
 | Comparar las últimas semanas | cliente y `period_start >= …`, luego sus respuestas con `ANY(...)` | `questionnaire_responses_client_idx` y llave primaria de `questionnaire_answers` (0,02 ms y 0,1 ms con 3,5 millones de respuestas) |
-| Gráfico de una pregunta en el tiempo (reportes) | cliente, pregunta y semana | `questionnaire_answers_series_idx` |
+| Gráfico de una pregunta en el tiempo | cliente, pregunta y semana | `questionnaire_answers_series_idx` |
+| Reporte de avance: inicio y final de cada medida | por métrica, `LATERAL ... LIMIT 1` antes del rango y al principio y final del rango | `measurement_values_series_idx`, solo índice (2,3 ms para 5 métricas con 1 millón de valores) |
+| Reporte de avance: gráfico y número de mediciones del rango | cliente, métrica y fecha; sesiones del rango | `measurement_values_series_idx` y `measurement_sessions_client_idx` (3,3 ms y 1,7 ms) |
+| Resumen de clientes: cumplimiento del período | `client_id = ANY(...)` y rango de días, agrupado por cliente | llave primaria de `daily_adherence` (7,7 ms para 25 clientes y 30 días con 730 000 filas) |
+| Resumen de clientes: última medición y peso | por cliente, `LATERAL ... LIMIT 1` | `measurement_sessions_client_idx` y `measurement_values_series_idx` (5,4 ms para 25 clientes) |
+| Resumen de clientes: último cuestionario | por cliente, `LATERAL ... LIMIT 1` | `questionnaire_responses_client_idx` (1,2 ms para 25 clientes con 208 000 cuestionarios) |
 | Cuestionarios por revisar | contestados sin revisar, `(submitted_at, id) < cursor`, del alcance del usuario | `questionnaire_responses_to_review_idx` (parcial; 0,2 ms para el dueño y 1,2 ms para un profesional con 20 de 200 clientes) |
 | Marcar vencidos al abrir | pendientes con `due_at <= now()` del cliente | `questionnaire_responses_due_idx` (parcial, solo pendientes) |
 | Recordatorios que vencen ahora | `next_fire_at <= now()`, de a 200 con `SKIP LOCKED` | `reminder_rules_due_idx` (parcial, solo activos; 7 ms con 300 000 reglas) |

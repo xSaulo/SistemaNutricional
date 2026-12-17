@@ -203,6 +203,18 @@ export class ClientsService {
     return new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()]));
   }
 
+  /** Nombre de un cliente (quien llama ya verificó el acceso). */
+  async nameOf(orgId: string, clientId: string): Promise<{ id: string; firstName: string; lastName: string }> {
+    const [row] = await this.db
+      .tx()
+      .select({ id: clients.id, firstName: clients.firstName, lastName: clients.lastName })
+      .from(clients)
+      .where(and(eq(clients.organizationId, orgId), eq(clients.id, clientId)))
+      .limit(1);
+    if (!row) throw ApiError.notFound('No encontramos ese cliente.');
+    return row;
+  }
+
   /** El cliente, si el actor puede verlo. 404 si no existe o no es suyo (no se distingue). */
   private async getRow(actor: Actor, clientId: string) {
     const [row] = await this.db

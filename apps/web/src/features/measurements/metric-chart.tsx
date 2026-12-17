@@ -9,7 +9,7 @@ const shortDate = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'sho
  * visibles y la cuadrícula en segundo plano. Se carga aparte para no pesar
  * en el resto de la aplicación.
  */
-export default function MetricChart({ series, metric }: { series: MetricSeries; metric: MetricDefinition }) {
+export default function MetricChart({ series, metric }: { series: MetricSeries; metric: Pick<MetricDefinition, 'name' | 'unit' | 'decimals'> }) {
   const data = series.points.map((p) => ({ t: new Date(p.measuredAt).getTime(), value: p.value, iso: p.measuredAt }));
   const fmt = (v: number) => formatNumber(v, metric.decimals);
   return (
