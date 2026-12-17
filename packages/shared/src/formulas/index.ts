@@ -5,3 +5,4 @@ export * from './adherence';
 export * from './questionnaire';
 export * from './reminders';
 export * from './reports';
+export * from './appointments';

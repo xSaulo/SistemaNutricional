@@ -42,6 +42,9 @@ export function apiErrorFromDb(err: unknown): ApiError | null {
       LIMIT_MESSAGES[pg.detail ?? ''] ?? 'Llegaste a un límite de tu plan.',
     );
   }
+  if (pg.code === '23P01' && pg.constraint === 'appointments_no_overlap') {
+    return new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Esa persona ya tiene una cita confirmada que se traslapa con ese horario.');
+  }
   if (pg.code === '23505') {
     return new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Ya existe un registro con esos datos.');
   }

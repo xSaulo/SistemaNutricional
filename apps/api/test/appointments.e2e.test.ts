@@ -1,0 +1,275 @@
+import type { INestApplication } from '@nestjs/common';
+import { addDaysIso, dateInZone, weekdayMondayZero } from '@sn/shared';
+import { Client } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AppointmentsService } from '../src/modules/appointments/appointments.service';
+import { browser, createTestApp, lastMailTo, tokenFromMail, uniq } from './app';
+import { Browser, inviteAndAccept, newOrganization, PASSWORD } from './helpers';
+import { ownerUrl, TEST_DB } from './test-env';
+
+const TZ = 'America/Costa_Rica'; // UTC-6
+const today = dateInZone(TZ);
+/** El primer lunes que está al menos a 2 días (para que la anticipación mínima no estorbe). */
+const monday = (() => {
+  let d = addDaysIso(today, 2);
+  while (weekdayMondayZero(d) !== 0) d = addDaysIso(d, 1);
+  return d;
+})();
+/** Hora local de Costa Rica de ese lunes, en UTC. */
+const at = (hhmm: string, date = monday) => new Date(`${date}T${hhmm}:00-06:00`).toISOString();
+
+type Notice = { title: string; body: string | null; url: string | null; category: string };
+
+async function portalFor(app: INestApplication, inviter: Browser, slug: string, firstName: string): Promise<{ id: string; portal: Browser }> {
+  const email = `${uniq('cli')}@prueba.test`;
+  const c = await inviter.post('/clients', { firstName, lastName: 'Citas', email });
+  expect(c.status, JSON.stringify(c.body)).toBe(201);
+  expect((await inviter.post(`/clients/${c.body.id}/portal-invitation`)).status).toBe(204);
+  const portal = browser(app, slug);
+  const token = tokenFromMail(lastMailTo(app, email).text);
+  expect((await portal.post('/auth/accept-invitation', { token, password: PASSWORD })).status).toBe(200);
+  return { id: c.body.id, portal };
+}
+
+describe('Citas', () => {
+  let app: INestApplication;
+  let pg: Client;
+  let slug: string;
+  let owner: Browser;
+  let nutri: Browser;
+  let nutriId: string;
+  let assistant: Browser;
+  let other: Browser;
+  let ana: { id: string; portal: Browser };
+  let beto: { id: string; portal: Browser };
+  let serviceId: string;
+  let anaAppointment: string;
+  let betoAppointment: string;
+  let appointments: AppointmentsService;
+
+  const inbox = async (b: Browser): Promise<Notice[]> => {
+    const res = await b.get('/notifications');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.items;
+  };
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    appointments = app.get(AppointmentsService);
+    pg = new Client({ connectionString: ownerUrl(TEST_DB) });
+    await pg.connect();
+    slug = uniq('citas');
+    owner = await newOrganization(app, slug);
+    const n = await inviteAndAccept(app, owner, slug, 'nutritionist', `nutri-${slug}@prueba.test`);
+    nutri = n.b;
+    nutriId = n.membershipId;
+    assistant = (await inviteAndAccept(app, owner, slug, 'assistant', `asist-${slug}@prueba.test`)).b;
+    other = await newOrganization(app, uniq('citas-otra'));
+    ana = await portalFor(app, nutri, slug, 'Ana');
+    beto = await portalFor(app, nutri, slug, 'Beto');
+  });
+
+  afterAll(async () => {
+    await pg?.end();
+    await app?.close();
+  });
+
+  describe('servicios y horario de atención', () => {
+    it('solo quien configura la organización crea servicios', async () => {
+      expect((await assistant.post('/services', { name: 'Control' })).status).toBe(403);
+      const res = await owner.post('/services', { name: 'Control', durationMin: 30, price: 15000, currency: 'crc' });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      serviceId = res.body[0].id;
+      expect(res.body[0]).toMatchObject({ name: 'Control', durationMin: 30, price: '15000.00', currency: 'CRC', isVisible: true });
+      const hidden = await owner.post('/services', { name: 'Interno', isVisible: false });
+      expect(hidden.status).toBe(201);
+      const list = await nutri.get('/services');
+      expect(list.status).toBe(200);
+      expect(list.body).toHaveLength(2);
+    });
+
+    it('cada profesional maneja su horario; la asistente maneja el de todos', async () => {
+      const options = await owner.get('/appointments/options');
+      expect(options.status, JSON.stringify(options.body)).toBe(200);
+      const ownerId = options.body.ownMembershipId as string;
+      expect(options.body.professionals.map((p: { membershipId: string }) => p.membershipId).sort()).toEqual([ownerId, nutriId].sort());
+
+      const windows = [{ dayOfWeek: 1, startTime: '09:00', endTime: '12:00', slotMinutes: 30 }];
+      expect((await nutri.put(`/appointments/availability/${ownerId}`, { windows })).status).toBe(403);
+      const mine = await nutri.put(`/appointments/availability/${nutriId}`, { windows });
+      expect(mine.status, JSON.stringify(mine.body)).toBe(200);
+      expect(mine.body).toMatchObject({ membershipId: nutriId, timezone: TZ, windows });
+
+      const byAssistant = await assistant.put(`/appointments/availability/${nutriId}`, {
+        windows: [...windows, { dayOfWeek: 3, startTime: '14:00', endTime: '16:00' }],
+      });
+      expect(byAssistant.status, JSON.stringify(byAssistant.body)).toBe(200);
+      expect(byAssistant.body.windows).toHaveLength(2);
+      const overlap = await nutri.put(`/appointments/availability/${nutriId}`, {
+        windows: [...windows, { dayOfWeek: 1, startTime: '11:00', endTime: '13:00' }],
+      });
+      expect(overlap.status).toBe(400);
+    });
+  });
+
+  describe('solicitud desde el portal', () => {
+    it('muestra el equipo del cliente y los espacios libres', async () => {
+      const options = await ana.portal.get('/portal/appointments/options');
+      expect(options.status, JSON.stringify(options.body)).toBe(200);
+      expect(options.body.professionals).toEqual([expect.objectContaining({ membershipId: nutriId, hasAvailability: true })]);
+      expect(options.body.services.map((s: { name: string }) => s.name)).toEqual(['Control']);
+      expect(options.body.canRequest).toBe(true);
+
+      const slots = await ana.portal.get(`/portal/appointments/slots?membershipId=${nutriId}&serviceId=${serviceId}&from=${monday}&to=${monday}`);
+      expect(slots.status, JSON.stringify(slots.body)).toBe(200);
+      expect(slots.body.durationMin).toBe(30);
+      expect(slots.body.slots.map((s: { startsAt: string }) => s.startsAt)).toEqual(
+        ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30'].map((h) => at(h)),
+      );
+    });
+
+    it('la solicitud queda por confirmar y le avisa al profesional', async () => {
+      const res = await ana.portal.post('/portal/appointments', { membershipId: nutriId, serviceId, startsAt: at('09:00'), notes: 'Primera vez' });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body).toMatchObject({ status: 'requested', clientName: 'Ana Citas', serviceName: 'Control', requestedByClient: true, endsAt: at('09:30') });
+      anaAppointment = res.body.id;
+
+      const notices = await inbox(nutri);
+      expect(notices.find((n) => n.title === 'Nueva solicitud de cita')).toMatchObject({ category: 'appointments', url: '/app/agenda' });
+
+      const slots = await ana.portal.get(`/portal/appointments/slots?membershipId=${nutriId}&serviceId=${serviceId}&from=${monday}&to=${monday}`);
+      expect(slots.body.slots.map((s: { startsAt: string }) => s.startsAt)).not.toContain(at('09:00'));
+    });
+
+    it('no acepta un espacio ocupado, una hora fuera del horario ni a alguien fuera del equipo', async () => {
+      expect((await beto.portal.post('/portal/appointments', { membershipId: nutriId, serviceId, startsAt: at('09:00') })).status).toBe(409);
+      expect((await beto.portal.post('/portal/appointments', { membershipId: nutriId, serviceId, startsAt: at('09:10') })).status).toBe(409);
+      expect((await beto.portal.post('/portal/appointments', { membershipId: nutriId, serviceId, startsAt: at('13:00') })).status).toBe(409);
+      const options = await owner.get('/appointments/options');
+      const res = await beto.portal.post('/portal/appointments', { membershipId: options.body.ownMembershipId, startsAt: at('09:00') });
+      expect(res.status).toBe(400);
+    });
+
+    it('el profesional ve la solicitud, la confirma y el cliente recibe el aviso', async () => {
+      const requests = await nutri.get('/appointments/requests');
+      expect(requests.status).toBe(200);
+      expect(requests.body.map((a: { id: string }) => a.id)).toEqual([anaAppointment]);
+
+      const res = await nutri.post(`/appointments/${anaAppointment}/status`, { action: 'confirm' });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body.status).toBe('confirmed');
+      expect((await nutri.post(`/appointments/${anaAppointment}/status`, { action: 'confirm' })).status).toBe(409);
+      expect((await nutri.post(`/appointments/${anaAppointment}/status`, { action: 'complete' })).status).toBe(409);
+
+      const notices = await inbox(ana.portal);
+      expect(notices.find((n) => n.title === 'Tu cita quedó confirmada')).toMatchObject({ category: 'appointments', url: '/portal/citas' });
+    });
+  });
+
+  describe('agenda del equipo', () => {
+    it('crea citas confirmadas y no deja traslapar dos', async () => {
+      const clash = await nutri.post('/appointments', { clientId: beto.id, membershipId: nutriId, startsAt: at('09:15'), durationMin: 30 });
+      expect(clash.status).toBe(409);
+      expect(clash.body.error.message).toContain('traslapa');
+
+      const res = await nutri.post('/appointments', { clientId: beto.id, membershipId: nutriId, startsAt: at('10:00'), mode: 'online', meetingUrl: 'https://meet.example.com/beto' });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body).toMatchObject({ status: 'confirmed', endsAt: at('11:00'), mode: 'online', requestedByClient: false });
+      betoAppointment = res.body.id;
+      expect((await inbox(beto.portal)).some((n) => n.title === 'Tenés una cita')).toBe(true);
+
+      const agenda = await nutri.get(`/appointments?from=${monday}&to=${addDaysIso(monday, 6)}`);
+      expect(agenda.status, JSON.stringify(agenda.body)).toBe(200);
+      expect(agenda.body.appointments.map((a: { clientName: string }) => a.clientName)).toEqual(['Ana Citas', 'Beto Citas']);
+    });
+
+    it('cada quien ve su agenda; con permiso de todo el equipo se ven las demás', async () => {
+      const options = await owner.get('/appointments/options');
+      const ownerId = options.body.ownMembershipId as string;
+      expect((await nutri.get(`/appointments?from=${monday}&to=${monday}&membershipIds=${ownerId}`)).status).toBe(403);
+      const all = await assistant.get(`/appointments?from=${monday}&to=${monday}&membershipIds=${ownerId},${nutriId}`);
+      expect(all.status, JSON.stringify(all.body)).toBe(200);
+      expect(all.body.appointments).toHaveLength(2);
+      // La asistente agenda para la nutricionista.
+      const res = await assistant.post('/appointments', { clientId: ana.id, membershipId: nutriId, startsAt: at('14:00', addDaysIso(monday, 2)) });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      // La nutricionista no agenda para el dueño.
+      expect((await nutri.post('/appointments', { clientId: ana.id, membershipId: ownerId, startsAt: at('15:00') })).status).toBe(403);
+    });
+
+    it('mover una cita avisa al cliente y vuelve a dejar pendiente el recordatorio', async () => {
+      await pg.query(`UPDATE appointments SET reminded_at = now() WHERE id = $1`, [betoAppointment]);
+      const res = await nutri.patch(`/appointments/${betoAppointment}`, { startsAt: at('11:00') });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({ startsAt: at('11:00'), endsAt: at('12:00') });
+      const { rows } = await pg.query(`SELECT reminded_at FROM appointments WHERE id = $1`, [betoAppointment]);
+      expect(rows[0].reminded_at).toBeNull();
+      expect((await inbox(beto.portal)).some((n) => n.title === 'Tu cita cambió')).toBe(true);
+    });
+
+    it('la ficha del cliente lista sus citas por página', async () => {
+      // Tres citas pasadas para paginar.
+      const { rows } = await pg.query(`SELECT organization_id FROM clients WHERE id = $1`, [beto.id]);
+      for (const daysAgo of [3, 10, 20]) {
+        await pg.query(
+          `INSERT INTO appointments (organization_id, client_id, membership_id, starts_at, ends_at, status)
+           VALUES ($1, $2, $3, now() - make_interval(days => $4), now() - make_interval(days => $4) + interval '1 hour', 'completed')`,
+          [rows[0].organization_id, beto.id, nutriId, daysAgo],
+        );
+      }
+      const first = await nutri.get(`/clients/${beto.id}/appointments?limit=2`);
+      expect(first.status, JSON.stringify(first.body)).toBe(200);
+      expect(first.body.upcoming.map((a: { id: string }) => a.id)).toEqual([betoAppointment]);
+      expect(first.body.past).toHaveLength(2);
+      expect(first.body.nextCursor).toBeTruthy();
+      const second = await nutri.get(`/clients/${beto.id}/appointments?limit=2&cursor=${first.body.nextCursor}`);
+      expect(second.body.upcoming).toEqual([]);
+      expect(second.body.past).toHaveLength(1);
+      expect(second.body.nextCursor).toBeNull();
+      expect((await nutri.get(`/clients/${beto.id}/appointments?cursor=basura`)).status).toBe(400);
+    });
+
+    it('otra organización no ve ni toca las citas', async () => {
+      expect((await other.get(`/clients/${ana.id}/appointments`)).status).toBe(404);
+      expect((await other.post(`/appointments/${anaAppointment}/status`, { action: 'cancel' })).status).toBe(404);
+      expect((await other.patch(`/appointments/${anaAppointment}`, { notes: 'x' })).status).toBe(404);
+    });
+  });
+
+  describe('cancelaciones y recordatorio', () => {
+    it('el cliente solo ve y cancela las suyas, y no a última hora', async () => {
+      const list = await beto.portal.get('/portal/appointments');
+      expect(list.status).toBe(200);
+      expect(list.body.upcoming.map((a: { id: string }) => a.id)).toEqual([betoAppointment]);
+      expect((await beto.portal.post(`/portal/appointments/${anaAppointment}/cancel`, {})).status).toBe(404);
+
+      await pg.query(`UPDATE appointments SET starts_at = now() + interval '3 hours', ends_at = now() + interval '4 hours' WHERE id = $1`, [betoAppointment]);
+      const late = await beto.portal.post(`/portal/appointments/${betoAppointment}/cancel`, {});
+      expect(late.status).toBe(409);
+      expect(late.body.error.message).toContain('24 horas');
+
+      const ok = await ana.portal.post(`/portal/appointments/${anaAppointment}/cancel`, { reason: 'Me salió un viaje' });
+      expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+      expect(ok.body).toMatchObject({ status: 'cancelled', cancelledReason: 'Me salió un viaje' });
+      expect((await inbox(nutri)).find((n) => n.title === 'Se canceló una cita')?.body).toContain('Me salió un viaje');
+    });
+
+    it('el trabajador manda el recordatorio un día antes, una sola vez', async () => {
+      expect(await appointments.remindDue()).toBeGreaterThanOrEqual(1);
+      const notice = (await inbox(beto.portal)).find((n) => n.title === 'Tu cita es pronto');
+      expect(notice).toMatchObject({ category: 'appointments', url: '/portal/citas' });
+      expect(notice!.body).toContain('en línea');
+      const before = (await inbox(beto.portal)).length;
+      await appointments.remindDue();
+      expect((await inbox(beto.portal)).length).toBe(before);
+    });
+
+    it('marcar atendida solo cuando ya empezó', async () => {
+      await pg.query(`UPDATE appointments SET starts_at = now() - interval '1 hour', ends_at = now() WHERE id = $1`, [betoAppointment]);
+      const res = await nutri.post(`/appointments/${betoAppointment}/status`, { action: 'complete' });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body.status).toBe('completed');
+      expect((await nutri.patch(`/appointments/${betoAppointment}`, { notes: 'x' })).status).toBe(409);
+    });
+  });
+});

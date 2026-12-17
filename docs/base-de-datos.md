@@ -218,10 +218,13 @@ Un recordatorio no se guarda por cada día: se guarda la regla y su próxima hor
 
 Los avisos viven en `notifications`: una fila por aviso, con el canal por el que salió (push, correo o solo bandeja). Al crearlo queda en cola; el envío lo reserva moviendo `scheduled_for` unos minutos, así si el trabajador se cae, otro lo retoma (decisiones D77 a D83).
 
-### 4.7 Alergias que el sistema entiende
+### 4.7 Citas
+`services` dice cuánto dura cada cita; `membership_availability` guarda el horario de atención de cada profesional por día de la semana (horas en la zona de la organización); `appointments` guarda las citas. Los espacios libres no se guardan: se calculan con el horario y las citas ocupadas del rango. Dos citas confirmadas del mismo profesional no pueden traslaparse (restricción `appointments_no_overlap`). El cliente pide desde el portal y ve los espacios ocupados con `app.professional_busy()`, que no devuelve datos de otros clientes. El recordatorio de 24 horas se marca en `reminded_at` (decisiones D87 a D93).
+
+### 4.8 Alergias que el sistema entiende
 `client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos, del catálogo `ALLERGENS` de `packages/shared`. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
 
-### 4.8 Archivos
+### 4.9 Archivos
 La base solo guarda metadatos (`files`) y solo `FilesService` los toca. Por ahora el archivo pasa por la API (decisión D34) y se guarda con la llave `org/{org}/{uso}/{id}`; más adelante puede subir directo al almacenamiento con una URL firmada de pocos minutos. Un archivo `pending` que nunca se confirma se borra en la limpieza diaria. Videos alojados quedan contemplados en `exercise_media.file_id`; se empieza con enlaces.
 
 ## 5. Seguridad a nivel de fila (RLS)
@@ -324,7 +327,12 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Cuestionarios que toca enviar | `is_active AND next_send_at <= now()` | `client_questionnaire_schedules_due_idx` (parcial) |
 | Historial de un cliente en la bitácora | cliente y fecha | `audit_log_client_idx` |
 | Conversación (últimos mensajes) | conversación y fecha | `messages_conversation_idx` |
-| Agenda del profesional | profesional y fecha | `appointments_member_idx` |
+| Agenda de la semana de un profesional | profesional y `starts_at` del rango, sin canceladas | `appointments_member_idx` (0,2 ms con 593 000 citas) |
+| Solicitudes por confirmar | profesionales que maneja el usuario, `status = 'requested'` y futuras | `appointments_member_idx` (5,8 ms con un año de citas futuras por profesional) |
+| Citas de un cliente: próximas | cliente, abiertas y futuras | `appointments_client_idx` (0,7 ms) |
+| Citas de un cliente: anteriores, página por página | `(starts_at, id) < cursor`, de la más reciente | `appointments_client_idx` (3 ms con 3 000 citas de un cliente; con menos datos usa el índice en orden, 0,1 ms) |
+| Espacios ocupados de un profesional (portal) | `app.professional_busy()`, 2 semanas | `appointments_member_idx` (0,3 ms) |
+| Citas que necesitan recordatorio | confirmadas sin `reminded_at` en las próximas 24 horas, de a 200 con `SKIP LOCKED` | `appointments_remind_idx` (parcial; 0,2 ms) |
 
 ### 8.1 Contadores de uso
 

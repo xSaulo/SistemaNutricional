@@ -9,7 +9,7 @@ import { z } from 'zod';
 // Avisos y preferencias
 // -----------------------------------------------------------------------------
 
-export const NOTIFICATION_CATEGORIES = ['reminders', 'questionnaires', 'plans', 'messages', 'system'] as const;
+export const NOTIFICATION_CATEGORIES = ['reminders', 'questionnaires', 'plans', 'appointments', 'messages', 'system'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 export const NOTIFICATION_CHANNELS = ['push', 'email', 'in_app'] as const;
@@ -19,6 +19,7 @@ export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> 
   reminders: 'Recordatorios',
   questionnaires: 'Cuestionario semanal',
   plans: 'Planes y rutinas nuevos',
+  appointments: 'Citas',
   messages: 'Mensajes',
   system: 'Avisos de la cuenta',
 };
@@ -27,6 +28,7 @@ export const NOTIFICATION_CATEGORY_HINTS: Record<NotificationCategory, string> =
   reminders: 'Comidas, suplementos, agua y entrenamiento a su hora.',
   questionnaires: 'Cuando hay un cuestionario por contestar o una respuesta por revisar.',
   plans: 'Cuando hay un plan alimenticio o una rutina nueva.',
+  appointments: 'Solicitudes, confirmaciones, cambios y el recordatorio un día antes.',
   messages: 'Mensajes del chat (llega más adelante).',
   system: 'Cambios en tu cuenta y en la organización.',
 };
@@ -39,6 +41,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: Record<NotificationCategory, { pu
   reminders: { push: true, email: false },
   questionnaires: { push: true, email: true },
   plans: { push: true, email: true },
+  appointments: { push: true, email: true },
   messages: { push: true, email: false },
   system: { push: true, email: true },
 };

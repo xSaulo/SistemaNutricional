@@ -28,6 +28,8 @@ export const PERMISSIONS = {
   'questionnaires.read': 'Ver las respuestas del cuestionario semanal',
   'questionnaires.manage': 'Configurar el cuestionario semanal y revisar las respuestas',
   'reminders.manage': 'Ver y ajustar los recordatorios de los clientes',
+  'appointments.manage': 'Llevar su agenda: horario de atención y citas de sus clientes',
+  'appointments.all': 'Ver y manejar la agenda de todo el equipo',
   'audit.read': 'Ver la bitácora de accesos y cambios',
 } as const;
 
@@ -77,6 +79,7 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'questionnaires.read',
       'questionnaires.manage',
       'reminders.manage',
+      'appointments.manage',
     ],
   },
   {
@@ -97,12 +100,22 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'questionnaires.read',
       'questionnaires.manage',
       'reminders.manage',
+      'appointments.manage',
     ],
   },
   {
     key: 'assistant',
     name: 'Asistente',
     description: 'Personal autorizado: registra clientes y consentimientos; no ve datos clínicos.',
-    permissions: ['members.read', 'clients.read', 'clients.all', 'clients.write', 'consents.manage', 'files.upload'],
+    permissions: [
+      'members.read',
+      'clients.read',
+      'clients.all',
+      'clients.write',
+      'consents.manage',
+      'files.upload',
+      'appointments.manage',
+      'appointments.all',
+    ],
   },
 ];

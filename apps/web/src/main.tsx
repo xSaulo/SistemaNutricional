@@ -17,6 +17,10 @@ import { PortalHomePage } from './pages/portal-home';
 import { PortalQuestionnairePage } from './pages/portal-questionnaire';
 import { PortalTrainingPage } from './pages/portal-training';
 import { PortalProgressPage } from './pages/portal-progress';
+import { PortalAppointmentsPage } from './pages/portal-appointments';
+import { AgendaPage } from './pages/agenda/agenda';
+import { AvailabilityPage } from './pages/agenda/availability';
+import { ServicesSettingsPage } from './pages/settings/services';
 import { PrintProgressReportPage } from './pages/reports/print-progress';
 import { ReportsPage } from './pages/reports/reports';
 import { QuestionnairesPage } from './pages/questionnaires';
@@ -72,6 +76,8 @@ const router = createBrowserRouter([
       { path: 'ejercicios', element: guard('training.routines.read', <ExercisesPage />) },
       { path: 'cuestionarios', element: guard('questionnaires.read', <QuestionnairesPage />) },
       { path: 'reportes', element: guard('clients.read', <ReportsPage />) },
+      { path: 'agenda', element: guard('appointments.manage', <AgendaPage />) },
+      { path: 'agenda/horario', element: guard('appointments.manage', <AvailabilityPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       { path: 'avisos', element: <NotificationsPage portal={false} /> },
       {
@@ -83,6 +89,7 @@ const router = createBrowserRouter([
           { path: 'roles', element: guard('roles.manage', <RolesSettingsPage />) },
           { path: 'campos', element: guard('organization.manage', <CustomFieldsSettingsPage />) },
           { path: 'consentimientos', element: guard('organization.manage', <ConsentsSettingsPage />) },
+          { path: 'servicios', element: guard('organization.manage', <ServicesSettingsPage />) },
         ],
       },
     ],
@@ -112,6 +119,7 @@ const router = createBrowserRouter([
       { path: 'entrenamiento', element: <PortalTrainingPage /> },
       { path: 'cuestionario', element: <PortalQuestionnairePage /> },
       { path: 'avance', element: <PortalProgressPage /> },
+      { path: 'citas', element: <PortalAppointmentsPage /> },
       { path: 'avisos', element: <NotificationsPage portal /> },
     ],
   },

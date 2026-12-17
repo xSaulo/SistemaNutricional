@@ -34,6 +34,7 @@ export function PortalShell() {
             { to: '/portal/entrenamiento', label: 'Entrenamiento', end: false },
             { to: '/portal/cuestionario', label: 'Cuestionario', end: false },
             { to: '/portal/avance', label: 'Mi avance', end: false },
+            { to: '/portal/citas', label: 'Citas', end: false },
           ].map((n) => (
             <NavLink
               key={n.to}

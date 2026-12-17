@@ -19,6 +19,7 @@ import { QuestionnairesModule } from './modules/questionnaires/questionnaires.mo
 import { RecordsModule } from './modules/records/records.module';
 import { RemindersModule } from './modules/reminders/reminders.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { TrainingModule } from './modules/training/training.module';
 
@@ -47,6 +48,7 @@ import { TrainingModule } from './modules/training/training.module';
     QuestionnairesModule,
     RemindersModule,
     ReportsModule,
+    AppointmentsModule,
     AuthModule,
   ],
   controllers: [HealthController],
