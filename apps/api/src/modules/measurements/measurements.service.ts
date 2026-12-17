@@ -517,7 +517,11 @@ export class MeasurementsService {
   // Escritura
   // ---------------------------------------------------------------------------
 
-  async create(actor: Actor, clientId: string, input: MeasurementInput): Promise<MeasurementSession> {
+  /**
+   * Guarda una toma de medidas. Con `origin` la toma sale de un reporte de
+   * equipo que el profesional ya revisó (InBody).
+   */
+  async create(actor: Actor, clientId: string, input: MeasurementInput, origin?: { deviceReportId: string }): Promise<MeasurementSession> {
     if (!actor.membershipId) throw ApiError.forbidden();
     await this.clients.assertAccess(actor, clientId, { writable: true });
     const catalog = await this.catalog(actor.orgId);
@@ -538,7 +542,8 @@ export class MeasurementsService {
         membershipId: actor.membershipId,
         consultationId: input.consultationId ?? null,
         measuredAt,
-        source: 'manual',
+        source: origin ? 'device_report' : 'manual',
+        deviceReportId: origin?.deviceReportId ?? null,
         formulaSetVersion: FORMULA_SET_VERSION,
         notes: input.notes ?? null,
         customFields,
