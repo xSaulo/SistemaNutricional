@@ -14,3 +14,4 @@ export * from './appointments';
 export * from './learning';
 export * from './privacy';
 export * from './messaging';
+export * from './photos';

@@ -1547,7 +1547,7 @@ CREATE TABLE progress_photos (
   file_id            uuid NOT NULL,
   taken_on           date NOT NULL,
   pose               text CHECK (pose IN ('front','side','back','other')),
-  notes              text,
+  notes              text CHECK (length(notes) <= 500),
   uploaded_by        uuid,
   created_at         timestamptz NOT NULL DEFAULT now(),
   deleted_at         timestamptz,
@@ -1556,7 +1556,7 @@ CREATE TABLE progress_photos (
   FOREIGN KEY (organization_id, file_id) REFERENCES files(organization_id, id)
 );
 COMMENT ON TABLE progress_photos IS 'Fase 3. Fotos de progreso. Solo visibles con consentimiento vigente de tipo progress_photos y permiso photos.read.';
-CREATE INDEX progress_photos_client_idx ON progress_photos (organization_id, client_id, taken_on DESC) WHERE deleted_at IS NULL;
+CREATE INDEX progress_photos_client_idx ON progress_photos (organization_id, client_id, taken_on DESC, id DESC) WHERE deleted_at IS NULL;
 
 CREATE TABLE device_report_formats (
   id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),

@@ -23,3 +23,4 @@ export * from './schemas/learning';
 export * from './schemas/privacy';
 export * from './schemas/mfa';
 export * from './schemas/messaging';
+export * from './schemas/photos';

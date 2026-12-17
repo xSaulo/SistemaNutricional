@@ -27,6 +27,7 @@ import { RemindersCard } from '@/features/reminders/reminders-card';
 import { ProgressSection } from '@/features/reports/progress-section';
 import { ClientAppointmentsSection } from '@/features/appointments/client-appointments-section';
 import { ExportsCard, RequestsCard } from '@/features/privacy/privacy-parts';
+import { PhotoGallery } from '@/features/photos/photo-gallery';
 import { ClientChat } from '@/features/messaging/client-chat';
 import { statusTone } from './clients-list';
 
@@ -101,6 +102,7 @@ export function ClientDetailPage() {
     can('adherence.read') && { key: 'cumplimiento', label: 'Cumplimiento' },
     can('questionnaires.read') && { key: 'cuestionario', label: 'Cuestionario' },
     (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) && { key: 'avance', label: 'Avance' },
+    can('photos.read') && { key: 'fotos', label: 'Fotos' },
     can('reminders.manage') && { key: 'recordatorios', label: 'Recordatorios' },
     can('appointments.manage') && { key: 'citas', label: 'Citas' },
     can('messages.manage') && { key: 'mensajes', label: 'Mensajes' },
@@ -222,6 +224,7 @@ export function ClientDetailPage() {
         <DocumentsSection clientId={id} canRead={can('records.read')} canUpload={can('files.upload') && !archived} canRetire={recordsEditable} />
       )}
       {tab === 'mensajes' && <ClientChat clientId={id} />}
+      {tab === 'fotos' && <PhotoGallery owner={{ kind: 'client', clientId: id }} canUpload={can('photos.manage')} archived={archived} />}
       {tab === 'consentimientos' && <ConsentsSection clientId={id} editable={!archived} />}
       {tab === 'privacidad' && (
         <div className="space-y-4">
