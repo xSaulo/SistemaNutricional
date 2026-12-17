@@ -342,6 +342,7 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Cuestionarios que toca enviar | `is_active AND next_send_at <= now()` | `client_questionnaire_schedules_due_idx` (parcial) |
 | Historial de un cliente en la bitácora | cliente y fecha | `audit_log_client_idx` |
 | Conversación (últimos mensajes, anteriores y nuevos) | conversación y `(created_at, id)` con cursor | `messages_conversation_idx` (0,3 ms con 900 000 mensajes y 300 por chat) |
+| Fotos de un cliente, de la más reciente, página por página | cliente, `deleted_at IS NULL` y `(taken_on, id) < cursor` | `progress_photos_client_idx` (parcial; 0,04 ms con 500 000 fotos) |
 | Chats de la organización, del más reciente | `last_message_at` y cursor | `conversations_recent_idx` (parcial; con pocos miles de chats lee la tabla y ordena, 0,7 ms con 3 000) |
 | Agenda de la semana de un profesional | profesional y `starts_at` del rango, sin canceladas | `appointments_member_idx` (0,2 ms con 593 000 citas) |
 | Solicitudes por confirmar | profesionales que maneja el usuario, `status = 'requested'` y futuras | `appointments_member_idx` (5,8 ms con un año de citas futuras por profesional) |

@@ -105,7 +105,7 @@ Un solo proceso de API y un proceso trabajador, con el mismo código. Cada domin
 | `reports` | Reporte de avance de cada cliente (mediciones, cumplimiento y cuestionario), resumen de todos los clientes e impresión a PDF. Sin tablas propias: pide los datos a los servicios de cada módulo | 2 (lista) |
 | `privacy` | Exportación de los datos de un cliente (ZIP que arma el trabajador) y solicitudes del cliente sobre sus datos | 2 (lista) |
 | `messaging` | Chat entre el cliente y su equipo: un chat por cliente, mensajes de texto, leído y no leído, avisos | 3 (lista) |
-| `photos` | Fotos de progreso | 3 |
+| `photos` | Fotos de progreso con consentimiento: subir, ver por pose y comparar dos fechas; quita la ubicación y los datos del teléfono | 3 (lista) |
 | `device-reports` | Lectura de PDFs de InBody y otros equipos | 3 |
 | `public-site` | Página pública, servicios, solicitudes de contacto | 3 |
 | `ai` | Resúmenes y alertas de apoyo | 3 |
@@ -312,6 +312,10 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D109 | **Leído y avisos:** cada persona guarda hasta dónde leyó (`conversation_participants.last_read_at`, se crea al abrir o escribir). El otro lado ve «Visto» cuando alguien de él leyó. Se avisa solo el primer mensaje sin leer (el resto espera a que lo lea), con título y sin el texto del mensaje, para que no salga en la pantalla bloqueada. La pantalla del chat recuerda que no es para emergencias | Propuesta |
 | D110 | **Registro y datos del titular:** abrir el chat de un cliente desde el equipo queda en la bitácora (`read`, `messages`), y los mensajes van en la exportación de datos del cliente. `conversations.last_message_by` se agrega al diseño para saber quién escribió último sin leer `messages` | Propuesta |
 | D111 | **Límites del plan:** el chat no revisa todavía la característica `chat` del plan; las características por plan se encienden juntas cuando exista el cobro (fase 3) | Propuesta |
+| D112 | **Fotos solo con consentimiento:** ver y subir fotos exige el consentimiento vigente de tipo `progress_photos`. Sin él, el equipo no ve ninguna, tampoco las anteriores. El cliente siempre ve las suyas en «Mis fotos», pero sin consentimiento no sube nuevas. Permisos nuevos `photos.read` y `photos.manage` para dueño, nutricionista y entrenador; la asistente no los tiene | Propuesta |
+| D113 | **Privacidad del archivo:** la web endereza la foto, la achica a 1600 px de lado y la vuelve a guardar en JPEG; la API además quita EXIF, XMP y comentarios (ubicación GPS, modelo del teléfono) de JPEG, PNG y WEBP sin volver a comprimir. Hasta 8 MB. Las fotos se sirven con `Cache-Control: no-store` y abrir las fotos de un cliente queda en la bitácora (una vez por apertura, no por foto) | Propuesta |
+| D114 | **Retirar no borra:** quitar una foto la oculta y el archivo se conserva con el expediente; el cliente solo quita las que subió él. Borrarlas del todo es una solicitud de supresión que se atiende a mano (D101). Las fotos van en la exportación del titular, en la carpeta `fotos/` | Propuesta |
+| D115 | **Lo que queda para después:** miniaturas hechas en el servidor (la cuadrícula carga las fotos de 1600 px con carga diferida), avisar al equipo cuando el cliente sube fotos y guías de pose con silueta. Poses: de frente, de lado, de espalda y otra; la fecha puede ir hasta 10 años atrás y no puede ser futura | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
 

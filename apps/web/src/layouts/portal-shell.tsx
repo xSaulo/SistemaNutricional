@@ -39,6 +39,7 @@ export function PortalShell() {
             { to: '/portal/entrenamiento', label: 'Entrenamiento', end: false },
             { to: '/portal/cuestionario', label: 'Cuestionario', end: false },
             { to: '/portal/avance', label: 'Mi avance', end: false },
+            { to: '/portal/fotos', label: 'Mis fotos', end: false },
             { to: '/portal/mensajes', label: 'Mensajes', end: false, count: unread.data },
             { to: '/portal/citas', label: 'Citas', end: false },
             { to: '/portal/guias', label: 'Guías', end: false },

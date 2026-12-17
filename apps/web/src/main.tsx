@@ -22,6 +22,7 @@ import { PortalAppointmentsPage } from './pages/portal-appointments';
 import { PortalGuidePage, PortalGuidesPage } from './pages/portal-guides';
 import { PortalDataPage } from './pages/portal-data';
 import { PortalMessagesPage } from './pages/portal-messages';
+import { PortalPhotosPage } from './pages/portal-photos';
 import { MessagesPage } from './pages/messages/messages';
 import { DataRequestsPage } from './pages/privacy/data-requests';
 import { GuideEditPage, GuidesPage, GuideViewPage } from './pages/guides/guides';
@@ -136,6 +137,7 @@ const router = createBrowserRouter([
       { path: 'cuestionario', element: <PortalQuestionnairePage /> },
       { path: 'avance', element: <PortalProgressPage /> },
       { path: 'mensajes', element: <PortalMessagesPage /> },
+      { path: 'fotos', element: <PortalPhotosPage /> },
       { path: 'citas', element: <PortalAppointmentsPage /> },
       { path: 'guias', element: <PortalGuidesPage /> },
       { path: 'guias/:id', element: <PortalGuidePage /> },
