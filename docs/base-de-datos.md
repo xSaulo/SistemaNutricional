@@ -131,7 +131,7 @@ Los alimentos que el cliente no consume (por gusto, religión o ética) van en `
 | `meal_plan_supplements` | 1 | Suplementos indicados |
 | `checklist_entries` | 1 | Lo que el cliente marca cada día |
 | `daily_adherence` | 1 | Resumen diario de adherencia |
-| `learning_resources` | 2 | Tutorial de cómo pesar alimentos y medir porciones |
+| `learning_resources` | 2 | Guías de cómo pesar alimentos y medir porciones; las de la plataforma y las propias de cada organización |
 
 ### Entrenamiento (fase 2, migración 0007)
 | Tabla | Para qué |
@@ -221,10 +221,13 @@ Los avisos viven en `notifications`: una fila por aviso, con el canal por el que
 ### 4.7 Citas
 `services` dice cuánto dura cada cita; `membership_availability` guarda el horario de atención de cada profesional por día de la semana (horas en la zona de la organización); `appointments` guarda las citas. Los espacios libres no se guardan: se calculan con el horario y las citas ocupadas del rango. Dos citas confirmadas del mismo profesional no pueden traslaparse (restricción `appointments_no_overlap`). El cliente pide desde el portal y ve los espacios ocupados con `app.professional_busy()`, que no devuelve datos de otros clientes. El recordatorio de 24 horas se marca en `reminded_at` (decisiones D87 a D93).
 
-### 4.8 Alergias que el sistema entiende
+### 4.8 Guías para el cliente
+`learning_resources` es un catálogo: las guías de la plataforma (`organization_id` NULL, con `code` estable para la semilla) las ven todas las organizaciones y no se editan; cada organización escribe las suyas o copia una de la plataforma (`based_on_id`), y la copia la reemplaza en su portal. El texto se guarda con formato sencillo en `body_md` y se revisa al guardar con `parseGuide` (decisiones D94 a D97).
+
+### 4.9 Alergias que el sistema entiende
 `client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos, del catálogo `ALLERGENS` de `packages/shared`. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
 
-### 4.9 Archivos
+### 4.10 Archivos
 La base solo guarda metadatos (`files`) y solo `FilesService` los toca. Por ahora el archivo pasa por la API (decisión D34) y se guarda con la llave `org/{org}/{uso}/{id}`; más adelante puede subir directo al almacenamiento con una URL firmada de pocos minutos. Un archivo `pending` que nunca se confirma se borra en la limpieza diaria. Videos alojados quedan contemplados en `exercise_media.file_id`; se empieza con enlaces.
 
 ## 5. Seguridad a nivel de fila (RLS)
@@ -332,6 +335,7 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Citas de un cliente: próximas | cliente, abiertas y futuras | `appointments_client_idx` (0,7 ms) |
 | Citas de un cliente: anteriores, página por página | `(starts_at, id) < cursor`, de la más reciente | `appointments_client_idx` (3 ms con 3 000 citas de un cliente; con menos datos usa el índice en orden, 0,1 ms) |
 | Espacios ocupados de un profesional (portal) | `app.professional_busy()`, 2 semanas | `appointments_member_idx` (0,3 ms) |
+| Guías que ve una organización (equipo y portal) | las de la plataforma publicadas y las propias, en un solo viaje | `learning_resources_platform_code_uq` y `learning_resources_org_idx` (0,1 ms) |
 | Citas que necesitan recordatorio | confirmadas sin `reminded_at` en las próximas 24 horas, de a 200 con `SKIP LOCKED` | `appointments_remind_idx` (parcial; 0,2 ms) |
 
 ### 8.1 Contadores de uso

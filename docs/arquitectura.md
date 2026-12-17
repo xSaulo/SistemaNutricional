@@ -101,6 +101,7 @@ Un solo proceso de API y un proceso trabajador, con el mismo código. Cada domin
 | `notifications` | Push, correo, bandeja de avisos, preferencias y envío | 2 (lista) |
 | `reminders` | Recordatorios del plan, la rutina, el agua y propios, y cuándo avisar | 2 (lista) |
 | `appointments` | Servicios, horario de atención de cada profesional, agenda del equipo, citas de cada cliente, solicitudes desde el portal y recordatorio un día antes | 2 (lista) |
+| `learning` | Guías para el cliente: cómo pesar alimentos, medir porciones con tazas, medidas caseras y la mano, y el agua del día. Las de la plataforma se copian para ajustarlas | 2 (lista) |
 | `reports` | Reporte de avance de cada cliente (mediciones, cumplimiento y cuestionario), resumen de todos los clientes e impresión a PDF. Sin tablas propias: pide los datos a los servicios de cada módulo | 2 (lista) |
 | `privacy` | Exportación de datos y solicitudes del cliente sobre sus datos | 2 |
 | `messaging` | Chat cliente–profesional (WebSocket) | 3 |
@@ -293,6 +294,10 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D91 | **Avisos de citas:** categoría nueva «Citas» (push y correo de entrada). El cliente recibe la confirmación, los cambios, la cancelación y un recordatorio 24 horas antes (el trabajador, una vez por cita; si cambia la hora, vuelve a avisar). El profesional recibe las solicitudes y las cancelaciones del cliente | Propuesta |
 | D92 | **Permisos:** `appointments.manage` (su propia agenda y las citas de sus clientes) para nutricionista, entrenador y dueño; `appointments.all` (la agenda de todo el equipo) para el dueño y la asistente. La asistente no atiende citas: no aparece como profesional. Los servicios se configuran con `organization.manage` | Propuesta |
 | D93 | **Espacios ocupados sin ver citas ajenas:** el cliente no puede leer las citas de otros (RLS), así que la función `app.professional_busy()` (SECURITY DEFINER, solo dentro de la organización actual y hasta 62 días) devuelve únicamente las horas ocupadas de un profesional, sin datos de nadie | Propuesta |
+| D94 | **Guías como catálogo con texto sencillo:** `learning_resources` sigue el modelo de los catálogos (las de la plataforma con `organization_id` NULL, de solo lectura; las propias de cada organización). El contenido se escribe con un formato sencillo (títulos, listas, negritas, consejos, tablas e ilustraciones) que `parseGuide` (`packages/shared`) convierte en bloques; la web los dibuja con componentes, nunca como HTML, y no admite enlaces ni imágenes externas | Propuesta |
+| D95 | **Una copia reemplaza a la guía de la plataforma:** copiar una guía de la plataforma crea una propia sin publicar con `based_on_id`; desde ese momento el portal de esa organización ya no muestra la de la plataforma, aunque la copia siga sin publicar. Así una organización también oculta una guía que no quiere. Borrar la copia la devuelve | Propuesta |
+| D96 | **Ilustraciones de la plataforma, sin subir imágenes:** las guías usan dibujos SVG incluidos en la web (balanza, tazas, cucharas, porciones con la mano, vaso, plato) que toman el color de la marca. Subir fotos propias queda para después | Propuesta |
+| D97 | **Permiso `learning.manage`:** escribir, copiar, publicar y borrar guías propias, para dueño, nutricionista y entrenador. Cualquier miembro del equipo las lee. Hasta 100 guías propias por organización | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
 

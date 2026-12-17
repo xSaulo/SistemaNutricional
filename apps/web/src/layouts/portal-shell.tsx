@@ -28,20 +28,21 @@ export function PortalShell() {
             Salir
           </Button>
         </div>
-        <nav className="mx-auto flex max-w-xl gap-1 px-4" aria-label="Secciones">
+        <nav className="mx-auto flex max-w-xl gap-1 overflow-x-auto px-4" aria-label="Secciones">
           {[
             { to: '/portal', label: 'Mi día', end: true },
             { to: '/portal/entrenamiento', label: 'Entrenamiento', end: false },
             { to: '/portal/cuestionario', label: 'Cuestionario', end: false },
             { to: '/portal/avance', label: 'Mi avance', end: false },
             { to: '/portal/citas', label: 'Citas', end: false },
+            { to: '/portal/guias', label: 'Guías', end: false },
           ].map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
               end={n.end}
               className={({ isActive }) =>
-                cn('border-b-2 px-3 py-2 text-sm', isActive ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')
+                cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm', isActive ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')
               }
             >
               {n.label}
