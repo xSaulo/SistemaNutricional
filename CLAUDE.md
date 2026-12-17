@@ -22,7 +22,7 @@ Fase 1 completa, en seis entregas (un PR cada una):
 5. Planes alimenticios (alimentos e intercambios, planes con versiones, plantillas e impresión). **Unida a `main`.**
 6. Checklist diario del cliente y adherencia. **Unida a `main`.**
 
-Fase 2 en curso, una entrega por PR:
+Fase 2 completa, en ocho entregas (un PR cada una):
 
 1. Entrenamiento: ejercicios con imágenes y videos de YouTube, rutinas del cliente con plantillas y registro de lo hecho. **Unida a `main`.**
 2. Cuestionario semanal: plantillas con versiones, horario por cliente, respuestas en el portal, comparación de semanas y revisión. **Unida a `main`.**
@@ -31,7 +31,7 @@ Fase 2 en curso, una entrega por PR:
 5. Citas: servicios, horario de atención de cada profesional, agenda del equipo, citas en la ficha del cliente, solicitudes desde el portal con espacios libres y recordatorio un día antes. **Unida a `main`.**
 6. Guías para el cliente (tutorial de porciones): cómo pesar alimentos, tazas y cucharas, porciones con la mano, medidas caseras y agua; copias propias de cada organización, ilustraciones y «Guías» en el portal. **Unida a `main`.**
 7. Datos del titular: exportación de los datos de un cliente en ZIP (la arma el trabajador), solicitudes del cliente sobre sus datos con plazo de respuesta, «Mis datos» en el portal y «Solicitudes» para el equipo. **Unida a `main`.**
-8. Segundo factor: app autenticadora (TOTP) con códigos de recuperación, ingreso en dos pasos, «Mi cuenta» para activarlo y opción del dueño para exigirlo al equipo.
+8. Segundo factor: app autenticadora (TOTP) con códigos de recuperación, ingreso en dos pasos, «Mi cuenta» para activarlo y opción del dueño para exigirlo al equipo. **Unida a `main`.**
 
 ## Stack
 
