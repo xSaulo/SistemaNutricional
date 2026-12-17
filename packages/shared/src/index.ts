@@ -22,3 +22,4 @@ export * from './schemas/appointments';
 export * from './schemas/learning';
 export * from './schemas/privacy';
 export * from './schemas/mfa';
+export * from './schemas/messaging';

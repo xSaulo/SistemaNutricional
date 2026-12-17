@@ -13,3 +13,4 @@ export * from './notifications';
 export * from './appointments';
 export * from './learning';
 export * from './privacy';
+export * from './messaging';

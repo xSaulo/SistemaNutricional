@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { DatabaseService } from './database.service';
 
 /** Tablas particionadas por mes (crecen sin fin). */
-const PARTITIONED_TABLES = ['checklist_entries', 'audit_log', 'notifications'] as const;
+const PARTITIONED_TABLES = ['checklist_entries', 'audit_log', 'notifications', 'messages'] as const;
 const DAY_MS = 86_400_000;
 
 /**

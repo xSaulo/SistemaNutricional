@@ -167,6 +167,32 @@ export class ClientsService {
   }
 
   /**
+   * Condición: el cliente de la fila lo atiende el actor (profesional
+   * principal o equipo de atención vigente), aunque pueda ver a todos.
+   * Recibe la columna client_id de la tabla del otro módulo.
+   */
+  inMyCareCondition(actor: Actor, clientIdColumn: AnyColumn): SQL {
+    const me = actor.membershipId ?? '00000000-0000-0000-0000-000000000000';
+    return sql`(EXISTS (SELECT 1 FROM ${clients} c
+                         WHERE c.organization_id = ${actor.orgId} AND c.id = ${clientIdColumn} AND c.primary_membership_id = ${me})
+             OR EXISTS (SELECT 1 FROM ${clientCareTeam} ct
+                         WHERE ct.organization_id = ${actor.orgId} AND ct.client_id = ${clientIdColumn}
+                           AND ct.membership_id = ${me} AND ct.ended_at IS NULL))`;
+  }
+
+  /** Nombre, número de expediente y cuenta del portal de varios clientes (quien llama ya verificó el acceso). */
+  async labelsByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, { name: string; code: string; userId: string | null; archived: boolean }>> {
+    const ids = [...new Set(clientIds)];
+    if (!ids.length) return new Map();
+    const rows = await this.db
+      .tx()
+      .select({ id: clients.id, firstName: clients.firstName, lastName: clients.lastName, code: clients.code, userId: clients.userId, archivedAt: clients.archivedAt })
+      .from(clients)
+      .where(and(eq(clients.organizationId, orgId), inArray(clients.id, ids)));
+    return new Map(rows.map((r) => [r.id, { name: `${r.firstName} ${r.lastName}`.trim(), code: r.code, userId: r.userId, archived: !!r.archivedAt }]));
+  }
+
+  /**
    * Para los avisos: nombre, estado y cuenta del portal de varios clientes, en
    * una consulta. Uso interno (recordatorios y trabajador).
    */

@@ -7,6 +7,7 @@ import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
 import { NotificationBell } from '@/features/notifications/bell';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
+import { useUnreadMessages } from '@/features/messaging/queries';
 import { useDataRequestCount } from '@/features/privacy/queries';
 import { ProfileSwitcher } from './profile-switcher';
 
@@ -18,9 +19,11 @@ export function AppShell() {
   const navigate = useNavigate();
   const can = useCan();
   const requests = useDataRequestCount(can('privacy.manage'));
+  const unread = useUnreadMessages(false, can('messages.manage'));
   const nav = [
     { to: '/app', label: 'Inicio', end: true, show: true },
     { to: '/app/clientes', label: 'Clientes', show: can('clients.read') },
+    { to: '/app/mensajes', label: 'Mensajes', show: can('messages.manage'), count: unread.data },
     { to: '/app/plantillas', label: 'Plantillas', show: can('nutrition.plans.read') },
     { to: '/app/alimentos', label: 'Alimentos', show: can('nutrition.plans.read') },
     { to: '/app/rutinas', label: 'Rutinas', show: can('training.routines.read') },
@@ -80,8 +83,8 @@ export function AppShell() {
             >
               {n.label}
               {'count' in n && !!n.count && (
-                <span className="ml-1.5 rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={`${n.count} abiertas`}>
-                  {n.count}
+                <span className="ml-1.5 rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={n.to === '/app/mensajes' ? `${n.count} sin leer` : `${n.count} abiertas`}>
+                  {n.count > 99 ? '99+' : n.count}
                 </span>
               )}
             </NavLink>

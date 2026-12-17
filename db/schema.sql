@@ -1604,13 +1604,14 @@ CREATE TABLE conversations (
   client_id         uuid NOT NULL,
   status            text NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
   last_message_at   timestamptz,
+  last_message_by   uuid,
   created_at        timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
   UNIQUE (organization_id, client_id),
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
 );
 COMMENT ON TABLE conversations IS 'Fase 3. Un canal por cliente con su equipo de profesionales.';
-CREATE INDEX conversations_recent_idx ON conversations (organization_id, last_message_at DESC);
+CREATE INDEX conversations_recent_idx ON conversations (organization_id, last_message_at DESC, id DESC) WHERE last_message_at IS NOT NULL;
 
 CREATE TABLE conversation_participants (
   organization_id  uuid NOT NULL,
@@ -1632,14 +1633,14 @@ CREATE TABLE messages (
   conversation_id      uuid NOT NULL,
   client_id            uuid NOT NULL,
   sender_user_id       uuid NOT NULL,
-  body                 text,
+  body                 text CHECK (length(body) <= 4000),
   attachment_file_ids  uuid[] NOT NULL DEFAULT '{}',
   edited_at            timestamptz,
   deleted_at           timestamptz,
   PRIMARY KEY (organization_id, created_at, id)
 ) PARTITION BY RANGE (created_at);
 COMMENT ON TABLE messages IS 'Fase 3. Mensajes del chat. Particionada por mes; se pagina por fecha (keyset), nunca con OFFSET.';
-CREATE INDEX messages_conversation_idx ON messages (organization_id, conversation_id, created_at DESC);
+CREATE INDEX messages_conversation_idx ON messages (organization_id, conversation_id, created_at DESC, id DESC);
 
 CREATE TABLE public_sites (
   organization_id  uuid PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,

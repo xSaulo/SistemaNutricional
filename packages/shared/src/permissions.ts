@@ -32,6 +32,7 @@ export const PERMISSIONS = {
   'appointments.all': 'Ver y manejar la agenda de todo el equipo',
   'learning.manage': 'Escribir y publicar guías para los clientes (pesar alimentos, porciones)',
   'privacy.manage': 'Atender las solicitudes de los clientes sobre sus datos y exportar sus datos',
+  'messages.manage': 'Leer y contestar los mensajes de los clientes que atiende',
   'audit.read': 'Ver la bitácora de accesos y cambios',
 } as const;
 
@@ -84,6 +85,7 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'appointments.manage',
       'learning.manage',
       'privacy.manage',
+      'messages.manage',
     ],
   },
   {
@@ -106,6 +108,7 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'reminders.manage',
       'appointments.manage',
       'learning.manage',
+      'messages.manage',
     ],
   },
   {
