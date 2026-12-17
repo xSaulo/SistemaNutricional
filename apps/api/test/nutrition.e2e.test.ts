@@ -105,7 +105,7 @@ describe('Alimentos y planes alimenticios', () => {
   it('la lista mezcla la base y los propios en orden alfabético, sin repetir ni saltarse ninguno', async () => {
     const seen: FoodDto[] = [];
     let cursor: string | null = null;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 30; i++) {
       const res = await nutri.get(`/foods?limit=7${cursor ? `&cursor=${cursor}` : ''}`);
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       seen.push(...res.body.items);
@@ -117,7 +117,8 @@ describe('Alimentos y planes alimenticios', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain(ownFood.id);
     expect(ids).not.toContain(otherFood.id);
-    expect(seen.filter((f) => f.isPlatform)).toHaveLength(40);
+    // 40 de USDA y 70 de INCIENSA.
+    expect(seen.filter((f) => f.isPlatform)).toHaveLength(110);
     // "Ñame" o "Ávena" no se van al final: el orden es sin tildes.
     const plain = seen.map((f) =>
       f.name

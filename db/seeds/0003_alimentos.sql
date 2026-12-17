@@ -2,20 +2,30 @@
 -- (organization_id NULL). Se puede correr varias veces: actualiza lo que existe
 -- y agrega lo que falta; nunca borra, porque los planes guardados apuntan aquí.
 --
--- Valores por 100 g de referencia (USDA FoodData Central, SR Legacy), para
--- empezar a armar planes. Cada organización puede ajustar el valor de los
--- intercambios y crear sus propios alimentos con la tabla que use
--- (por ejemplo, la tabla de composición de alimentos de Centroamérica).
+-- Intercambios: valores de las listas de la ADA («Choose Your Foods»), que la
+-- Escuela de Nutrición de la UCR enseña junto con las listas colombianas (D62).
+-- Lácteos y proteínas van separados por su grasa. La ADA da de 0 a 3 g de grasa
+-- para la leche descremada (100 kcal): usamos 2 g, que cuadra con las kcal. Para
+-- azúcares y dulces da 15 g de carbohidratos y «unas 70 kcal» porque la grasa
+-- varía: usamos 60 kcal, sin grasa. Cada organización puede ajustar sus valores.
+--
+-- Alimentos: valores por 100 g de referencia (USDA FoodData Central, SR Legacy).
+-- Los alimentos costarricenses de INCIENSA están en 0004_alimentos_inciensa.sql
+-- y la tabla de INCAP se carga con `pnpm db:import:foods` (no va en el repositorio).
 
 INSERT INTO food_groups (organization_id, code, name, exchange_kcal, exchange_protein_g, exchange_carbs_g, exchange_fat_g, sort_order)
 VALUES
-  (NULL, 'starch',    'Harinas',    80, 3, 15, 1, 10),
-  (NULL, 'vegetable', 'Vegetales',  25, 2,  5, 0, 20),
-  (NULL, 'fruit',     'Frutas',     60, 0, 15, 0, 30),
-  (NULL, 'dairy',     'Lácteos',    90, 8, 12, 1, 40),
-  (NULL, 'protein',   'Proteínas',  75, 7,  0, 5, 50),
-  (NULL, 'fat',       'Grasas',     45, 0,  0, 5, 60),
-  (NULL, 'sugar',     'Azúcares',   20, 0,  5, 0, 70)
+  (NULL, 'starch',        'Harinas',                  80, 3, 15, 1,  10),
+  (NULL, 'vegetable',     'Vegetales',                25, 2,  5, 0,  20),
+  (NULL, 'fruit',         'Frutas',                   60, 0, 15, 0,  30),
+  (NULL, 'dairy',         'Lácteos descremados',     100, 8, 12, 2,  40),
+  (NULL, 'dairy_reduced', 'Lácteos semidescremados', 120, 8, 12, 5,  41),
+  (NULL, 'dairy_whole',   'Lácteos enteros',         160, 8, 12, 8,  42),
+  (NULL, 'protein_lean',  'Proteínas magras',         45, 7,  0, 2,  49),
+  (NULL, 'protein',       'Proteínas semigrasas',     75, 7,  0, 5,  50),
+  (NULL, 'protein_high',  'Proteínas grasas',        100, 7,  0, 8,  51),
+  (NULL, 'fat',           'Grasas',                   45, 0,  0, 5,  60),
+  (NULL, 'sugar',         'Azúcares y dulces',        60, 0, 15, 0,  70)
 ON CONFLICT ((coalesce(organization_id, '00000000-0000-0000-0000-000000000000'::uuid)), code) DO UPDATE SET
   name = EXCLUDED.name, exchange_kcal = EXCLUDED.exchange_kcal, exchange_protein_g = EXCLUDED.exchange_protein_g,
   exchange_carbs_g = EXCLUDED.exchange_carbs_g, exchange_fat_g = EXCLUDED.exchange_fat_g, sort_order = EXCLUDED.sort_order;
@@ -57,15 +67,15 @@ INSERT INTO seed_foods VALUES
   ('mango',                  'fruit',     'Mango',                               60, 0.8, 15.0, 0.4, 1.6, '{}'),
   -- Lácteos
   ('leche_descremada',       'dairy',     'Leche descremada',                    34, 3.4, 5.0, 0.1, 0, '{milk,lactose}'),
-  ('leche_entera',           'dairy',     'Leche entera',                        61, 3.2, 4.8, 3.3, 0, '{milk,lactose}'),
+  ('leche_entera',           'dairy_whole',     'Leche entera',                        61, 3.2, 4.8, 3.3, 0, '{milk,lactose}'),
   ('yogur_natural_descremado','dairy',    'Yogur natural descremado',            56, 5.7, 7.7, 0.2, 0, '{milk,lactose}'),
   -- Proteínas
   ('huevo',                  'protein',   'Huevo entero',                       143, 12.6, 0.7, 9.5, 0, '{egg}'),
-  ('pechuga_pollo_cocida',   'protein',   'Pechuga de pollo cocida sin piel',   165, 31.0, 0, 3.6, 0, '{}'),
-  ('atun_en_agua',           'protein',   'Atún en agua, escurrido',            116, 25.5, 0, 0.8, 0, '{fish}'),
+  ('pechuga_pollo_cocida',   'protein_lean',   'Pechuga de pollo cocida sin piel',   165, 31.0, 0, 3.6, 0, '{}'),
+  ('atun_en_agua',           'protein_lean',   'Atún en agua, escurrido',            116, 25.5, 0, 0.8, 0, '{fish}'),
   ('carne_molida_magra',     'protein',   'Carne molida de res magra, cocida',  217, 26.1, 0, 11.7, 0, '{}'),
   ('salmon_cocido',          'protein',   'Salmón cocido',                      206, 22.1, 0, 12.4, 0, '{fish}'),
-  ('queso_fresco',           'protein',   'Queso fresco',                       299, 18.1, 3.0, 23.8, 0, '{milk,lactose}'),
+  ('queso_fresco',           'protein_high',   'Queso fresco',                       299, 18.1, 3.0, 23.8, 0, '{milk,lactose}'),
   -- Grasas
   ('aceite_vegetal',         'fat',       'Aceite vegetal',                     884, 0, 0, 100, 0, '{}'),
   ('aguacate',               'fat',       'Aguacate',                           160, 2.0, 8.5, 14.7, 6.7, '{}'),

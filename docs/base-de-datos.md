@@ -167,7 +167,7 @@ Los ítems guardan una copia de kcal y macros al momento de guardar, para que el
 
 Un borrador o una plantilla se guarda completo: cada guardado reemplaza sus hijos (decisión D51). Publicar archiva el plan vigente y le pone fecha final (D52). Los avisos de alergias se calculan al leer el plan (D53).
 
-La base de alimentos de la plataforma está en `db/seeds/0003_alimentos.sql` (D47). Cada organización puede ajustar el aporte de cada intercambio (D48) y crear sus alimentos; los de la plataforma se copian, no se editan (D49).
+La base de alimentos de la plataforma está en `db/seeds/0003_alimentos.sql` (USDA y los grupos de intercambio de la ADA) y `db/seeds/0004_alimentos_inciensa.sql` (alimentos costarricenses de INCIENSA), D47 y D62. La tabla de INCAP se carga en cada instalación con `pnpm db:import:foods --fuente incap archivo.csv`; las columnas del CSV están en `apps/api/src/database/food-import.ts`. Cada alimento de la plataforma se identifica por `(source, source_ref)`, con índice único. Cada organización puede ajustar el aporte de cada intercambio (D48) y crear sus alimentos; los de la plataforma se copian, no se editan (D49).
 
 ### 4.3 Checklist: solo se guarda lo marcado
 No se crean filas "pendientes" cada noche para cada cliente (serían millones de filas inútiles). `checklist_entries` guarda solo lo que el cliente marca; lo pendiente es "lo del plan vigente menos lo marcado". Un índice único parcial impide marcar dos veces la misma comida el mismo día; el agua admite varios registros por día.
@@ -260,6 +260,7 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Lista de alimentos, página por página | base de la plataforma y propios por separado, `(search_text, id) > cursor` | `foods_list_platform_idx` y `foods_list_org_idx` (0,1 ms y 1,8 ms con 102 000 alimentos; D55) |
 | Buscar alimento sin tildes | `search_text LIKE '%pollo%'` en cada parte | los mismos índices parciales (0,5 ms y 0,7 ms) |
 | Medidas caseras de una página de alimentos | `food_id = ANY(...)`, una consulta | `food_portions_food_idx` |
+| Carga de una tabla de alimentos (actualizar y agregar) | `source = $1 AND source_ref = ...`, por lotes | `foods_platform_source_uq` (33 ms al actualizar y 3 ms al agregar 2 600 alimentos con 200 000 propios de organizaciones; D62) |
 | Planes de un cliente | cliente, del más reciente | `meal_plans_client_idx` (0,08 ms con 20 000 planes) |
 | Contenido de un plan | tiempos del plan, luego opciones y líneas de todos sus tiempos con `ANY(...)`: cuatro consultas por plan | `meal_plan_meals_plan_idx`, `meal_plan_options_meal_idx`, `meal_plan_items_option_idx` (1 ms para 36 líneas con 720 000 líneas en total) |
 | ¿La medida casera se usa en un plan? | `food_portion_id = $1 LIMIT 1` | `meal_plan_items_portion_idx` (parcial, migración 0004; 0,03 ms) |
