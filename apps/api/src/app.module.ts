@@ -12,10 +12,12 @@ import { HealthController } from './modules/health/health.controller';
 import { IamModule } from './modules/iam/iam.module';
 import { MailModule } from './modules/mail/mail.module';
 import { MeasurementsModule } from './modules/measurements/measurements.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { NutritionModule } from './modules/nutrition/nutrition.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { QuestionnairesModule } from './modules/questionnaires/questionnaires.module';
 import { RecordsModule } from './modules/records/records.module';
+import { RemindersModule } from './modules/reminders/reminders.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { TrainingModule } from './modules/training/training.module';
 
@@ -33,6 +35,7 @@ import { TrainingModule } from './modules/training/training.module';
     MailModule,
     StorageModule,
     PlatformModule,
+    NotificationsModule,
     IamModule,
     ClientsModule,
     RecordsModule,
@@ -41,6 +44,7 @@ import { TrainingModule } from './modules/training/training.module';
     TrainingModule,
     ChecklistModule,
     QuestionnairesModule,
+    RemindersModule,
     AuthModule,
   ],
   controllers: [HealthController],

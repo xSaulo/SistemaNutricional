@@ -13,6 +13,7 @@ export const TEST_ENV: Record<string, string> = {
   JWT_SECRET: 'secreto-de-pruebas-con-mas-de-32-caracteres',
   WEB_URL_TEMPLATE: 'http://{slug}.localhost:5173',
   MAIL_TRANSPORT: 'memory',
+  PUSH_TRANSPORT: 'memory',
   THROTTLE_DISABLED: 'true',
   COOKIE_SECURE: 'false',
   STORAGE_DRIVER: 'memory',

@@ -150,8 +150,18 @@ Los alimentos que el cliente no consume (por gusto, religión o ética) van en `
 | `questionnaire_responses` | Un cuestionario por cliente y semana (`period_start` = lunes de la semana evaluada), con su estado y la revisión |
 | `questionnaire_answers` | Una fila por pregunta contestada, con copia de cliente, llave y semana para comparar sin JOIN |
 
-### Seguimiento y avisos (fase 2)
-`push_subscriptions`, `notification_preferences`, `reminder_rules`, `notifications`, `services`, `membership_availability`, `appointments`, `data_export_requests`, `data_subject_requests`.
+### Recordatorios y avisos (fase 2, migración 0009)
+| Tabla | Para qué |
+|---|---|
+| `push_subscriptions` | Dispositivos de cada persona para Web Push (no son de una organización: la persona los usa en todas). Se registran con `app.register_push_subscription` y se revocan cuando el servicio de push los da por perdidos |
+| `notification_preferences` | Por persona, organización y categoría: si quiere push y si quiere correo. Sin fila vale lo de `DEFAULT_NOTIFICATION_PREFERENCES` |
+| `reminder_rules` | Recordatorios de cada cliente: los del plan y la rutina vigentes (`source = 'plan'`, con `ref_id`) y los de agua o propios (`manual`). Hora, máscara de días, margen y próxima vez que suenan (`next_fire_at`) |
+| `notifications` | Una fila por aviso: es la bandeja de cada persona y la cola de envío (`status = 'queued'`, `scheduled_for`). Particionada por mes |
+
+Además está el esquema `pgboss`, que usa el trabajador para sus colas (lo crea la migración 0009, sin RLS: no guarda datos de las organizaciones).
+
+### Seguimiento (fase 2, pendiente)
+`services`, `membership_availability`, `appointments`, `data_export_requests`, `data_subject_requests`.
 
 ### Fase 3
 `progress_photos`, `device_report_formats`, `device_reports`, `conversations`, `conversation_participants`, `messages`, `public_sites`, `leads`, `ai_requests`, `ai_summaries`, `organization_domains`, `invoices`, `payments`.
@@ -203,10 +213,15 @@ Los campos que todos usan son columnas con tipo e índice. Lo que cada profesion
 ### 4.5 Cuestionarios versionados
 Editar una plantilla publicada crea una versión nueva (borrador que se publica). Todas las versiones comparten `family_id`, con a lo sumo una publicada y un borrador por familia (índices únicos parciales). Cada pregunta tiene una `key` estable (`energy`, `sleep_quality`), y `questionnaire_answers` guarda copia de cliente, `key` y semana, así se puede graficar la energía semana a semana aunque la plantilla haya cambiado. Hay un cuestionario por cliente y semana sin importar la versión (decisiones D70 a D76).
 
-### 4.6 Alergias que el sistema entiende
+### 4.6 Recordatorios y avisos
+Un recordatorio no se guarda por cada día: se guarda la regla y su próxima hora (`next_fire_at`, en UTC calculado con la zona de la organización). Cada minuto el trabajador toma las que tocan, revisa si el cliente ya marcó lo de ese momento (si ya lo marcó, no avisa), crea el aviso con una llave por regla y día, y corre la regla a la próxima hora. Así un año de recordatorios de un cliente son unas pocas filas en `reminder_rules` más los avisos que sí salieron.
+
+Los avisos viven en `notifications`: una fila por aviso, con el canal por el que salió (push, correo o solo bandeja). Al crearlo queda en cola; el envío lo reserva moviendo `scheduled_for` unos minutos, así si el trabajador se cae, otro lo retoma (decisiones D77 a D83).
+
+### 4.7 Alergias que el sistema entiende
 `client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos, del catálogo `ALLERGENS` de `packages/shared`. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
 
-### 4.7 Archivos
+### 4.8 Archivos
 La base solo guarda metadatos (`files`) y solo `FilesService` los toca. Por ahora el archivo pasa por la API (decisión D34) y se guarda con la llave `org/{org}/{uso}/{id}`; más adelante puede subir directo al almacenamiento con una URL firmada de pocos minutos. Un archivo `pending` que nunca se confirma se borra en la limpieza diaria. Videos alojados quedan contemplados en `exercise_media.file_id`; se empieza con enlaces.
 
 ## 5. Seguridad a nivel de fila (RLS)
@@ -225,6 +240,8 @@ SELECT set_config('app.org_id',    :org,    true),
 | `client_scope` (restrictiva) | Las que tienen `client_id` | Si navega un cliente, solo sus filas |
 | `catalog_read` / `catalog_write` | Catálogos | Lee lo global y lo propio; escribe solo lo propio |
 | `users_visible` | `users` | Uno mismo y las personas de la organización actual |
+| `own_rows` (restrictiva) | `notifications`, `notification_preferences` | Dentro de la organización, cada quien ve solo lo suyo. Se puede dejar un aviso a otra persona, pero no leerlo ni cambiarlo |
+| `own_devices` | `push_subscriptions` | Solo los dispositivos propios |
 
 Sin contexto no se ve nada (falla cerrado). La función `app.current_org_id()` se usa como `(SELECT app.current_org_id())` para que Postgres la evalúe una vez por consulta y use los índices.
 
@@ -241,7 +258,7 @@ Lo verificado en la prueba del esquema: sin contexto se ven 0 clientes; una orga
 | `messages` | Mensual por `created_at` | Chat |
 | `notifications` | Mensual por `created_at` | Se conservan 12 meses |
 
-`app.ensure_monthly_partitions()` crea el mes actual y los tres siguientes; un trabajo diario la llama. Archivar o borrar un mes viejo es desconectar la partición: instantáneo y sin bloquear la tabla.
+`app.ensure_monthly_partitions()` crea el mes actual y los tres siguientes. La llaman la API y el trabajador al arrancar, y el trabajador una vez al día (D57). `checklist_entries` y `notifications` tienen además una partición por defecto, para que nunca falle una escritura con fecha sin partición. Archivar o borrar un mes viejo es desconectar la partición: instantáneo y sin bloquear la tabla.
 
 No se particionan, porque con sus índices no lo necesitan a la escala prevista: `daily_adherence`, `measurement_values`, `workout_logs`, `questionnaire_answers`. Se revisan al pasar de 50 millones de filas.
 
@@ -294,7 +311,12 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Gráfico de una pregunta en el tiempo (reportes) | cliente, pregunta y semana | `questionnaire_answers_series_idx` |
 | Cuestionarios por revisar | contestados sin revisar, `(submitted_at, id) < cursor`, del alcance del usuario | `questionnaire_responses_to_review_idx` (parcial; 0,2 ms para el dueño y 1,2 ms para un profesional con 20 de 200 clientes) |
 | Marcar vencidos al abrir | pendientes con `due_at <= now()` del cliente | `questionnaire_responses_due_idx` (parcial, solo pendientes) |
-| Recordatorios que vencen ahora | `next_fire_at <= now()` | `reminder_rules_due_idx` (parcial, solo activos) |
+| Recordatorios que vencen ahora | `next_fire_at <= now()`, de a 200 con `SKIP LOCKED` | `reminder_rules_due_idx` (parcial, solo activos; 7 ms con 300 000 reglas) |
+| Avisos en cola | `status = 'queued' AND scheduled_for <= now()`, de a 100 con `SKIP LOCKED` | `notifications_queue_idx` (parcial; 8 ms reservando 100 de 1 millón de avisos) |
+| Bandeja de una persona, página por página | persona y `(created_at, id) < cursor` | `notifications_inbox_idx` (0,5 ms) |
+| Avisos sin leer | persona y `read_at IS NULL` | `notifications_unread_idx` (parcial, 0,07 ms) |
+| ¿Ya se avisó esto? | `dedupe_key` | `notifications_dedupe_idx` |
+| Cuestionarios que toca enviar | `is_active AND next_send_at <= now()` | `client_questionnaire_schedules_due_idx` (parcial) |
 | Historial de un cliente en la bitácora | cliente y fecha | `audit_log_client_idx` |
 | Conversación (últimos mensajes) | conversación y fecha | `messages_conversation_idx` |
 | Agenda del profesional | profesional y fecha | `appointments_member_idx` |

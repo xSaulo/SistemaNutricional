@@ -8,6 +8,6 @@ import { WorkoutsService } from './workouts.service';
 @Module({
   controllers: [ExercisesController, RoutinesController, PortalTrainingController],
   providers: [ExercisesService, RoutinesService, WorkoutsService],
-  exports: [WorkoutsService],
+  exports: [WorkoutsService, RoutinesService],
 })
 export class TrainingModule {}

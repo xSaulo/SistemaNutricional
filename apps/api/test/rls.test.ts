@@ -98,6 +98,27 @@ describe('Aislamiento entre organizaciones (RLS)', () => {
     expect(ids).toEqual([CLIENT_A1]);
   });
 
+  it('cada persona ve solo sus avisos, aunque sean de la misma organización', async () => {
+    const OTHER_USER = '00000000-0000-7000-8000-0000000000f2';
+    await as({ role: 'sn_system' }, async () => {
+      await pg.query(
+        `INSERT INTO notifications (organization_id, user_id, category, title, channel) VALUES ($1, $2, 'system', 'Mío', 'in_app'), ($1, $3, 'system', 'Ajeno', 'in_app')`,
+        [ORG_A, USER, OTHER_USER],
+      );
+      // Dentro de la misma transacción de prueba (se deshace al final), ahora como la API.
+      await pg.query('SET LOCAL ROLE sn_app');
+      await pg.query("SELECT set_config('app.org_id', $1, true), set_config('app.user_id', $2, true)", [ORG_A, USER]);
+      const { rows } = await pg.query(`SELECT title FROM notifications WHERE title IN ('Mío', 'Ajeno')`);
+      expect(rows.map((r) => r.title)).toEqual(['Mío']);
+      // Puede dejarle un aviso a otra persona de su organización, pero no leerlo ni marcarlo.
+      await pg.query(`INSERT INTO notifications (organization_id, user_id, category, title, channel) VALUES ($1, $2, 'system', 'Para otro', 'in_app')`, [ORG_A, OTHER_USER]);
+      const upd = await pg.query(`UPDATE notifications SET read_at = now() WHERE user_id = $1`, [OTHER_USER]);
+      expect(upd.rowCount).toBe(0);
+      await pg.query("SELECT set_config('app.org_id', $1, true)", [ORG_B]);
+      expect((await pg.query(`SELECT 1 FROM notifications WHERE title = 'Mío'`)).rowCount).toBe(0);
+    });
+  });
+
   it('la API no puede leer contraseñas ni sesiones con el rol de las peticiones', async () => {
     await expect(as({ org: ORG_A }, () => pg.query('SELECT password_hash FROM users LIMIT 1'))).rejects.toThrow(/permission denied/);
     await expect(as({ org: ORG_A }, () => pg.query('SELECT 1 FROM user_sessions LIMIT 1'))).rejects.toThrow(/permission denied/);

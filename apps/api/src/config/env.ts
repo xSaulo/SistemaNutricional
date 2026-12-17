@@ -33,6 +33,13 @@ const envSchema = z.object({
   STORAGE_BUCKET: z.string().default('sn-files'),
   // Llave para cifrar datos personales (cédula): 32 bytes en base64. Obligatoria en producción.
   DATA_ENCRYPTION_KEY: z.string().optional(),
+  // Push web (VAPID). Sin llaves no se manda push y los avisos van por correo.
+  // Se generan con: pnpm --filter @sn/api push:keys
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default('mailto:soporte@sistemanutricional.local'),
+  // Conexiones de la cola de trabajos (pg-boss) en el trabajador.
+  JOBS_POOL_MAX: z.coerce.number().int().positive().default(3),
 });
 
 export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean };

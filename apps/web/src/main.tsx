@@ -12,6 +12,7 @@ import { PortalShell } from './layouts/portal-shell';
 import { DashboardPage } from './pages/dashboard';
 import { ForgotPasswordPage } from './pages/forgot-password';
 import { LoginPage } from './pages/login';
+import { NotificationsPage } from './pages/notifications';
 import { PortalHomePage } from './pages/portal-home';
 import { PortalQuestionnairePage } from './pages/portal-questionnaire';
 import { PortalTrainingPage } from './pages/portal-training';
@@ -34,6 +35,7 @@ import { TeamPage } from './pages/team/team';
 import { ExercisesPage } from './pages/training/exercises';
 import { RoutineTemplatesPage } from './pages/training/routine-templates';
 import { VerifyEmailPage } from './pages/verify-email';
+import { registerServiceWorker } from './lib/push';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true } },
@@ -67,6 +69,7 @@ const router = createBrowserRouter([
       { path: 'ejercicios', element: guard('training.routines.read', <ExercisesPage />) },
       { path: 'cuestionarios', element: guard('questionnaires.read', <QuestionnairesPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
+      { path: 'avisos', element: <NotificationsPage portal={false} /> },
       {
         path: 'configuracion',
         element: <SettingsLayout />,
@@ -103,10 +106,14 @@ const router = createBrowserRouter([
       { index: true, element: <PortalHomePage /> },
       { path: 'entrenamiento', element: <PortalTrainingPage /> },
       { path: 'cuestionario', element: <PortalQuestionnairePage /> },
+      { path: 'avisos', element: <NotificationsPage portal /> },
     ],
   },
   { path: '*', element: <FullPageMessage title="Página no encontrada" description="Revisá la dirección." /> },
 ]);
+
+// El service worker muestra los avisos push; sin él, el push no llega.
+void registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

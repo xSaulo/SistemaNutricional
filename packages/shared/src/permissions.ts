@@ -27,6 +27,7 @@ export const PERMISSIONS = {
   'adherence.read': 'Ver el cumplimiento diario de los clientes',
   'questionnaires.read': 'Ver las respuestas del cuestionario semanal',
   'questionnaires.manage': 'Configurar el cuestionario semanal y revisar las respuestas',
+  'reminders.manage': 'Ver y ajustar los recordatorios de los clientes',
   'audit.read': 'Ver la bitácora de accesos y cambios',
 } as const;
 
@@ -75,6 +76,7 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'adherence.read',
       'questionnaires.read',
       'questionnaires.manage',
+      'reminders.manage',
     ],
   },
   {
@@ -94,6 +96,7 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'adherence.read',
       'questionnaires.read',
       'questionnaires.manage',
+      'reminders.manage',
     ],
   },
   {

@@ -3,13 +3,13 @@ import { sql } from 'drizzle-orm';
 import { DatabaseService } from './database.service';
 
 /** Tablas particionadas por mes (crecen sin fin). */
-const PARTITIONED_TABLES = ['checklist_entries', 'audit_log'] as const;
+const PARTITIONED_TABLES = ['checklist_entries', 'audit_log', 'notifications'] as const;
 const DAY_MS = 86_400_000;
 
 /**
  * Mantiene creadas las particiones de los próximos 3 meses. Corre al arrancar
- * y una vez al día. Cuando exista el trabajador (pg-boss) pasa a ser un
- * trabajo programado allí.
+ * la API y el trabajador, y luego una vez al día. La función es idempotente,
+ * así que varias instancias no estorban (D57).
  */
 @Injectable()
 export class PartitionsService implements OnApplicationBootstrap, OnApplicationShutdown {

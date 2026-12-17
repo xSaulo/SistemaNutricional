@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router';
 import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/button';
 import { useLogout } from '@/features/auth/session';
+import { NotificationBell } from '@/features/notifications/bell';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
 import { ProfileSwitcher } from './profile-switcher';
 
@@ -16,6 +17,7 @@ export function PortalShell() {
         <div className="mx-auto flex h-14 max-w-xl items-center gap-3 px-4">
           <OrganizationLogo className="size-8" />
           <p className="min-w-0 flex-1 truncate font-semibold">{org.branding.displayName ?? org.name}</p>
+          <NotificationBell to="/portal/avisos" />
           <ProfileSwitcher />
           <Button
             variant="ghost"

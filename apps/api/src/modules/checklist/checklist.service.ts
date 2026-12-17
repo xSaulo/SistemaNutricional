@@ -221,6 +221,47 @@ export class ChecklistService implements OnModuleInit {
   // Día
   // ---------------------------------------------------------------------------
 
+  /**
+   * ¿Ya está marcada esa casilla ese día? Para los recordatorios: una comida o
+   * un suplemento marcado (comido o no) no se recuerda, y el agua no se
+   * recuerda si ya llegó a la meta del plan vigente. Uso interno.
+   */
+  async isDone(orgId: string, clientId: string, date: string, itemType: 'meal' | 'supplement' | 'water', refId: string | null): Promise<boolean> {
+    const tx = this.db.tx();
+    if (itemType === 'water') {
+      const plan = await this.plans.activeFor(orgId, clientId);
+      const goal = plan?.waterGoalMl ?? null;
+      if (!goal) return false;
+      const [row] = await tx
+        .select({ total: sql<number>`coalesce(sum(${checklistEntries.quantityMl}), 0)::int` })
+        .from(checklistEntries)
+        .where(
+          and(
+            eq(checklistEntries.organizationId, orgId),
+            eq(checklistEntries.clientId, clientId),
+            eq(checklistEntries.entryDate, date),
+            eq(checklistEntries.itemType, 'water'),
+          ),
+        );
+      return (row?.total ?? 0) >= goal;
+    }
+    if (!refId) return false;
+    const [row] = await tx
+      .select({ id: checklistEntries.id })
+      .from(checklistEntries)
+      .where(
+        and(
+          eq(checklistEntries.organizationId, orgId),
+          eq(checklistEntries.clientId, clientId),
+          eq(checklistEntries.entryDate, date),
+          eq(checklistEntries.itemType, itemType),
+          eq(checklistEntries.refId, refId),
+        ),
+      )
+      .limit(1);
+    return !!row;
+  }
+
   private async timeZone(orgId: string): Promise<string> {
     const org = await this.organizations.getAccessInfo(orgId);
     return org?.timezone ?? 'America/Costa_Rica';

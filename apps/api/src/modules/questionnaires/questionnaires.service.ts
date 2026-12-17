@@ -32,6 +32,7 @@ import { DatabaseService } from '../../database/database.service';
 import { clientQuestionnaireSchedules, questionnaireAnswers, questionnaireResponses } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { IamService } from '../iam/iam.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { OrganizationsService } from '../platform/organizations.service';
 import { QuestionnaireTemplatesService, TemplateVersionInfo } from './templates.service';
 
@@ -74,13 +75,15 @@ function cadenceOf(s: ScheduleRow): QuestionnaireCadence {
 const isEditable = (r: ResponseRow, now: Date) =>
   r.dueAt.getTime() > now.getTime() && (r.status === 'pending' || (r.status === 'submitted' && !r.reviewedAt));
 
+/** Horarios revisados por vuelta del trabajador. */
+const SEND_BATCH = 100;
+
 /**
  * Horario y respuestas del cuestionario semanal (D71 a D75).
  *
- * Mientras no existe el trabajador de recordatorios (entrega 3), el
- * cuestionario de la semana se crea al leer: cuando el cliente abre el portal
- * o el equipo abre su ficha, si ya pasó la hora del último envío del
- * calendario y su plazo sigue abierto. El trabajador usará la misma regla.
+ * El trabajador crea el cuestionario de la semana a su hora y le avisa al
+ * cliente (`sendDue`, D82). Además se pone al día al leer, con la misma regla,
+ * por si el trabajador estuvo detenido.
  */
 @Injectable()
 export class QuestionnairesService {
@@ -90,7 +93,41 @@ export class QuestionnairesService {
     private readonly organizations: OrganizationsService,
     private readonly iam: IamService,
     private readonly templates: QuestionnaireTemplatesService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** Le avisa al cliente que tiene un cuestionario por contestar (si entra al portal). */
+  private async announceToClient(orgId: string, clientId: string, responseId: string): Promise<void> {
+    const target = (await this.clients.portalTargets(orgId, [clientId])).get(clientId);
+    if (!target?.userId || target.status !== 'active') return;
+    await this.notifications.notify({
+      orgId,
+      userId: target.userId,
+      clientId,
+      category: 'questionnaires',
+      title: 'Tenés un cuestionario nuevo',
+      body: 'Contestalo en tu portal; son unos minutos.',
+      url: '/portal/cuestionario',
+      dedupeKey: `questionnaire:${responseId}`,
+    });
+  }
+
+  /** Le avisa al equipo del cliente que llegó una respuesta. */
+  private async announceToTeam(orgId: string, clientId: string, responseId: string): Promise<void> {
+    const userIds = await this.clients.careTeamUserIds(orgId, clientId);
+    if (!userIds.length) return;
+    const name = (await this.clients.portalTargets(orgId, [clientId])).get(clientId)?.name ?? 'Un cliente';
+    for (const userId of userIds)
+      await this.notifications.notify({
+        orgId,
+        userId,
+        clientId,
+        category: 'questionnaires',
+        title: `${name} contestó su cuestionario`,
+        body: 'Ya está en «Por revisar».',
+        url: `/app/clientes/${clientId}?seccion=cuestionario&respuesta=${responseId}`,
+      });
+  }
 
   private async timeZone(orgId: string): Promise<string> {
     const org = await this.organizations.getAccessInfo(orgId);
@@ -146,7 +183,7 @@ export class QuestionnairesService {
       const occ = latestOccurrence(cadenceOf(s), tz, now);
       // Solo envíos que tocaron cuando el horario ya existía; antes de eso está "Enviar ahora".
       if (occ && occ.dueAt.getTime() > now.getTime() && occ.sendAt.getTime() >= s.createdAt.getTime()) {
-        await tx
+        const [created] = await tx
           .insert(questionnaireResponses)
           .values({
             organizationId: orgId,
@@ -158,7 +195,9 @@ export class QuestionnairesService {
             dueAt: occ.dueAt,
             status: 'pending',
           })
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ id: questionnaireResponses.id });
+        if (created) await this.announceToClient(orgId, clientId, created.id);
       }
       if (!s.nextSendAt || s.nextSendAt.getTime() <= now.getTime()) {
         const next = nextOccurrence(cadenceOf(s), tz, now);
@@ -290,6 +329,7 @@ export class QuestionnairesService {
         })
         .returning()) as [ResponseRow];
     }
+    await this.announceToClient(actor.orgId, clientId, `${row.id}:${row.sentAt.getTime()}`);
     return this.detail(actor.orgId, row, { forClient: false });
   }
 
@@ -581,6 +621,58 @@ export class QuestionnairesService {
       .set({ status: 'submitted', submittedAt: sql`now()` })
       .where(and(eq(questionnaireResponses.organizationId, actor.orgId), eq(questionnaireResponses.id, row.id)))
       .returning();
+    // Solo la primera vez: las correcciones antes del plazo no vuelven a avisar.
+    if (row.status === 'pending') await this.announceToTeam(actor.orgId, clientId, row.id);
     return this.detail(actor.orgId, updated!, { forClient: true });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Trabajador
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Crea los cuestionarios que ya tocaban en todas las organizaciones (rol
+   * sn_system), avisa a cada cliente y marca sin contestar los vencidos.
+   * Devuelve cuántos horarios revisó.
+   */
+  async sendDue(now: Date = new Date()): Promise<number> {
+    let total = 0;
+    for (;;) {
+      const count = await this.db.asSystem(async (tx) => {
+        const res = await tx.execute<{ organization_id: string; client_id: string }>(sql`
+          SELECT organization_id, client_id FROM ${clientQuestionnaireSchedules}
+           WHERE is_active AND next_send_at <= ${now}
+           ORDER BY next_send_at
+           LIMIT ${SEND_BATCH}
+           FOR UPDATE SKIP LOCKED`);
+        for (const r of res.rows) {
+          const org = await this.organizations.getAccessInfo(r.organization_id);
+          if (!org || !['trial', 'active', 'past_due'].includes(org.status)) {
+            // Organización suspendida: se corre el horario sin crear nada.
+            await tx
+              .update(clientQuestionnaireSchedules)
+              .set({ nextSendAt: nextOccurrence(await this.scheduleCadence(r.organization_id, r.client_id), org?.timezone ?? 'America/Costa_Rica', now).sendAt })
+              .where(and(eq(clientQuestionnaireSchedules.organizationId, r.organization_id), eq(clientQuestionnaireSchedules.clientId, r.client_id)));
+            continue;
+          }
+          await this.ensureCurrent(r.organization_id, r.client_id, now);
+        }
+        return res.rows.length;
+      });
+      total += count;
+      if (count < SEND_BATCH) break;
+    }
+    await this.db.asSystem((tx) =>
+      tx
+        .update(questionnaireResponses)
+        .set({ status: 'expired' })
+        .where(and(eq(questionnaireResponses.status, 'pending'), lte(questionnaireResponses.dueAt, now))),
+    );
+    return total;
+  }
+
+  private async scheduleCadence(orgId: string, clientId: string): Promise<QuestionnaireCadence> {
+    const row = await this.scheduleRow(orgId, clientId);
+    return cadenceOf(row!);
   }
 }
