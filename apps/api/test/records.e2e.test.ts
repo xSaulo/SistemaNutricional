@@ -120,7 +120,9 @@ describe('Expediente clínico', () => {
       const list = await nutri.get(`/clients/${clientId}/conditions`);
       expect(list.body.map((c: { name: string }) => c.name)).toEqual(['Diabetes tipo 2', 'Maní']);
 
-      const missing = await nutri.patch(`/clients/${clientId}/conditions/${created.body.id.replace(/.$/, '0')}`, { isActive: true });
+      // Otro id cambiando el último carácter (si ya era 0, reemplazarlo por 0 daría el mismo id).
+      const otherId = created.body.id.replace(/.$/, (c: string) => (c === '0' ? '1' : '0'));
+      const missing = await nutri.patch(`/clients/${clientId}/conditions/${otherId}`, { isActive: true });
       expect(missing.status).toBe(404);
     });
 
