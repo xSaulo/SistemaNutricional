@@ -15,3 +15,4 @@ export * from './schemas/measurements';
 export * from './schemas/nutrition';
 export * from './schemas/checklist';
 export * from './schemas/training';
+export * from './schemas/questionnaire';

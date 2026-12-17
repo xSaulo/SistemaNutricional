@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, ne, or, sql, SQL } from 'drizzle-orm';
+import { AnyColumn, and, asc, eq, inArray, isNull, ne, or, sql, SQL } from 'drizzle-orm';
 import {
   CareTeamMember,
   ClientCreateInput,
@@ -151,6 +151,30 @@ export class ClientsService {
                    WHERE ct.organization_id = ${clients.organizationId} AND ct.client_id = ${clients.id}
                      AND ct.membership_id = ${me} AND ct.ended_at IS NULL)`,
     );
+  }
+
+  /**
+   * Condición para listas de otros módulos que cruzan clientes (por ejemplo,
+   * lo que hay por revisar): la fila es de un cliente que el actor puede ver.
+   * Recibe la columna client_id de la tabla del otro módulo.
+   */
+  accessibleClientCondition(actor: Actor, clientIdColumn: AnyColumn): SQL | undefined {
+    const scope = this.scope(actor);
+    if (!scope) return undefined;
+    return sql`EXISTS (SELECT 1 FROM ${clients}
+                        WHERE ${clients.organizationId} = ${actor.orgId} AND ${clients.id} = ${clientIdColumn} AND ${scope})`;
+  }
+
+  /** Nombres de varios clientes en una consulta (quien llama ya verificó el acceso). */
+  async namesByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(clientIds)];
+    if (!ids.length) return new Map();
+    const rows = await this.db
+      .tx()
+      .select({ id: clients.id, firstName: clients.firstName, lastName: clients.lastName })
+      .from(clients)
+      .where(and(eq(clients.organizationId, orgId), inArray(clients.id, ids)));
+    return new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()]));
   }
 
   /** El cliente, si el actor puede verlo. 404 si no existe o no es suyo (no se distingue). */

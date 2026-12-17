@@ -142,8 +142,16 @@ Los alimentos que el cliente no consume (por gusto, religión o ética) van en `
 | `training_routines` → `routine_sessions` → `routine_exercises` | Rutina del cliente o plantilla, con versiones; cada sesión tiene una máscara de días (0 = libre) |
 | `workout_logs` → `workout_log_exercises` | Lo que el cliente registró: una fila por sesión y día, con las series hechas en JSON |
 
+### Cuestionario semanal (fase 2, migración 0008)
+| Tabla | Para qué |
+|---|---|
+| `questionnaire_templates` → `questionnaire_questions` | Cuestionario inicial de la plataforma (`organization_id` NULL) y los propios, con versiones (`family_id`) y preguntas con llave estable |
+| `client_questionnaire_schedules` | Un horario por cliente: día, hora, cada cuántas semanas, plazo y próximo envío |
+| `questionnaire_responses` | Un cuestionario por cliente y semana (`period_start` = lunes de la semana evaluada), con su estado y la revisión |
+| `questionnaire_answers` | Una fila por pregunta contestada, con copia de cliente, llave y semana para comparar sin JOIN |
+
 ### Seguimiento y avisos (fase 2)
-`questionnaire_templates`, `questionnaire_questions`, `client_questionnaire_schedules`, `questionnaire_responses`, `questionnaire_answers`, `push_subscriptions`, `notification_preferences`, `reminder_rules`, `notifications`, `services`, `membership_availability`, `appointments`, `data_export_requests`, `data_subject_requests`.
+`push_subscriptions`, `notification_preferences`, `reminder_rules`, `notifications`, `services`, `membership_availability`, `appointments`, `data_export_requests`, `data_subject_requests`.
 
 ### Fase 3
 `progress_photos`, `device_report_formats`, `device_reports`, `conversations`, `conversation_participants`, `messages`, `public_sites`, `leads`, `ai_requests`, `ai_summaries`, `organization_domains`, `invoices`, `payments`.
@@ -193,7 +201,7 @@ Cómo quedó en la entrega 6 (decisiones D57 a D61):
 Los campos que todos usan son columnas con tipo e índice. Lo que cada profesional agrega se define en `custom_field_definitions` y se guarda en `custom_fields` (JSONB) de la entidad. La API valida tipo, obligatoriedad y opciones con la definición. Si algún día hay que filtrar por un campo propio, se agrega un índice de expresión para esa organización.
 
 ### 4.5 Cuestionarios versionados
-Editar una plantilla publicada crea una versión nueva. Cada pregunta tiene una `key` estable (`energy`, `sleep_quality`), y `questionnaire_answers` guarda copia de cliente, `key` y semana, así se puede graficar la energía semana a semana aunque la plantilla haya cambiado.
+Editar una plantilla publicada crea una versión nueva (borrador que se publica). Todas las versiones comparten `family_id`, con a lo sumo una publicada y un borrador por familia (índices únicos parciales). Cada pregunta tiene una `key` estable (`energy`, `sleep_quality`), y `questionnaire_answers` guarda copia de cliente, `key` y semana, así se puede graficar la energía semana a semana aunque la plantilla haya cambiado. Hay un cuestionario por cliente y semana sin importar la versión (decisiones D70 a D76).
 
 ### 4.6 Alergias que el sistema entiende
 `client_conditions.code` (por ejemplo `gluten`, `lactose`, `peanut`) y `foods.allergen_codes` usan los mismos códigos, del catálogo `ALLERGENS` de `packages/shared`. Al agregar un alimento al plan, la API avisa si choca con una alergia o intolerancia activa. La IA (fase 3) usa la misma información.
@@ -281,8 +289,11 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Adherencia de 90 días | cliente y rango de días | llave primaria de `daily_adherence` (4,9 ms en frío con 9,1 millones de filas) |
 | Planes que cubren un rango de días | cliente | `meal_plans_client_idx` (0,08 ms) |
 | Tendencia de adherencia 90 días | cliente y rango de días | llave primaria de `daily_adherence` |
-| Comparar cuestionarios semana a semana | cliente, pregunta y semana | `questionnaire_answers_series_idx` |
-| Cuestionarios por revisar | enviados sin revisar | `questionnaire_responses_to_review_idx` (parcial) |
+| Cuestionarios de un cliente, página por página | `(period_start, id) < cursor` | `questionnaire_responses_client_idx` (0,05 ms con 520 000 cuestionarios) |
+| Comparar las últimas semanas | cliente y `period_start >= …`, luego sus respuestas con `ANY(...)` | `questionnaire_responses_client_idx` y llave primaria de `questionnaire_answers` (0,02 ms y 0,1 ms con 3,5 millones de respuestas) |
+| Gráfico de una pregunta en el tiempo (reportes) | cliente, pregunta y semana | `questionnaire_answers_series_idx` |
+| Cuestionarios por revisar | contestados sin revisar, `(submitted_at, id) < cursor`, del alcance del usuario | `questionnaire_responses_to_review_idx` (parcial; 0,2 ms para el dueño y 1,2 ms para un profesional con 20 de 200 clientes) |
+| Marcar vencidos al abrir | pendientes con `due_at <= now()` del cliente | `questionnaire_responses_due_idx` (parcial, solo pendientes) |
 | Recordatorios que vencen ahora | `next_fire_at <= now()` | `reminder_rules_due_idx` (parcial, solo activos) |
 | Historial de un cliente en la bitácora | cliente y fecha | `audit_log_client_idx` |
 | Conversación (últimos mensajes) | conversación y fecha | `messages_conversation_idx` |

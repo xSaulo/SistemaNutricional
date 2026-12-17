@@ -30,6 +30,7 @@ export function PortalShell() {
           {[
             { to: '/portal', label: 'Mi día', end: true },
             { to: '/portal/entrenamiento', label: 'Entrenamiento', end: false },
+            { to: '/portal/cuestionario', label: 'Cuestionario', end: false },
           ].map((n) => (
             <NavLink
               key={n.to}
