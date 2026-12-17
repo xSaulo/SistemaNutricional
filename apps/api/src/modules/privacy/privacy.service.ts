@@ -20,6 +20,7 @@ import { buildZip, ZipEntry } from '../../common/zip/zip';
 import { DatabaseService } from '../../database/database.service';
 import { dataExportRequests, dataSubjectRequests } from '../../database/schema';
 import { AppointmentsService } from '../appointments/appointments.service';
+import { MessagingService } from '../messaging/messaging.service';
 import { AuditService } from '../audit/audit.service';
 import { ChecklistService } from '../checklist/checklist.service';
 import { ClientsService } from '../clients/clients.service';
@@ -54,7 +55,7 @@ Este archivo tiene los datos que la organización guarda sobre vos:
 
 - datos.json: todos tus datos en un formato que otro sistema puede leer
   (perfil, expediente, mediciones, planes, cumplimiento, entrenamiento,
-  cuestionarios, recordatorios y citas). Las fechas van en UTC.
+  cuestionarios, recordatorios, citas y mensajes). Las fechas van en UTC.
 - documentos/: los documentos de tu expediente.
 
 Si algún dato está mal, pedí que lo corrijan desde «Mis datos» en el portal.
@@ -121,6 +122,7 @@ export class PrivacyService {
     private readonly questionnaires: QuestionnairesService,
     private readonly reminders: RemindersService,
     private readonly appointments: AppointmentsService,
+    private readonly messaging: MessagingService,
     private readonly files: FilesService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
@@ -238,6 +240,7 @@ export class PrivacyService {
       cuestionarios: await this.questionnaires.exportData(orgId, clientId),
       recordatorios: await this.reminders.exportData(orgId, clientId),
       citas: await this.appointments.exportData(orgId, clientId),
+      mensajes: await this.messaging.exportData(orgId, clientId),
     };
     const entries: ZipEntry[] = [
       { name: 'LEEME.txt', body: Buffer.from(LEEME, 'utf8') },

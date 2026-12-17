@@ -29,7 +29,7 @@ export const NOTIFICATION_CATEGORY_HINTS: Record<NotificationCategory, string> =
   questionnaires: 'Cuando hay un cuestionario por contestar o una respuesta por revisar.',
   plans: 'Cuando hay un plan alimenticio o una rutina nueva.',
   appointments: 'Solicitudes, confirmaciones, cambios y el recordatorio un día antes.',
-  messages: 'Mensajes del chat (llega más adelante).',
+  messages: 'Mensajes nuevos del chat.',
   system: 'Cambios en tu cuenta y en la organización.',
 };
 

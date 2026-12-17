@@ -11,6 +11,7 @@ import { ClientsModule } from './modules/clients/clients.module';
 import { HealthController } from './modules/health/health.controller';
 import { IamModule } from './modules/iam/iam.module';
 import { MailModule } from './modules/mail/mail.module';
+import { MessagingModule } from './modules/messaging/messaging.module';
 import { MeasurementsModule } from './modules/measurements/measurements.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { NutritionModule } from './modules/nutrition/nutrition.module';
@@ -52,6 +53,7 @@ import { TrainingModule } from './modules/training/training.module';
     ReportsModule,
     AppointmentsModule,
     LearningModule,
+    MessagingModule,
     PrivacyModule,
     AuthModule,
   ],

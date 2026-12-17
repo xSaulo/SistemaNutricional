@@ -276,7 +276,7 @@ Lo verificado en la prueba del esquema: sin contexto se ven 0 clientes; una orga
 | `messages` | Mensual por `created_at` | Chat |
 | `notifications` | Mensual por `created_at` | Se conservan 12 meses |
 
-`app.ensure_monthly_partitions()` crea el mes actual y los tres siguientes. La llaman la API y el trabajador al arrancar, y el trabajador una vez al día (D57). `checklist_entries` y `notifications` tienen además una partición por defecto, para que nunca falle una escritura con fecha sin partición. Archivar o borrar un mes viejo es desconectar la partición: instantáneo y sin bloquear la tabla.
+`app.ensure_monthly_partitions()` crea el mes actual y los tres siguientes. La llaman la API y el trabajador al arrancar, y el trabajador una vez al día (D57). `checklist_entries`, `notifications` y `messages` tienen además una partición por defecto, para que nunca falle una escritura con fecha sin partición. Archivar o borrar un mes viejo es desconectar la partición: instantáneo y sin bloquear la tabla.
 
 No se particionan, porque con sus índices no lo necesitan a la escala prevista: `daily_adherence`, `measurement_values`, `workout_logs`, `questionnaire_answers`. Se revisan al pasar de 50 millones de filas.
 
@@ -341,7 +341,8 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | ¿Ya se avisó esto? | `dedupe_key` | `notifications_dedupe_idx` |
 | Cuestionarios que toca enviar | `is_active AND next_send_at <= now()` | `client_questionnaire_schedules_due_idx` (parcial) |
 | Historial de un cliente en la bitácora | cliente y fecha | `audit_log_client_idx` |
-| Conversación (últimos mensajes) | conversación y fecha | `messages_conversation_idx` |
+| Conversación (últimos mensajes, anteriores y nuevos) | conversación y `(created_at, id)` con cursor | `messages_conversation_idx` (0,3 ms con 900 000 mensajes y 300 por chat) |
+| Chats de la organización, del más reciente | `last_message_at` y cursor | `conversations_recent_idx` (parcial; con pocos miles de chats lee la tabla y ordena, 0,7 ms con 3 000) |
 | Agenda de la semana de un profesional | profesional y `starts_at` del rango, sin canceladas | `appointments_member_idx` (0,2 ms con 593 000 citas) |
 | Solicitudes por confirmar | profesionales que maneja el usuario, `status = 'requested'` y futuras | `appointments_member_idx` (5,8 ms con un año de citas futuras por profesional) |
 | Citas de un cliente: próximas | cliente, abiertas y futuras | `appointments_client_idx` (0,7 ms) |

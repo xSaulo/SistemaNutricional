@@ -27,6 +27,7 @@ import { RemindersCard } from '@/features/reminders/reminders-card';
 import { ProgressSection } from '@/features/reports/progress-section';
 import { ClientAppointmentsSection } from '@/features/appointments/client-appointments-section';
 import { ExportsCard, RequestsCard } from '@/features/privacy/privacy-parts';
+import { ClientChat } from '@/features/messaging/client-chat';
 import { statusTone } from './clients-list';
 
 function age(birthDate: string | null): string | null {
@@ -102,6 +103,7 @@ export function ClientDetailPage() {
     (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) && { key: 'avance', label: 'Avance' },
     can('reminders.manage') && { key: 'recordatorios', label: 'Recordatorios' },
     can('appointments.manage') && { key: 'citas', label: 'Citas' },
+    can('messages.manage') && { key: 'mensajes', label: 'Mensajes' },
     (can('records.read') || can('files.upload')) && {
       key: 'documentos',
       label: 'Documentos',
@@ -219,6 +221,7 @@ export function ClientDetailPage() {
       {tab === 'documentos' && (
         <DocumentsSection clientId={id} canRead={can('records.read')} canUpload={can('files.upload') && !archived} canRetire={recordsEditable} />
       )}
+      {tab === 'mensajes' && <ClientChat clientId={id} />}
       {tab === 'consentimientos' && <ConsentsSection clientId={id} editable={!archived} />}
       {tab === 'privacidad' && (
         <div className="space-y-4">
