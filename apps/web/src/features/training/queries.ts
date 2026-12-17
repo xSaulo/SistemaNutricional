@@ -1,0 +1,118 @@
+import type { Exercise, MuscleGroup, Page, Routine, RoutineSummary, WorkoutDay, WorkoutLog, WorkoutLogDelete, WorkoutLogInput } from '@sn/shared';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+
+export const trainingKeys = {
+  muscles: ['muscle-groups'] as const,
+  exercises: ['exercises'] as const,
+  exerciseSearch: (q: string, muscle: string, scope: string, inactive: boolean) => ['exercises', 'search', q, muscle, scope, inactive] as const,
+  exercise: (id: string) => ['exercises', 'one', id] as const,
+  routines: (clientId: string) => ['client', clientId, 'routines'] as const,
+  routine: (clientId: string, id: string) => ['client', clientId, 'routines', id] as const,
+  templates: (archived: boolean) => ['routine-templates', archived] as const,
+  template: (id: string) => ['routine-templates', 'one', id] as const,
+  clientWorkouts: (clientId: string) => ['client', clientId, 'workouts'] as const,
+  portalDay: (date: string) => ['portal', 'training', date] as const,
+  portalHistory: ['portal', 'training', 'history'] as const,
+};
+
+export function useMuscleGroups() {
+  return useQuery({ queryKey: trainingKeys.muscles, queryFn: () => api<MuscleGroup[]>('/muscle-groups'), staleTime: 10 * 60_000 });
+}
+
+/** Biblioteca de ejercicios con búsqueda y páginas. */
+export function useExerciseSearch(opts: { q: string; muscle?: string; scope?: 'all' | 'own'; includeInactive?: boolean; limit?: number; enabled?: boolean }) {
+  const { q, muscle = '', scope = 'all', includeInactive = false, limit = 30, enabled = true } = opts;
+  return useInfiniteQuery({
+    queryKey: [...trainingKeys.exerciseSearch(q, muscle, scope, includeInactive), limit],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ limit: String(limit), scope });
+      if (q) params.set('q', q);
+      if (muscle) params.set('muscle', muscle);
+      if (includeInactive) params.set('includeInactive', '1');
+      if (pageParam) params.set('cursor', pageParam);
+      return api<Page<Exercise>>(`/exercises?${params}`);
+    },
+    getNextPageParam: (last) => last.nextCursor,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useExercise(id: string | null) {
+  return useQuery({ queryKey: trainingKeys.exercise(id ?? ''), queryFn: () => api<Exercise>(`/exercises/${id}`), enabled: !!id });
+}
+
+export function useRoutines(clientId: string) {
+  return useQuery({ queryKey: trainingKeys.routines(clientId), queryFn: () => api<RoutineSummary[]>(`/clients/${clientId}/routines`) });
+}
+
+export function useRoutine(clientId: string, id: string | null) {
+  return useQuery({
+    queryKey: trainingKeys.routine(clientId, id ?? ''),
+    queryFn: () => api<Routine>(`/clients/${clientId}/routines/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useRoutineTemplates(archived = false) {
+  return useQuery({
+    queryKey: trainingKeys.templates(archived),
+    queryFn: () => api<RoutineSummary[]>(`/routine-templates${archived ? '?archived=1' : ''}`),
+  });
+}
+
+export function useRoutineTemplate(id: string | null) {
+  return useQuery({ queryKey: trainingKeys.template(id ?? ''), queryFn: () => api<Routine>(`/routine-templates/${id}`), enabled: !!id });
+}
+
+/** Lo que el cliente registró, para el equipo (solo lectura). */
+export function useClientWorkouts(clientId: string) {
+  return useInfiniteQuery({
+    queryKey: trainingKeys.clientWorkouts(clientId),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => api<Page<WorkoutLog>>(`/clients/${clientId}/workouts?limit=10${pageParam ? `&cursor=${pageParam}` : ''}`),
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+/** El entrenamiento del día en el portal. Sin fecha, el de hoy. */
+export function usePortalTraining(date: string) {
+  return useQuery({
+    queryKey: trainingKeys.portalDay(date),
+    queryFn: () => api<WorkoutDay>(`/portal/training${date ? `?date=${date}` : ''}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function usePortalWorkoutHistory(enabled = true) {
+  return useInfiniteQuery({
+    queryKey: trainingKeys.portalHistory,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => api<Page<WorkoutLog>>(`/portal/training/history?limit=10${pageParam ? `&cursor=${pageParam}` : ''}`),
+    getNextPageParam: (last) => last.nextCursor,
+    enabled,
+  });
+}
+
+export type WorkoutAction = { kind: 'log'; body: WorkoutLogInput } | { kind: 'remove'; body: WorkoutLogDelete };
+
+/** Registro del portal. La respuesta trae el día completo, que reemplaza al guardado. */
+export function useWorkoutActions(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: WorkoutAction) =>
+      a.kind === 'log'
+        ? api<WorkoutDay>('/portal/training/log', { method: 'PUT', body: a.body })
+        : api<WorkoutDay>('/portal/training/log/remove', { method: 'POST', body: a.body }),
+    onSuccess: (day) => {
+      qc.setQueryData(trainingKeys.portalDay(key), day);
+      if (key !== day.date) qc.setQueryData(trainingKeys.portalDay(day.date), day);
+      qc.invalidateQueries({ queryKey: trainingKeys.portalHistory });
+      // El cumplimiento del día cambia con cada registro.
+      qc.invalidateQueries({ queryKey: ['portal', 'adherence'] });
+      qc.invalidateQueries({ queryKey: ['portal', 'checklist'] });
+    },
+  });
+}

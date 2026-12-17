@@ -20,6 +20,8 @@ export function AppShell() {
     { to: '/app/clientes', label: 'Clientes', show: can('clients.read') },
     { to: '/app/plantillas', label: 'Plantillas', show: can('nutrition.plans.read') },
     { to: '/app/alimentos', label: 'Alimentos', show: can('nutrition.plans.read') },
+    { to: '/app/rutinas', label: 'Rutinas', show: can('training.routines.read') },
+    { to: '/app/ejercicios', label: 'Ejercicios', show: can('training.routines.read') },
     { to: '/app/equipo', label: 'Equipo', show: can('members.read') },
     { to: '/app/configuracion', label: 'Configuración', show: can('organization.manage') || can('roles.manage') },
   ].filter((n) => n.show);

@@ -22,6 +22,13 @@ Fase 1 completa, en seis entregas (un PR cada una):
 5. Planes alimenticios (alimentos e intercambios, planes con versiones, plantillas e impresión). **Unida a `main`.**
 6. Checklist diario del cliente y adherencia. **Unida a `main`.**
 
+Fase 2 en curso, una entrega por PR:
+
+1. Entrenamiento: ejercicios con imágenes y videos de YouTube, rutinas del cliente con plantillas y registro de lo hecho. **Unida a `main`.**
+2. Cuestionario semanal. Pendiente.
+3. Recordatorios y notificaciones (push y correo). Pendiente.
+4. Reportes de avance. Pendiente.
+
 ## Stack
 
 - Monorepo pnpm: `apps/api` (NestJS), `apps/web` (React + Vite), `packages/shared` (tipos, Zod, permisos, fórmulas).
@@ -62,6 +69,7 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - **Mediciones:** módulo `measurements`. Catálogo en `db/seeds/0002_mediciones.sql`; la API calcula los indicadores con `computeDerived` de `packages/shared/src/formulas` y guarda la fórmula de cada valor. Bitácora de valores con el disparador de la migración 0003.
 - **Planes alimenticios:** módulo `nutrition`. `FoodsService` (base de alimentos, grupos de intercambio y medidas) y `MealPlansService` (planes del cliente y plantillas). Los cálculos están en `packages/shared/src/formulas/nutrition.ts`; un borrador se guarda completo y un plan publicado no se edita. `MealPlansService.activeFor()` da el plan vigente para el checklist. Base de alimentos en `db/seeds/0003_alimentos.sql` (USDA y los intercambios de la ADA, en 11 grupos) y `db/seeds/0004_alimentos_inciensa.sql` (INCIENSA). La tabla de INCAP no va en el repositorio: se carga con `pnpm db:import:foods --fuente incap archivo.csv` (D62).
 - **Checklist y adherencia:** módulo `checklist`. Rutas del portal en `/portal/...` con `@AllowKinds('client')` (siempre sobre `actor.clientId`) y de lectura para el equipo en `/clients/:id/checklist` y `/clients/:id/adherence` (`adherence.read`). Cada marca recalcula la fila del día en `daily_adherence` con `adherenceScore` de `packages/shared/src/formulas/adherence.ts`. El plan de cada día sale de `MealPlansService.publishedBetween()`. Las particiones mensuales las crea `PartitionsService` (módulo `platform`).
+- **Entrenamiento:** módulo `training`. `ExercisesService` (biblioteca, imágenes con `FilesService` y videos de YouTube; los de la plataforma no se editan), `RoutinesService` (rutinas del cliente y plantillas, como los planes alimenticios; `publishedBetween()` para el cumplimiento) y `WorkoutsService` (registro del portal en `/portal/training`, historial para el equipo y `adherenceCounts()`). Cada registro avisa a `checklist` con `onWorkoutChanged` para recalcular `daily_adherence`. Catálogo en `db/seeds/0005_ejercicios.sql`. Los helpers de YouTube están en `packages/shared/src/schemas/training.ts`.
 - **Errores de la base:** `apiErrorFromDb` traduce `plan_limit` y llaves únicas a respuestas 409.
 - **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.
 - **Pruebas de RLS:** `apps/api/test/rls.test.ts` falla si una tabla con `organization_id` no tiene RLS forzado.

@@ -19,6 +19,7 @@ import { IntakeSection } from '@/features/records/intake-section';
 import { MeasurementsSection } from '@/features/measurements/measurements-section';
 import { AdherenceSection } from '@/features/checklist/adherence-section';
 import { MealPlansSection } from '@/features/nutrition/meal-plans-section';
+import { RoutinesSection } from '@/features/training/routines-section';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { statusTone } from './clients-list';
@@ -90,6 +91,7 @@ export function ClientDetailPage() {
     can('records.read') && { key: 'consultas', label: 'Consultas' },
     can('measurements.read') && { key: 'mediciones', label: 'Mediciones' },
     can('nutrition.plans.read') && { key: 'plan', label: 'Plan alimenticio' },
+    can('training.routines.read') && { key: 'entrenamiento', label: 'Entrenamiento' },
     can('adherence.read') && { key: 'cumplimiento', label: 'Cumplimiento' },
     (can('records.read') || can('files.upload')) && {
       key: 'documentos',
@@ -197,6 +199,7 @@ export function ClientDetailPage() {
       )}
       {tab === 'cumplimiento' && <AdherenceSection clientId={id} />}
       {tab === 'plan' && <MealPlansSection clientId={id} editable={can('nutrition.plans.write') && !archived} />}
+      {tab === 'entrenamiento' && <RoutinesSection clientId={id} editable={can('training.routines.write') && !archived} />}
       {tab === 'documentos' && (
         <DocumentsSection clientId={id} canRead={can('records.read')} canUpload={can('files.upload') && !archived} canRetire={recordsEditable} />
       )}
@@ -236,7 +239,7 @@ export function ClientDetailPage() {
                   <p className="text-muted-foreground">Agregale un correo para invitarlo a su portal.</p>
                 ) : (
                   <>
-                    <p className="text-muted-foreground">Desde el portal verá su plan y marcará lo que cumple cada día.</p>
+                    <p className="text-muted-foreground">Desde el portal verá su plan y su rutina, y marcará lo que cumple cada día.</p>
                     {can('clients.write') && !archived && (
                       <Button variant="outline" className="w-full" disabled={invite.isPending} onClick={() => invite.mutate()}>
                         {invite.isPending ? 'Enviando…' : 'Enviar invitación'}

@@ -65,3 +65,23 @@ export function dateInZone(timeZone: string, at: Date = new Date()): string {
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
+
+/** Lo que define los días que cubre un plan o una rutina publicada. */
+export interface DatedSpan {
+  validFrom: string;
+  validTo: string | null;
+  archivedAt: Date | null;
+}
+
+/** ¿Cubre ese día? Lo archivado deja de cubrir desde el día en que se archivó. */
+export function spanCovers(span: DatedSpan, date: string, timeZone: string): boolean {
+  if (span.validFrom > date) return false;
+  if (span.validTo && span.validTo < date) return false;
+  if (span.archivedAt && dateInZone(timeZone, span.archivedAt) <= date) return false;
+  return true;
+}
+
+/** El que cubre el día: el publicado más reciente, si se traslapan (vienen del más reciente al más viejo). */
+export function coveringSpan<T extends DatedSpan>(spans: readonly T[], date: string, timeZone: string): T | null {
+  return spans.find((s) => spanCovers(s, date, timeZone)) ?? null;
+}

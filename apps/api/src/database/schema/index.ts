@@ -7,3 +7,4 @@ export * from './records';
 export * from './measurements';
 export * from './nutrition';
 export * from './checklist';
+export * from './training';

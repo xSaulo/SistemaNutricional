@@ -16,6 +16,7 @@ import { NutritionModule } from './modules/nutrition/nutrition.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { RecordsModule } from './modules/records/records.module';
 import { StorageModule } from './modules/storage/storage.module';
+import { TrainingModule } from './modules/training/training.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { StorageModule } from './modules/storage/storage.module';
     RecordsModule,
     MeasurementsModule,
     NutritionModule,
+    TrainingModule,
     ChecklistModule,
     AuthModule,
   ],

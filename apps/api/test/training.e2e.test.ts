@@ -1,0 +1,315 @@
+import type { INestApplication } from '@nestjs/common';
+import { addDaysIso, dateInZone, weekdayMondayZero } from '@sn/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { browser, createTestApp, lastMailTo, tokenFromMail, uniq } from './app';
+import { Browser, inviteAndAccept, newOrganization, PASSWORD, postRaw } from './helpers';
+
+const today = dateInZone('America/Costa_Rica');
+const todayBit = 1 << weekdayMondayZero(today);
+/** Todos los días menos hoy (lunes = bit 1). */
+const notToday = 127 & ~todayBit;
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+
+type Exercise = { id: string; name: string; isPlatform: boolean; media: { id: string; kind: string; url: string; youTubeId: string | null; own: boolean }[] };
+type Routine = { id: string; status: string; version: number; sessions: { id: string; name: string; exercises: { id: string; exerciseId: string }[] }[] };
+type WorkoutDay = {
+  date: string;
+  editable: boolean;
+  routine: { id: string; version: number } | null;
+  sessions: { session: { id: string; name: string; exercises: { id: string }[] }; planned: boolean; log: { status: string; exercises: { sets: unknown[] }[] } | null }[];
+  media: Record<string, { kind: string }[]>;
+};
+
+async function portalFor(
+  app: INestApplication,
+  inviter: Browser,
+  slug: string,
+  firstName: string,
+  careTeam: string[] = [],
+): Promise<{ id: string; portal: Browser }> {
+  const email = `${uniq('cli')}@prueba.test`;
+  const c = await inviter.post('/clients', { firstName, lastName: 'Rutina', email });
+  expect(c.status, JSON.stringify(c.body)).toBe(201);
+  for (const membershipId of careTeam) expect((await inviter.post(`/clients/${c.body.id}/care-team`, { membershipId })).status).toBeLessThan(300);
+  expect((await inviter.post(`/clients/${c.body.id}/portal-invitation`)).status).toBe(204);
+  const portal = browser(app, slug);
+  const token = tokenFromMail(lastMailTo(app, email).text);
+  expect((await portal.post('/auth/accept-invitation', { token, password: PASSWORD })).status).toBe(200);
+  return { id: c.body.id, portal };
+}
+
+describe('Entrenamiento', () => {
+  let app: INestApplication;
+  let slug: string;
+  let owner: Browser;
+  let trainer: Browser;
+  let nutri: Browser;
+  let other: Browser;
+  let ana: { id: string; portal: Browser };
+  let team: string[];
+  let squat: Exercise;
+  let plank: Exercise;
+  let ownExercise: Exercise;
+  let routine: Routine;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    slug = uniq('ent');
+    owner = await newOrganization(app, slug);
+    const t = await inviteAndAccept(app, owner, slug, 'trainer', `entre-${slug}@prueba.test`);
+    const n = await inviteAndAccept(app, owner, slug, 'nutritionist', `nutri-${slug}@prueba.test`);
+    trainer = t.b;
+    nutri = n.b;
+    team = [t.membershipId, n.membershipId];
+    other = await newOrganization(app, uniq('ent-otra'));
+    ana = await portalFor(app, owner, slug, 'Ana', team);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  describe('biblioteca de ejercicios', () => {
+    it('trae la biblioteca de la plataforma con búsqueda sin tildes y cursor', async () => {
+      const groups = await trainer.get('/muscle-groups');
+      expect(groups.status).toBe(200);
+      expect(groups.body.length).toBeGreaterThanOrEqual(10);
+
+      const found = await trainer.get('/exercises?q=sentadilla');
+      expect(found.status).toBe(200);
+      squat = found.body.items.find((e: Exercise) => e.name === 'Sentadilla con barra');
+      expect(squat?.isPlatform).toBe(true);
+      plank = (await trainer.get('/exercises?q=plancha')).body.items.find((e: Exercise) => e.name === 'Plancha');
+      expect(plank).toBeTruthy();
+
+      const first = await trainer.get('/exercises?limit=10');
+      expect(first.body.items).toHaveLength(10);
+      expect(first.body.nextCursor).toBeTruthy();
+      const second = await trainer.get(`/exercises?limit=10&cursor=${first.body.nextCursor}`);
+      const names = [...first.body.items, ...second.body.items].map((e: Exercise) => e.id);
+      expect(new Set(names).size).toBe(20);
+    });
+
+    it('cada organización agrega y edita sus ejercicios; los de la plataforma no se editan', async () => {
+      const groups = (await trainer.get('/muscle-groups')).body as { id: string; code: string }[];
+      const glutes = groups.find((g) => g.code === 'glutes')!;
+      const created = await trainer.post('/exercises', {
+        name: 'Puente de glúteo con banda',
+        primaryMuscleGroupId: glutes.id,
+        equipment: 'Banda elástica',
+        difficulty: 'beginner',
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      ownExercise = created.body;
+      expect(ownExercise.isPlatform).toBe(false);
+
+      const edited = await trainer.patch(`/exercises/${ownExercise.id}`, { instructions: 'Subí la cadera y apretá.' });
+      expect(edited.status).toBe(200);
+      expect(edited.body.instructions).toBe('Subí la cadera y apretá.');
+
+      expect((await trainer.patch(`/exercises/${squat.id}`, { name: 'Otra' })).status).toBe(403);
+      const copy = await trainer.post(`/exercises/${squat.id}/copy`);
+      expect(copy.status).toBe(201);
+      expect(copy.body.isPlatform).toBe(false);
+
+      const own = await trainer.get('/exercises?scope=own');
+      expect(own.body.items.map((e: Exercise) => e.id)).toEqual(expect.arrayContaining([ownExercise.id, copy.body.id]));
+      // Otra organización no ve los ejercicios propios.
+      expect((await other.get(`/exercises/${ownExercise.id}`)).status).toBe(404);
+      expect((await other.get('/exercises?q=puente de gluteo con banda')).body.items).toHaveLength(0);
+    });
+
+    it('acepta videos de YouTube e imágenes, solo para la organización que los sube', async () => {
+      const bad = await trainer.post(`/exercises/${squat.id}/videos`, { url: 'https://vimeo.com/123' });
+      expect(bad.status).toBe(400);
+      const video = await trainer.post(`/exercises/${squat.id}/videos`, { url: 'https://youtu.be/dQw4w9WgXcQ?si=x', caption: 'Técnica' });
+      expect(video.status, JSON.stringify(video.body)).toBe(201);
+      expect(video.body.media[0]).toMatchObject({ kind: 'video', youTubeId: 'dQw4w9WgXcQ', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', own: true });
+
+      const notImage = await postRaw(trainer, `/exercises/${squat.id}/images`, Buffer.from('%PDF-1.4'), 'application/pdf');
+      expect(notImage.status).toBe(400);
+      const image = await postRaw(trainer, `/exercises/${squat.id}/images?caption=Posici%C3%B3n`, PNG, 'image/png');
+      expect(image.status, JSON.stringify(image.body)).toBe(201);
+      const img = (image.body as Exercise).media.find((m) => m.kind === 'image')!;
+      const file = await trainer.get(img.url.replace(/^\/api/, ''));
+      expect(file.status).toBe(200);
+      expect(file.headers['content-type']).toBe('image/png');
+
+      // La otra organización ve el ejercicio de la plataforma sin ese material, y no puede leer la imagen.
+      const seen = await other.get(`/exercises/${squat.id}`);
+      expect(seen.body.media).toHaveLength(0);
+      expect((await other.get(img.url.replace(/^\/api/, ''))).status).toBe(404);
+      // La nutricionista ve rutinas pero no administra ejercicios ni su material.
+      expect((await nutri.get('/exercises')).status).toBe(200);
+      expect((await nutri.post('/exercises', { name: 'X' })).status).toBe(403);
+      expect((await nutri.post(`/exercises/${squat.id}/videos`, { url: 'https://youtu.be/dQw4w9WgXcQ' })).status).toBe(403);
+    });
+  });
+
+  describe('rutinas', () => {
+    it('guarda un borrador completo y lo publica; la publicada no se edita', async () => {
+      const created = await trainer.post(`/clients/${ana.id}/routines`, { name: 'Fuerza inicial' });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      const id = created.body.id;
+      expect((await trainer.post(`/clients/${ana.id}/routines/${id}/publish`)).status).toBe(400);
+
+      const content = {
+        name: 'Fuerza inicial',
+        goal: 'Ganar fuerza',
+        validFrom: addDaysIso(today, -3),
+        sessions: [
+          {
+            name: 'Día A · Pierna',
+            daysOfWeek: todayBit,
+            exercises: [
+              { exerciseId: squat.id, sets: 4, reps: '8-10', load: '40 kg', restSeconds: 90 },
+              { exerciseId: ownExercise.id, sets: '3', reps: '15' },
+            ],
+          },
+          { name: 'Día B · Zona media', daysOfWeek: notToday, exercises: [{ exerciseId: plank.id, sets: 3, reps: '30 s' }] },
+          { name: 'Cardio libre', daysOfWeek: 0, exercises: [{ exerciseId: plank.id, sets: 1, reps: '20 min' }] },
+        ],
+      };
+      const unknown = await trainer.put(`/clients/${ana.id}/routines/${id}`, {
+        ...content,
+        sessions: [{ name: 'X', exercises: [{ exerciseId: '0190f3a0-0000-7000-8000-000000000001' }] }],
+      });
+      expect(unknown.status).toBe(400);
+      expect(unknown.body.error.fields['sessions.0.exercises.0.exerciseId']).toBeTruthy();
+
+      const saved = await trainer.put(`/clients/${ana.id}/routines/${id}`, content);
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect(saved.body.sessions).toHaveLength(3);
+      expect(saved.body.sessions[0].exercises[0]).toMatchObject({ exerciseName: 'Sentadilla con barra', sets: 4, restSeconds: 90 });
+
+      const published = await trainer.post(`/clients/${ana.id}/routines/${id}/publish`);
+      expect(published.status).toBe(201);
+      expect(published.body.status).toBe('active');
+      routine = published.body;
+      expect((await trainer.put(`/clients/${ana.id}/routines/${id}`, content)).status).toBe(409);
+    });
+
+    it('una versión nueva copia la anterior y al publicarla archiva la vigente', async () => {
+      const v2 = await trainer.post(`/clients/${ana.id}/routines`, { fromId: routine.id });
+      expect(v2.status).toBe(201);
+      expect(v2.body.version).toBe(2);
+      expect(v2.body.sessions).toHaveLength(3);
+      const list = await trainer.get(`/clients/${ana.id}/routines`);
+      expect(list.body.map((r: { version: number }) => r.version)).toEqual([2, 1]);
+      // Se descarta: la vigente sigue siendo la 1.
+      expect((await trainer.post(`/clients/${ana.id}/routines/${v2.body.id}/archive`)).body.status).toBe('archived');
+    });
+
+    it('plantillas: se guardan desde una rutina y sirven para otro cliente', async () => {
+      const tpl = await trainer.post(`/clients/${ana.id}/routines/${routine.id}/save-as-template`, { name: 'Fuerza base' });
+      expect(tpl.status).toBe(201);
+      expect(tpl.body.isTemplate).toBe(true);
+      const list = await trainer.get('/routine-templates');
+      expect(list.body.map((t: { name: string }) => t.name)).toContain('Fuerza base');
+      expect((await other.get(`/routine-templates/${tpl.body.id}`)).status).toBe(404);
+
+      const beto = await owner.post('/clients', { firstName: 'Beto', lastName: 'Rutina' });
+      expect((await owner.post(`/clients/${beto.body.id}/care-team`, { membershipId: team[0] })).status).toBeLessThan(300);
+      const fromTpl = await trainer.post(`/clients/${beto.body.id}/routines`, { fromId: tpl.body.id });
+      expect(fromTpl.status).toBe(201);
+      expect(fromTpl.body.sessions).toHaveLength(3);
+      // Una rutina de otro cliente no sirve de origen.
+      expect((await trainer.post(`/clients/${beto.body.id}/routines`, { fromId: routine.id })).status).toBe(400);
+      expect((await nutri.post(`/clients/${ana.id}/routines`, {})).status).toBe(403);
+      expect((await nutri.get(`/clients/${ana.id}/routines`)).status).toBe(200);
+    });
+  });
+
+  describe('portal del cliente', () => {
+    let day: WorkoutDay;
+    const legs = () => day.sessions.find((s) => s.session.name === 'Día A · Pierna')!;
+
+    it('muestra la rutina del día con lo planificado, imágenes y videos', async () => {
+      const res = await ana.portal.get('/portal/training');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      day = res.body;
+      expect(day.editable).toBe(true);
+      expect(day.routine?.id).toBe(routine.id);
+      expect(legs().planned).toBe(true);
+      expect(day.sessions.find((s) => s.session.name === 'Cardio libre')!.planned).toBe(false);
+      expect(day.media[squat.id]!.map((m) => m.kind).sort()).toEqual(['image', 'video']);
+      // El cliente también puede ver la imagen del ejercicio.
+      const imageUrl = (await trainer.get(`/exercises/${squat.id}`)).body.media.find((m: { kind: string }) => m.kind === 'image').url as string;
+      expect((await ana.portal.get(imageUrl.replace(/^\/api/, ''))).status).toBe(200);
+    });
+
+    it('registra la sesión con sus series y cuenta en la adherencia', async () => {
+      const [first, second] = legs().session.exercises;
+      const res = await ana.portal.put('/portal/training/log', {
+        date: today,
+        sessionId: legs().session.id,
+        status: 'completed',
+        perceivedEffort: 8,
+        rating: 4,
+        durationMin: 50,
+        comment: 'Me costó la última serie.',
+        exercises: [
+          { routineExerciseId: first!.id, sets: [{ reps: 10, loadKg: 40 }, { reps: '8', loadKg: '42,5' }] },
+          { routineExerciseId: second!.id, completed: false },
+        ],
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      day = res.body;
+      expect(legs().log).toMatchObject({ status: 'completed' });
+      expect(legs().log!.exercises[0]!.sets).toEqual([
+        { reps: 10, loadKg: 40 },
+        { reps: 8, loadKg: 42.5 },
+      ]);
+
+      const adherence = await ana.portal.get(`/portal/adherence?from=${today}&to=${today}`);
+      expect(adherence.body.days[0]).toMatchObject({ routineId: routine.id, workoutsPlanned: 1, workoutsDone: 1, scorePct: 100, recorded: true });
+
+      // Volver a guardar reemplaza el registro (uno por sesión por día).
+      const again = await ana.portal.put('/portal/training/log', { date: today, sessionId: legs().session.id, status: 'skipped' });
+      expect(again.status).toBe(200);
+      day = again.body;
+      expect(legs().log).toMatchObject({ status: 'skipped', exercises: [] });
+      const after = await ana.portal.get(`/portal/adherence?from=${today}&to=${today}`);
+      expect(after.body.days[0]).toMatchObject({ workoutsPlanned: 1, workoutsDone: 0, scorePct: 0 });
+    });
+
+    it('valida el día, la sesión y los ejercicios', async () => {
+      const sessionId = legs().session.id;
+      expect((await ana.portal.put('/portal/training/log', { date: addDaysIso(today, 1), sessionId })).status).toBe(400);
+      expect((await ana.portal.put('/portal/training/log', { date: addDaysIso(today, -5), sessionId })).status).toBe(400);
+      expect((await ana.portal.put('/portal/training/log', { date: today, sessionId: '0190f3a0-0000-7000-8000-000000000009' })).status).toBe(404);
+      const otherSessionExercise = day.sessions.find((s) => s.session.name === 'Día B · Zona media')!.session.exercises[0]!.id;
+      const wrong = await ana.portal.put('/portal/training/log', { date: today, sessionId, exercises: [{ routineExerciseId: otherSessionExercise }] });
+      expect(wrong.status).toBe(400);
+      // Una sesión libre se puede registrar cualquier día.
+      const free = day.sessions.find((s) => s.session.name === 'Cardio libre')!.session.id;
+      expect((await ana.portal.put('/portal/training/log', { date: addDaysIso(today, -1), sessionId: free, status: 'completed' })).status).toBe(200);
+    });
+
+    it('el equipo ve el historial sin editarlo y otra organización no lo ve', async () => {
+      const history = await trainer.get(`/clients/${ana.id}/workouts`);
+      expect(history.status).toBe(200);
+      expect(history.body.items.map((l: { performedOn: string }) => l.performedOn)).toEqual([today, addDaysIso(today, -1)]);
+      expect(history.body.items[0].sessionName).toBe('Día A · Pierna');
+      const paged = await trainer.get(`/clients/${ana.id}/workouts?limit=1`);
+      const next = await trainer.get(`/clients/${ana.id}/workouts?limit=1&cursor=${paged.body.nextCursor}`);
+      expect(next.body.items[0].performedOn).toBe(addDaysIso(today, -1));
+      const memberDay = await trainer.get(`/clients/${ana.id}/workouts/day?date=${today}`);
+      expect(memberDay.body.editable).toBe(false);
+      expect((await trainer.put('/portal/training/log', { date: today, sessionId: legs().session.id })).status).toBe(403);
+      expect((await other.get(`/clients/${ana.id}/workouts`)).status).toBe(404);
+
+      const removed = await ana.portal.post('/portal/training/log/remove', { date: today, sessionId: legs().session.id });
+      expect(removed.status).toBe(200);
+      day = removed.body;
+      expect(legs().log).toBeNull();
+    });
+
+    it('sin rutina vigente no se registra', async () => {
+      const beto = await portalFor(app, owner, slug, 'Beto');
+      const res = await beto.portal.get('/portal/training');
+      expect(res.body.routine).toBeNull();
+      expect((await beto.portal.put('/portal/training/log', { date: today, sessionId: legs().session.id })).status).toBe(409);
+    });
+  });
+});
