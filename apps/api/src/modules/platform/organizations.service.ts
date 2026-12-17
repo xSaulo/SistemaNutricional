@@ -19,6 +19,8 @@ export interface OrganizationAccessInfo {
   status: OrganizationStatus;
   trialEndsAt: Date | null;
   timezone: string;
+  /** El dueño exige el segundo factor a todo el equipo (D103). */
+  requireMemberMfa: boolean;
 }
 
 /** Dirección pública del logo; el id del archivo en la dirección evita que el navegador muestre uno viejo. */
@@ -59,6 +61,7 @@ export class OrganizationsService {
       status: organizations.status,
       trialEndsAt: organizations.trialEndsAt,
       timezone: organizations.timezone,
+      requireMemberMfa: organizations.requireMemberMfa,
       displayName: organizationBranding.displayName,
       primaryColor: organizationBranding.primaryColor,
       secondaryColor: organizationBranding.secondaryColor,
@@ -91,6 +94,7 @@ export class OrganizationsService {
       status: r.status,
       trialEndsAt: r.trialEndsAt,
       timezone: r.timezone,
+      requireMemberMfa: r.requireMemberMfa,
       branding: {
         displayName: r.displayName,
         logoUrl: logoUrl(r.logoFileId),
@@ -137,6 +141,7 @@ export class OrganizationsService {
         status: organizations.status,
         trialEndsAt: organizations.trialEndsAt,
         timezone: organizations.timezone,
+        requireMemberMfa: organizations.requireMemberMfa,
       })
       .from(organizations)
       .where(eq(organizations.id, orgId))
@@ -165,6 +170,7 @@ export class OrganizationsService {
         status: organizations.status,
         trialEndsAt: organizations.trialEndsAt,
         timezone: organizations.timezone,
+        requireMemberMfa: organizations.requireMemberMfa,
       });
     if (!org) throw new Error('No se pudo crear la organización.');
 
@@ -189,5 +195,10 @@ export class OrganizationsService {
     });
     await tx.insert(organizationUsage).values({ organizationId: org.id, usageMonth: sql`date_trunc('month', now())::date` });
     return org;
+  }
+
+  /** Exigir o no el segundo factor al equipo. Requiere transacción de sistema (sn_app no escribe organizations). */
+  async setRequireMemberMfa(orgId: string, value: boolean): Promise<void> {
+    await this.db.tx().update(organizations).set({ requireMemberMfa: value, updatedAt: sql`now()` }).where(eq(organizations.id, orgId));
   }
 }

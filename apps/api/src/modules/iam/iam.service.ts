@@ -203,6 +203,17 @@ export class IamService {
     return rows.length;
   }
 
+  /** Personas activas del equipo sin segundo factor (el equipo es chico: pocas filas). */
+  async countMembersWithoutMfa(orgId: string): Promise<number> {
+    const rows = await this.db
+      .tx()
+      .select({ id: memberships.id })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.status, 'active'), eq(users.mfaEnabled, false)));
+    return rows.length;
+  }
+
   /** Membresía activa de la persona en la organización, con su rol y permisos. Una sola consulta. */
   async findActiveMembership(userId: string, orgId: string): Promise<ActiveMembership | null> {
     const rows = await this.db

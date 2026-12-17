@@ -1,6 +1,6 @@
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { cn } from '@/lib/cn';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useLogout } from '@/features/auth/session';
 import { NotificationBell } from '@/features/notifications/bell';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
@@ -19,6 +19,9 @@ export function PortalShell() {
           <p className="min-w-0 flex-1 truncate font-semibold">{org.branding.displayName ?? org.name}</p>
           <NotificationBell to="/portal/avisos" />
           <ProfileSwitcher />
+          <Link to="/portal/cuenta" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            Mi cuenta
+          </Link>
           <Button
             variant="ghost"
             size="sm"

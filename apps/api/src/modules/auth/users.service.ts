@@ -19,6 +19,7 @@ export interface UserCredentials {
   passwordHash: string | null;
   failedLoginCount: number;
   lockedUntil: Date | null;
+  mfaEnabled: boolean;
 }
 
 /** Cuentas de acceso. Las credenciales solo se leen en transacciones de sistema. */
@@ -41,6 +42,7 @@ export class UsersService {
         passwordHash: users.passwordHash,
         failedLoginCount: users.failedLoginCount,
         lockedUntil: users.lockedUntil,
+        mfaEnabled: users.mfaEnabled,
       })
       .from(users)
       .where(eq(users.email, email))
@@ -145,5 +147,29 @@ export class UsersService {
         emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())`,
       })
       .where(eq(users.id, userId));
+  }
+
+  /** Solo en transacción de sistema: lo que hace falta para el segundo paso de ingresar. */
+  async findCredentialsById(id: string): Promise<(UserCredentials & { email: string }) | null> {
+    const [row] = await this.db
+      .tx()
+      .select({
+        id: users.id,
+        email: users.email,
+        status: users.status,
+        passwordHash: users.passwordHash,
+        failedLoginCount: users.failedLoginCount,
+        lockedUntil: users.lockedUntil,
+        mfaEnabled: users.mfaEnabled,
+      })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** Solo en transacción de sistema (la columna la cambia el módulo de autenticación). */
+  async setMfaEnabled(userId: string, enabled: boolean): Promise<void> {
+    await this.db.tx().update(users).set({ mfaEnabled: enabled }).where(eq(users.id, userId));
   }
 }

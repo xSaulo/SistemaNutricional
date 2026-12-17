@@ -50,6 +50,7 @@ export const organizations = pgTable('organizations', {
   suspendedAt: ts('suspended_at'),
   suspensionReason: text('suspension_reason'),
   settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  requireMemberMfa: boolean('require_member_mfa').notNull().default(false),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });

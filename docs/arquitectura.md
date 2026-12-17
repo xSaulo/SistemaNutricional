@@ -84,7 +84,7 @@ Un solo proceso de API y un proceso trabajador, con el mismo código. Cada domin
 
 | Módulo | Contenido | Fase |
 |---|---|---|
-| `auth` | Registro, acceso, sesiones, recuperación de contraseña, invitaciones, segundo factor | 1 (2FA en 2) |
+| `auth` | Registro, acceso, sesiones, recuperación de contraseña, invitaciones, segundo factor | 1 (2FA en 2, listo) |
 | `platform` | Organizaciones, planes, suscripciones, prueba de 15 días, suspensión (panel del proveedor) | 1 |
 | `iam` | Miembros, roles, permisos, equipo de atención | 1 |
 | `branding` | Logo, colores, dominio | 1 |
@@ -166,7 +166,7 @@ Una sola aplicación React con tres áreas, cada una cargada por separado para q
 - **Derechos del titular:** acceso, rectificación, supresión y exportación con registro y plazo de respuesta.
 - **Suspensión:** cambia el estado de la organización, bloquea el acceso y no borra nada. Al cancelar se ofrece exportación y se aplica la política de conservación que se defina.
 - **IA:** solo con consentimiento; se envía lo mínimo necesario; el resultado es un borrador que el profesional revisa. No diagnostica.
-- **Contraseñas y sesiones:** argon2id, bloqueo tras intentos fallidos, segundo factor para profesionales (fase 2), límite de peticiones en acceso y registro.
+- **Contraseñas y sesiones:** argon2id, bloqueo tras intentos fallidos, segundo factor con app autenticadora para cualquier cuenta, que el dueño puede exigir al equipo, límite de peticiones en acceso y registro.
 
 ## 8. Rendimiento: reglas que no se rompen
 
@@ -298,10 +298,14 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D95 | **Una copia reemplaza a la guía de la plataforma:** copiar una guía de la plataforma crea una propia sin publicar con `based_on_id`; desde ese momento el portal de esa organización ya no muestra la de la plataforma, aunque la copia siga sin publicar. Así una organización también oculta una guía que no quiere. Borrar la copia la devuelve | Propuesta |
 | D96 | **Ilustraciones de la plataforma, sin subir imágenes:** las guías usan dibujos SVG incluidos en la web (balanza, tazas, cucharas, porciones con la mano, vaso, plato) que toman el color de la marca. Subir fotos propias queda para después | Propuesta |
 | D97 | **Permiso `learning.manage`:** escribir, copiar, publicar y borrar guías propias, para dueño, nutricionista y entrenador. Cualquier miembro del equipo las lee. Hasta 100 guías propias por organización | Propuesta |
-| D98 | **Exportación de un cliente en ZIP:** el cliente (en «Mis datos») o el equipo (pestaña «Privacidad») la piden; el trabajador la arma en segundo plano y avisa cuando está lista. Trae `datos.json` (todo lo del cliente, con llaves en español y la cédula legible), los documentos del expediente y un `LEEME.txt`. Cada módulo entrega su parte con `exportData()`, para no leer tablas ajenas. No incluye la bitácora ni datos de otras personas | Propuesta |
-| D99 | **Reglas de la exportación:** el archivo se puede descargar durante 7 días y luego el trabajador lo retira; hasta 3 exportaciones por cliente al día; cada descarga queda en la bitácora (`export`). Si falla, se reintenta hasta 3 veces | Propuesta |
-| D100 | **Solicitudes sobre los datos:** acceso, rectificación, supresión, portabilidad y retiro del consentimiento. Se responden en 5 días hábiles (sin sábados ni domingos; los feriados no se descuentan) y la fecha límite se guarda al recibirla. Hasta 5 abiertas por cliente. Cerrar exige una respuesta que el cliente ve; se avisa al equipo a cargo cuando llega una y al cliente cuando se cierra. Permiso `privacy.manage` para dueño y nutricionista. El plazo legal (Ley 8968) lo debe confirmar un abogado | Propuesta |
-| D101 | **Pendiente para después:** la exportación de toda la organización espera a que exista la cancelación (cobro, fase 3). La supresión no borra nada sola por ahora: los datos clínicos se archivan y el equipo resuelve cada caso a mano y lo anota | Propuesta |
+| D98 | **Exportación de un cliente en ZIP:** el cliente (en «Mis datos») o el equipo (pestaña «Privacidad») la piden; el trabajador la arma en segundo plano y avisa cuando está lista. Trae `datos.json` (todo lo del cliente, con llaves en español y la cédula legible), los documentos del expediente y un `LEEME.txt`. Cada módulo entrega su parte con `exportData()`, para no leer tablas ajenas. No incluye la bitácora ni datos de otras personas | Aprobada |
+| D99 | **Reglas de la exportación:** el archivo se puede descargar durante 7 días y luego el trabajador lo retira; hasta 3 exportaciones por cliente al día; cada descarga queda en la bitácora (`export`). Si falla, se reintenta hasta 3 veces | Aprobada |
+| D100 | **Solicitudes sobre los datos:** acceso, rectificación, supresión, portabilidad y retiro del consentimiento. Se responden en 5 días hábiles (sin sábados ni domingos; los feriados no se descuentan) y la fecha límite se guarda al recibirla. Hasta 5 abiertas por cliente. Cerrar exige una respuesta que el cliente ve; se avisa al equipo a cargo cuando llega una y al cliente cuando se cierra. Permiso `privacy.manage` para dueño y nutricionista. El plazo legal (Ley 8968) lo debe confirmar un abogado | Aprobada |
+| D101 | **Pendiente para después:** la exportación de toda la organización espera a que exista la cancelación (cobro, fase 3). La supresión no borra nada sola por ahora: los datos clínicos se archivan y el equipo resuelve cada caso a mano y lo anota | Aprobada |
+| D102 | **Segundo factor con app autenticadora (TOTP, RFC 6238):** SHA-1, pasos de 30 s, 6 números, acepta un paso antes y uno después. El secreto se cifra con la llave de columnas y el mismo código no sirve dos veces. Al activarlo se entregan 10 códigos de recuperación de un solo uso (solo se guarda su hash) y se pueden pedir nuevos. Sin SMS ni correo como segundo factor | Propuesta |
+| D103 | **Quién lo usa:** cualquier cuenta lo puede activar en «Mi cuenta» (equipo y portal). El dueño puede exigirlo a todo el equipo en Configuración → Seguridad (`organizations.require_member_mfa`, apagado por defecto); a los clientes nunca se les exige. Con la opción encendida, quien no lo tenga lo configura al ingresar antes de recibir sesión, y las sesiones abiertas sin él se cierran al renovarse | Propuesta |
+| D104 | **Ingreso en dos pasos:** la contraseña correcta da un reto de 10 minutos (`auth_tokens`, `mfa_challenge`) y la sesión sale solo con el código. Los códigos equivocados cuentan para el bloqueo de la cuenta igual que las contraseñas. Se avisa por correo al activarlo, al desactivarlo, al usar un código de recuperación y al pedir códigos nuevos. Aceptar una invitación con el segundo factor activo no abre sesión: se ingresa normalmente | Propuesta |
+| D105 | **Desactivar y perder el teléfono:** desactivarlo pide la contraseña y un código, y no se puede mientras la organización lo exija. Si se pierden el teléfono y los códigos, soporte de la plataforma lo quita a mano después de verificar la identidad; por ahora el dueño no lo puede reiniciar desde la app | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
 

@@ -3,7 +3,16 @@ import {
   ForgotPasswordInput,
   forgotPasswordSchema,
   LoginInput,
+  type LoginResult,
   loginSchema,
+  type MfaEnrollment,
+  MfaSetupConfirmInput,
+  mfaSetupConfirmSchema,
+  MfaSetupInput,
+  mfaSetupSchema,
+  type MfaSetupResult,
+  MfaVerifyInput,
+  mfaVerifySchema,
   ResetPasswordInput,
   resetPasswordSchema,
   SessionInfo,
@@ -58,8 +67,42 @@ export class AuthController {
   @Throttle(AUTH_THROTTLE)
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body(new ZodBody(loginSchema)) body: LoginInput, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<SessionInfo> {
-    return this.setCookies(res, await this.auth.login(body.email, body.password, meta(req)));
+  async login(@Body(new ZodBody(loginSchema)) body: LoginInput, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<LoginResult> {
+    const result = await this.auth.login(body.email, body.password, meta(req));
+    // Sin cookies hasta pasar el segundo factor: solo el paso intermedio.
+    if ('challenge' in result) return result;
+    return this.setCookies(res, result);
+  }
+
+  /** Segundo paso: el código de la app autenticadora o uno de recuperación. */
+  @Public()
+  @Throttle(AUTH_THROTTLE)
+  @Post('mfa/verify')
+  @HttpCode(HttpStatus.OK)
+  async verifyMfa(@Body(new ZodBody(mfaVerifySchema)) body: MfaVerifyInput, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<SessionInfo> {
+    return this.setCookies(res, await this.auth.verifyMfa(body.challenge, body.code, meta(req)));
+  }
+
+  /** La organización exige el segundo factor y la persona no lo tiene: se configura antes de entrar. */
+  @Public()
+  @Throttle(AUTH_THROTTLE)
+  @Post('mfa/setup')
+  @HttpCode(HttpStatus.OK)
+  setupMfa(@Body(new ZodBody(mfaSetupSchema)) body: MfaSetupInput, @Req() req: Request): Promise<MfaEnrollment> {
+    return this.auth.startMfaSetup(body.challenge, meta(req));
+  }
+
+  @Public()
+  @Throttle(AUTH_THROTTLE)
+  @Post('mfa/setup/confirm')
+  @HttpCode(HttpStatus.OK)
+  async confirmMfaSetup(
+    @Body(new ZodBody(mfaSetupConfirmSchema)) body: MfaSetupConfirmInput,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<MfaSetupResult> {
+    const { issued, recoveryCodes } = await this.auth.confirmMfaSetup(body.challenge, body.code, meta(req));
+    return { session: this.setCookies(res, issued), recoveryCodes };
   }
 
   @Public()
