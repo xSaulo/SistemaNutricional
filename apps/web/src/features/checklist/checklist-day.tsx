@@ -82,6 +82,11 @@ function DaySummary({ day }: { day: ChecklistDay }) {
               {s.supplementsDone} de {s.supplementsPlanned} suplementos
             </p>
           )}
+          {s.workoutsPlanned > 0 && (
+            <p>
+              {Math.min(s.workoutsDone, s.workoutsPlanned)} de {s.workoutsPlanned} {s.workoutsPlanned === 1 ? 'entrenamiento' : 'entrenamientos'}
+            </p>
+          )}
           {(s.waterGoalMl > 0 || s.waterMl > 0) && (
             <p>
               {formatNumber(s.waterMl / 1000, 2)} {s.waterGoalMl > 0 ? `de ${formatNumber(s.waterGoalMl / 1000, 1)} ` : ''}litros de agua
@@ -315,7 +320,7 @@ export function ChecklistDayView({
             : `${you ? 'No tenés' : 'No tiene'} un plan alimenticio vigente este día.`}
         </Alert>
       )}
-      {day.plan && <DaySummary day={day} />}
+      {(day.plan || day.summary.workoutsPlanned > 0) && <DaySummary day={day} />}
       {you && !day.editable && day.date < day.today && day.plan && <p className="text-sm text-muted-foreground">Este día ya no se puede cambiar.</p>}
       {you && !day.editable && day.date > day.today && <p className="text-sm text-muted-foreground">Podés marcar este día cuando llegue.</p>}
 

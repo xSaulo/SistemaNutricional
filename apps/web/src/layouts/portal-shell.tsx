@@ -1,4 +1,5 @@
-import { Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useNavigate } from 'react-router';
+import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/button';
 import { useLogout } from '@/features/auth/session';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
@@ -25,6 +26,23 @@ export function PortalShell() {
             Salir
           </Button>
         </div>
+        <nav className="mx-auto flex max-w-xl gap-1 px-4" aria-label="Secciones">
+          {[
+            { to: '/portal', label: 'Mi día', end: true },
+            { to: '/portal/entrenamiento', label: 'Entrenamiento', end: false },
+          ].map((n) => (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              className={({ isActive }) =>
+                cn('border-b-2 px-3 py-2 text-sm', isActive ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')
+              }
+            >
+              {n.label}
+            </NavLink>
+          ))}
+        </nav>
       </header>
       <main className="mx-auto max-w-xl px-4 py-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         <Outlet />

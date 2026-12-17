@@ -55,6 +55,11 @@ export default function AdherenceChart({ days, selected, onSelect }: { days: Adh
                           {p.mealsDone} de {p.mealsPlanned} comidas
                         </p>
                       )}
+                      {p.workoutsPlanned > 0 && (
+                        <p>
+                          {Math.min(p.workoutsDone, p.workoutsPlanned)} de {p.workoutsPlanned} entrenamientos
+                        </p>
+                      )}
                       {!p.recorded && <p className="text-muted-foreground">No marcó nada</p>}
                     </>
                   )}

@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
 import {
   ADHERENCE_FORMULA_VERSION,
   ADHERENCE_MAX_RANGE_DAYS,
@@ -14,6 +14,7 @@ import {
   ChecklistMark,
   ChecklistStatus,
   ChecklistUnmark,
+  coveringSpan,
   dateInZone,
   type DayCounts,
   daysBetween,
@@ -32,6 +33,7 @@ import { checklistEntries, dailyAdherence } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { MealPlansService, type PlanSchedule, type PublishedPlanSpan } from '../nutrition/meal-plans.service';
 import { OrganizationsService } from '../platform/organizations.service';
+import { type WorkoutDayCounts, WorkoutsService } from '../training/workouts.service';
 
 type EntryRow = Pick<typeof checklistEntries.$inferSelect, 'id' | 'itemType' | 'refId' | 'status' | 'mealOptionId' | 'quantityMl' | 'note' | 'recordedAt'>;
 
@@ -42,23 +44,12 @@ interface DayPlan {
   span: PublishedPlanSpan | null;
   plan: MealPlan | null;
   nextPlanFrom: string | null;
+  /** Sesiones de entrenamiento planificadas y hechas ese día (D68). */
+  workouts: WorkoutDayCounts;
 }
 
 const invalid = (fields: Record<string, string>) => new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
 const conflict = (message: string) => new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, message);
-
-/** ¿El plan cubre ese día? Un plan archivado deja de cubrir desde el día en que se archivó. */
-function covers(span: PublishedPlanSpan, date: string, timeZone: string): boolean {
-  if (span.validFrom > date) return false;
-  if (span.validTo && span.validTo < date) return false;
-  if (span.archivedAt && dateInZone(timeZone, span.archivedAt) <= date) return false;
-  return true;
-}
-
-/** El plan que cubre el día (el publicado más reciente, si se traslapan). Vienen del más reciente al más viejo. */
-function coveringPlan(spans: readonly PublishedPlanSpan[], date: string, timeZone: string): PublishedPlanSpan | null {
-  return spans.find((s) => covers(s, date, timeZone)) ?? null;
-}
 
 const entryOf = (e: EntryRow): ChecklistEntry => ({
   status: e.status as ChecklistStatus,
@@ -66,8 +57,6 @@ const entryOf = (e: EntryRow): ChecklistEntry => ({
   note: e.note ?? null,
   recordedAt: e.recordedAt.toISOString(),
 });
-
-const NO_WORKOUTS = { workoutsPlanned: 0, workoutsDone: 0 };
 
 /**
  * Checklist diario del cliente y su resumen de adherencia.
@@ -77,15 +66,27 @@ const NO_WORKOUTS = { workoutsPlanned: 0, workoutsDone: 0 };
  * daily_adherence, que es lo único que leen la tendencia y los reportes. Los
  * días con plan en que el cliente no marcó nada no tienen fila: la consulta
  * de adherencia los completa con lo planificado y nada cumplido (D58).
+ * Las sesiones de entrenamiento cuentan en la misma nota: al registrar una,
+ * el módulo de entrenamiento avisa y aquí se recalcula ese día (D68).
  */
 @Injectable()
-export class ChecklistService {
+export class ChecklistService implements OnModuleInit {
   constructor(
     private readonly db: DatabaseService,
     private readonly clients: ClientsService,
     private readonly plans: MealPlansService,
     private readonly organizations: OrganizationsService,
+    private readonly workouts: WorkoutsService,
   ) {}
+
+  onModuleInit(): void {
+    this.workouts.onWorkoutChanged((orgId, clientId, date) => this.recomputeDay(orgId, clientId, date));
+  }
+
+  /** Vuelve a calcular el resumen de un día (lo llama el registro de entrenamiento, dentro de su transacción). */
+  async recomputeDay(orgId: string, clientId: string, date: string): Promise<void> {
+    await this.afterWrite(orgId, clientId, await this.dayPlan(orgId, clientId, date));
+  }
 
   // ---------------------------------------------------------------------------
   // Portal del cliente
@@ -232,7 +233,7 @@ export class ChecklistService {
     const day = date ?? today;
     // Un año hacia adelante alcanza para avisar cuándo empieza un plan ya publicado.
     const spans = await this.plans.publishedBetween(orgId, clientId, day, addDaysIso(day, 366));
-    const span = coveringPlan(spans, day, timeZone);
+    const span = coveringSpan(spans, day, timeZone);
     const plan = span ? await this.plans.loadPublished(orgId, clientId, span.id) : null;
     const next = span
       ? null
@@ -240,7 +241,8 @@ export class ChecklistService {
           .filter((s) => s.validFrom > day && !s.archivedAt)
           .map((s) => s.validFrom)
           .sort()[0] ?? null);
-    return { date: day, today, span: plan ? span : null, plan, nextPlanFrom: next };
+    const workouts = (await this.workouts.adherenceCounts(orgId, clientId, day, day, timeZone)).get(day)!;
+    return { date: day, today, span: plan ? span : null, plan, nextPlanFrom: next, workouts };
   }
 
   /** Un día que el cliente puede completar: hoy o hasta CHECKLIST_BACKFILL_DAYS atrás. */
@@ -324,7 +326,8 @@ export class ChecklistService {
       supplementsDone: supplements.filter((s) => s.entry?.status === 'done').length,
       waterGoalMl: plan?.waterGoalMl ?? 0,
       waterMl: water.reduce((s, w) => s + w.quantityMl, 0),
-      ...NO_WORKOUTS,
+      workoutsPlanned: dayPlan.workouts.workoutsPlanned,
+      workoutsDone: dayPlan.workouts.workoutsDone,
     };
     const back = daysBetween(dayPlan.date, dayPlan.today);
 
@@ -337,20 +340,23 @@ export class ChecklistService {
       meals,
       supplements,
       water: { goalMl: counts.waterGoalMl, totalMl: counts.waterMl, entries: water },
-      summary: this.summary(dayPlan.date, dayPlan.today, plan?.id ?? null, counts, entries.length > 0),
+      summary: this.summary(dayPlan.date, dayPlan.today, plan?.id ?? null, dayPlan.workouts.routineId, counts, entries.length > 0 || counts.workoutsDone > 0),
     };
   }
 
-  private summary(day: string, today: string, mealPlanId: string | null, c: DayCounts, recorded: boolean): AdherenceDay {
+  private summary(day: string, today: string, mealPlanId: string | null, routineId: string | null, c: DayCounts, recorded: boolean): AdherenceDay {
     return {
       day,
       mealPlanId,
+      routineId,
       mealsPlanned: c.mealsPlanned,
       mealsDone: c.mealsDone,
       supplementsPlanned: c.supplementsPlanned,
       supplementsDone: c.supplementsDone,
       waterGoalMl: c.waterGoalMl,
       waterMl: c.waterMl,
+      workoutsPlanned: c.workoutsPlanned,
+      workoutsDone: c.workoutsDone,
       scorePct: adherenceScore(c),
       recorded,
       isToday: day === today,
@@ -369,6 +375,9 @@ export class ChecklistService {
       supplementsDone: s.supplementsDone,
       waterGoalMl: s.waterGoalMl,
       waterMl: s.waterMl,
+      routineId: s.routineId,
+      workoutsPlanned: s.workoutsPlanned,
+      workoutsDone: s.workoutsDone,
       scorePct: s.scorePct,
       scoreFormula: ADHERENCE_FORMULA_VERSION,
       updatedAt: sql`now()`,
@@ -407,6 +416,7 @@ export class ChecklistService {
       orgId,
       spans.map((s) => s.id),
     );
+    const workouts = await this.workouts.adherenceCounts(orgId, clientId, query.from, to, timeZone);
 
     const days: AdherenceDay[] = [];
     for (let day = query.from; day <= to; day = addDaysIso(day, 1)) {
@@ -421,15 +431,19 @@ export class ChecklistService {
           supplementsDone: row.supplementsDone,
           waterGoalMl: row.waterGoalMl,
           waterMl: row.waterMl,
+          routineId: row.routineId ?? null,
+          workoutsPlanned: row.workoutsPlanned,
+          workoutsDone: row.workoutsDone,
           scorePct: row.scorePct ?? null,
           recorded: true,
           isToday: day === today,
         });
         continue;
       }
-      const span = coveringPlan(spans, day, timeZone);
+      const span = coveringSpan(spans, day, timeZone);
       const schedule: PlanSchedule | undefined = span ? schedules.get(span.id) : undefined;
       const wd = weekdayMondayZero(day);
+      const w = workouts.get(day)!;
       const counts: DayCounts = {
         mealsPlanned: schedule ? schedule.mealDays.filter((m) => hasWeekday(m, wd)).length : 0,
         mealsDone: 0,
@@ -437,9 +451,10 @@ export class ChecklistService {
         supplementsDone: 0,
         waterGoalMl: span?.waterGoalMl ?? 0,
         waterMl: 0,
-        ...NO_WORKOUTS,
+        workoutsPlanned: w.workoutsPlanned,
+        workoutsDone: 0,
       };
-      days.push(this.summary(day, today, span?.id ?? null, counts, false));
+      days.push(this.summary(day, today, span?.id ?? null, w.routineId, counts, false));
     }
 
     const counted = days.filter((d) => !d.isToday && d.scorePct !== null);

@@ -133,8 +133,17 @@ Los alimentos que el cliente no consume (por gusto, religión o ética) van en `
 | `daily_adherence` | 1 | Resumen diario de adherencia |
 | `learning_resources` | 2 | Tutorial de cómo pesar alimentos y medir porciones |
 
-### Entrenamiento, seguimiento y avisos (fase 2)
-`muscle_groups`, `exercises`, `exercise_muscle_groups`, `exercise_media`, `training_routines`, `routine_sessions`, `routine_exercises`, `workout_logs`, `workout_log_exercises`, `questionnaire_templates`, `questionnaire_questions`, `client_questionnaire_schedules`, `questionnaire_responses`, `questionnaire_answers`, `push_subscriptions`, `notification_preferences`, `reminder_rules`, `notifications`, `services`, `membership_availability`, `appointments`, `data_export_requests`, `data_subject_requests`.
+### Entrenamiento (fase 2, migración 0007)
+| Tabla | Para qué |
+|---|---|
+| `muscle_groups` | Catálogo global de grupos musculares |
+| `exercises`, `exercise_muscle_groups` | Biblioteca: la de la plataforma (`organization_id` NULL) y la propia de cada organización |
+| `exercise_media` | Imágenes (archivo propio) y videos de YouTube de cada ejercicio, por organización |
+| `training_routines` → `routine_sessions` → `routine_exercises` | Rutina del cliente o plantilla, con versiones; cada sesión tiene una máscara de días (0 = libre) |
+| `workout_logs` → `workout_log_exercises` | Lo que el cliente registró: una fila por sesión y día, con las series hechas en JSON |
+
+### Seguimiento y avisos (fase 2)
+`questionnaire_templates`, `questionnaire_questions`, `client_questionnaire_schedules`, `questionnaire_responses`, `questionnaire_answers`, `push_subscriptions`, `notification_preferences`, `reminder_rules`, `notifications`, `services`, `membership_availability`, `appointments`, `data_export_requests`, `data_subject_requests`.
 
 ### Fase 3
 `progress_photos`, `device_report_formats`, `device_reports`, `conversations`, `conversation_participants`, `messages`, `public_sites`, `leads`, `ai_requests`, `ai_summaries`, `organization_domains`, `invoices`, `payments`.

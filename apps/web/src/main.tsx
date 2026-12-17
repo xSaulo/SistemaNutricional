@@ -13,6 +13,7 @@ import { DashboardPage } from './pages/dashboard';
 import { ForgotPasswordPage } from './pages/forgot-password';
 import { LoginPage } from './pages/login';
 import { PortalHomePage } from './pages/portal-home';
+import { PortalTrainingPage } from './pages/portal-training';
 import { ResetPasswordPage } from './pages/reset-password';
 import { RequirePermission } from './features/auth/permissions';
 import { AcceptInvitationPage } from './pages/accept-invitation';
@@ -28,6 +29,8 @@ import { FoodsPage } from './pages/nutrition/foods';
 import { PrintClientPlanPage, PrintTemplatePage } from './pages/nutrition/print-plan';
 import { TemplatesPage } from './pages/nutrition/templates';
 import { TeamPage } from './pages/team/team';
+import { ExercisesPage } from './pages/training/exercises';
+import { RoutineTemplatesPage } from './pages/training/routine-templates';
 import { VerifyEmailPage } from './pages/verify-email';
 
 const queryClient = new QueryClient({
@@ -58,6 +61,8 @@ const router = createBrowserRouter([
       { path: 'clientes/:id', element: guard('clients.read', <ClientDetailPage />) },
       { path: 'plantillas', element: guard('nutrition.plans.read', <TemplatesPage />) },
       { path: 'alimentos', element: guard('nutrition.plans.read', <FoodsPage />) },
+      { path: 'rutinas', element: guard('training.routines.read', <RoutineTemplatesPage />) },
+      { path: 'ejercicios', element: guard('training.routines.read', <ExercisesPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       {
         path: 'configuracion',
@@ -91,7 +96,10 @@ const router = createBrowserRouter([
         <PortalShell />
       </RequireSession>
     ),
-    children: [{ index: true, element: <PortalHomePage /> }],
+    children: [
+      { index: true, element: <PortalHomePage /> },
+      { path: 'entrenamiento', element: <PortalTrainingPage /> },
+    ],
   },
   { path: '*', element: <FullPageMessage title="Página no encontrada" description="Revisá la dirección." /> },
 ]);

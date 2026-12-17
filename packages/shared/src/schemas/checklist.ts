@@ -95,6 +95,12 @@ export interface AdherenceDay {
   supplementsDone: number;
   waterGoalMl: number;
   waterMl: number;
+  /** Rutina de entrenamiento que cubría el día. */
+  routineId: string | null;
+  /** Sesiones que tocaban ese día según la rutina (las libres no cuentan). */
+  workoutsPlanned: number;
+  /** Sesiones registradas como completas o incompletas ese día. */
+  workoutsDone: number;
   /** De 0 a 100; null si ese día no había nada planificado. */
   scorePct: number | null;
   /** El cliente registró algo ese día. */
