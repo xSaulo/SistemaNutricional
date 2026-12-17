@@ -1453,20 +1453,25 @@ ALTER TABLE consultations
 
 CREATE TABLE learning_resources (
   id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
-  organization_id  uuid REFERENCES organizations(id),   -- NULL = contenido de la plataforma
-  slug             text NOT NULL,
+  organization_id  uuid REFERENCES organizations(id),   -- NULL = de la plataforma
+  code             text,                                 -- solo la plataforma: llave estable de la semilla
+  based_on_id      uuid REFERENCES learning_resources(id),
   category         text NOT NULL CHECK (category IN ('food_weighing','portion_guide','hydration','training','general')),
-  title            text NOT NULL,
-  body_md          text NOT NULL,
-  media            jsonb NOT NULL DEFAULT '[]',   -- imágenes ilustrativas
+  title            text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 120),
+  summary          text CHECK (length(summary) <= 300),
+  body_md          text NOT NULL CHECK (length(body_md) BETWEEN 1 AND 20000),
   is_published     boolean NOT NULL DEFAULT false,
   sort_order       smallint NOT NULL DEFAULT 0,
+  created_by       uuid,
   created_at       timestamptz NOT NULL DEFAULT now(),
-  updated_at       timestamptz NOT NULL DEFAULT now()
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  CHECK (code IS NULL OR organization_id IS NULL),
+  CHECK (based_on_id IS NULL OR organization_id IS NOT NULL)
 );
-COMMENT ON TABLE learning_resources IS 'Fase 2. Tutoriales para el cliente: pesar alimentos en gramos, medir porciones con tazas y medidas caseras.';
-CREATE UNIQUE INDEX learning_resources_slug_uq
-  ON learning_resources (coalesce(organization_id, '00000000-0000-0000-0000-000000000000'::uuid), slug);
+COMMENT ON TABLE learning_resources IS 'Fase 2. Guías para el cliente: pesar alimentos en gramos, medir porciones con tazas, medidas caseras y la mano, agua. Texto con formato sencillo e ilustraciones de la plataforma.';
+CREATE UNIQUE INDEX learning_resources_platform_code_uq ON learning_resources (code) WHERE organization_id IS NULL;
+CREATE UNIQUE INDEX learning_resources_copy_uq ON learning_resources (organization_id, based_on_id) WHERE based_on_id IS NOT NULL;
+CREATE INDEX learning_resources_org_idx ON learning_resources (organization_id, sort_order) WHERE organization_id IS NOT NULL;
 
 CREATE TABLE data_export_requests (
   organization_id  uuid NOT NULL REFERENCES organizations(id),

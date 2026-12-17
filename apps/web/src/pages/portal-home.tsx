@@ -1,5 +1,6 @@
 import { addDaysIso } from '@sn/shared';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Card, CardContent } from '@/components/ui/card';
 import { useCurrentSession } from '@/features/auth/require-session';
@@ -21,7 +22,12 @@ export function PortalHomePage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold">Hola, {session.user.firstName}</h1>
-        <p className="text-sm text-muted-foreground">Marcá lo que vas cumpliendo de tu plan.</p>
+        <p className="text-sm text-muted-foreground">
+          Marcá lo que vas cumpliendo de tu plan.{' '}
+          <Link to="/portal/guias" className="text-primary hover:underline">
+            ¿Cómo medir las porciones?
+          </Link>
+        </p>
       </div>
       <PendingQuestionnaireNotice />
 

@@ -25,6 +25,7 @@ export function AppShell() {
     { to: '/app/ejercicios', label: 'Ejercicios', show: can('training.routines.read') },
     { to: '/app/cuestionarios', label: 'Cuestionarios', show: can('questionnaires.read') },
     { to: '/app/agenda', label: 'Agenda', show: can('appointments.manage') },
+    { to: '/app/guias', label: 'Guías', show: true },
     { to: '/app/reportes', label: 'Reportes', show: can('clients.read') && (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) },
     { to: '/app/equipo', label: 'Equipo', show: can('members.read') },
     { to: '/app/configuracion', label: 'Configuración', show: can('organization.manage') || can('roles.manage') },

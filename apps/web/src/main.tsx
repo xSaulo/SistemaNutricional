@@ -18,6 +18,8 @@ import { PortalQuestionnairePage } from './pages/portal-questionnaire';
 import { PortalTrainingPage } from './pages/portal-training';
 import { PortalProgressPage } from './pages/portal-progress';
 import { PortalAppointmentsPage } from './pages/portal-appointments';
+import { PortalGuidePage, PortalGuidesPage } from './pages/portal-guides';
+import { GuideEditPage, GuidesPage, GuideViewPage } from './pages/guides/guides';
 import { AgendaPage } from './pages/agenda/agenda';
 import { AvailabilityPage } from './pages/agenda/availability';
 import { ServicesSettingsPage } from './pages/settings/services';
@@ -78,6 +80,10 @@ const router = createBrowserRouter([
       { path: 'reportes', element: guard('clients.read', <ReportsPage />) },
       { path: 'agenda', element: guard('appointments.manage', <AgendaPage />) },
       { path: 'agenda/horario', element: guard('appointments.manage', <AvailabilityPage />) },
+      { path: 'guias', element: <GuidesPage /> },
+      { path: 'guias/nueva', element: guard('learning.manage', <GuideEditPage />) },
+      { path: 'guias/:id', element: <GuideViewPage /> },
+      { path: 'guias/:id/editar', element: guard('learning.manage', <GuideEditPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       { path: 'avisos', element: <NotificationsPage portal={false} /> },
       {
@@ -120,6 +126,8 @@ const router = createBrowserRouter([
       { path: 'cuestionario', element: <PortalQuestionnairePage /> },
       { path: 'avance', element: <PortalProgressPage /> },
       { path: 'citas', element: <PortalAppointmentsPage /> },
+      { path: 'guias', element: <PortalGuidesPage /> },
+      { path: 'guias/:id', element: <PortalGuidePage /> },
       { path: 'avisos', element: <NotificationsPage portal /> },
     ],
   },
