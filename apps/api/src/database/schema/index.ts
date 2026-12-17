@@ -9,3 +9,4 @@ export * from './nutrition';
 export * from './checklist';
 export * from './training';
 export * from './questionnaires';
+export * from './notifications';

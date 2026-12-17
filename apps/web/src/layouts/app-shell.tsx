@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/button';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
+import { NotificationBell } from '@/features/notifications/bell';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
 import { ProfileSwitcher } from './profile-switcher';
 
@@ -44,6 +45,7 @@ export function AppShell() {
               {session.user.firstName} {session.user.lastName} · {session.membership?.roleName}
             </p>
           </div>
+          <NotificationBell to="/app/avisos" />
           <ProfileSwitcher />
           <Button
             variant="ghost"

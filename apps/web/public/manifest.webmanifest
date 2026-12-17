@@ -1,0 +1,11 @@
+{
+  "name": "Sistema Nutricional",
+  "short_name": "Mi plan",
+  "lang": "es-CR",
+  "start_url": "/portal",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

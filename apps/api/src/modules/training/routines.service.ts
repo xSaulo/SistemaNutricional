@@ -25,6 +25,9 @@ import { ExercisesService } from './exercises.service';
 type RoutineRow = typeof trainingRoutines.$inferSelect;
 
 /** Lo que la adherencia necesita de una rutina publicada para saber qué días cubre. */
+/** published: hay una rutina nueva vigente; false: el cliente quedó sin rutina. */
+export type RoutineChangedListener = (orgId: string, clientId: string, published: boolean) => Promise<void>;
+
 export interface PublishedRoutineSpan {
   id: string;
   name: string;
@@ -100,6 +103,17 @@ function contentOf(r: Routine, name: string): RoutineContent {
  */
 @Injectable()
 export class RoutinesService {
+  private readonly listeners: RoutineChangedListener[] = [];
+
+  /** Otros módulos (recordatorios) se enteran cuando cambia la rutina vigente de un cliente. */
+  onActiveRoutineChanged(listener: RoutineChangedListener): void {
+    this.listeners.push(listener);
+  }
+
+  private async activeChanged(orgId: string, clientId: string, published: boolean): Promise<void> {
+    for (const l of this.listeners) await l(orgId, clientId, published);
+  }
+
   constructor(
     private readonly db: DatabaseService,
     private readonly clients: ClientsService,
@@ -397,6 +411,7 @@ export class RoutinesService {
       .set({ status: 'active', publishedAt: sql`now()`, validFrom: row.validFrom ?? today })
       .where(and(eq(trainingRoutines.organizationId, actor.orgId), eq(trainingRoutines.id, id)))
       .returning();
+    await this.activeChanged(actor.orgId, clientId, true);
     return this.load(actor.orgId, updated!);
   }
 
@@ -410,6 +425,7 @@ export class RoutinesService {
       .set({ status: 'archived', archivedAt: sql`now()` })
       .where(and(eq(trainingRoutines.organizationId, actor.orgId), eq(trainingRoutines.id, id)))
       .returning();
+    if (row.status === 'active') await this.activeChanged(actor.orgId, clientId, false);
     return this.load(actor.orgId, updated!);
   }
 
@@ -530,6 +546,17 @@ export class RoutinesService {
   }
 
   /** Una rutina publicada del cliente, completa. */
+  /** Rutina vigente del cliente, si tiene. Uso interno: quien llama ya verificó el acceso. */
+  async activeFor(orgId: string, clientId: string): Promise<Routine | null> {
+    const [row] = await this.db
+      .tx()
+      .select()
+      .from(trainingRoutines)
+      .where(and(eq(trainingRoutines.organizationId, orgId), eq(trainingRoutines.clientId, clientId), eq(trainingRoutines.status, 'active')))
+      .limit(1);
+    return row ? this.load(orgId, row) : null;
+  }
+
   async loadPublished(orgId: string, clientId: string, routineId: string): Promise<Routine | null> {
     const [row] = await this.db
       .tx()

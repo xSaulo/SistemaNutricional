@@ -165,6 +165,32 @@ export class ClientsService {
                         WHERE ${clients.organizationId} = ${actor.orgId} AND ${clients.id} = ${clientIdColumn} AND ${scope})`;
   }
 
+  /**
+   * Para los avisos: nombre, estado y cuenta del portal de varios clientes, en
+   * una consulta. Uso interno (recordatorios y trabajador).
+   */
+  async portalTargets(orgId: string, clientIds: readonly string[]): Promise<Map<string, { name: string; status: string; userId: string | null }>> {
+    const ids = [...new Set(clientIds)];
+    if (!ids.length) return new Map();
+    const rows = await this.db
+      .tx()
+      .select({ id: clients.id, firstName: clients.firstName, lastName: clients.lastName, status: clients.status, userId: clients.userId })
+      .from(clients)
+      .where(and(eq(clients.organizationId, orgId), inArray(clients.id, ids)));
+    return new Map(rows.map((r) => [r.id, { name: `${r.firstName} ${r.lastName}`.trim(), status: r.status, userId: r.userId }]));
+  }
+
+  /** Cuentas del profesional principal y del equipo que atiende al cliente (activas). Uso interno, para avisos. */
+  async careTeamUserIds(orgId: string, clientId: string): Promise<string[]> {
+    const rows = await this.db.tx().execute<{ user_id: string }>(sql`
+      SELECT DISTINCT m.user_id
+        FROM ${memberships} m
+       WHERE m.organization_id = ${orgId} AND m.status = 'active'
+         AND (m.id = (SELECT c.primary_membership_id FROM ${clients} c WHERE c.organization_id = ${orgId} AND c.id = ${clientId})
+              OR m.id IN (SELECT t.membership_id FROM ${clientCareTeam} t WHERE t.organization_id = ${orgId} AND t.client_id = ${clientId}))`);
+    return rows.rows.map((r) => r.user_id);
+  }
+
   /** Nombres de varios clientes en una consulta (quien llama ya verificó el acceso). */
   async namesByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, string>> {
     const ids = [...new Set(clientIds)];

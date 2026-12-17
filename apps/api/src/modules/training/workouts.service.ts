@@ -114,6 +114,24 @@ export class WorkoutsService {
     return { date: day, today, span: routine ? span : null, routine, nextRoutineFrom: next };
   }
 
+  /** ¿El cliente ya registró esa sesión ese día (hecha o no)? Uso interno, para los recordatorios. */
+  async isLogged(orgId: string, clientId: string, sessionId: string, date: string): Promise<boolean> {
+    const [row] = await this.db
+      .tx()
+      .select({ id: workoutLogs.id })
+      .from(workoutLogs)
+      .where(
+        and(
+          eq(workoutLogs.organizationId, orgId),
+          eq(workoutLogs.clientId, clientId),
+          eq(workoutLogs.performedOn, date),
+          eq(workoutLogs.sessionId, sessionId),
+        ),
+      )
+      .limit(1);
+    return !!row;
+  }
+
   private async logsOn(orgId: string, clientId: string, date: string): Promise<LogRow[]> {
     return this.db
       .tx()

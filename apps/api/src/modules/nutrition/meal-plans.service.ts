@@ -49,6 +49,9 @@ export interface PublishedPlanSpan {
 }
 
 /** Máscaras de días (lunes = bit 1) de las comidas y suplementos de un plan. */
+/** published: hay un plan nuevo vigente; false: el cliente quedó sin plan. */
+export type PlanChangedListener = (orgId: string, clientId: string, published: boolean) => Promise<void>;
+
 export interface PlanSchedule {
   mealDays: number[];
   supplementDays: number[];
@@ -143,6 +146,17 @@ function contentOf(plan: MealPlan, title: string): MealPlanContent {
  */
 @Injectable()
 export class MealPlansService {
+  private readonly listeners: PlanChangedListener[] = [];
+
+  /** Otros módulos (recordatorios) se enteran cuando cambia el plan vigente de un cliente. */
+  onActivePlanChanged(listener: PlanChangedListener): void {
+    this.listeners.push(listener);
+  }
+
+  private async activeChanged(orgId: string, clientId: string, published: boolean): Promise<void> {
+    for (const l of this.listeners) await l(orgId, clientId, published);
+  }
+
   constructor(
     private readonly db: DatabaseService,
     private readonly clients: ClientsService,
@@ -541,6 +555,7 @@ export class MealPlansService {
       .set({ status: 'active', publishedAt: sql`now()`, validFrom: row.validFrom ?? today })
       .where(and(eq(mealPlans.organizationId, actor.orgId), eq(mealPlans.id, id)))
       .returning();
+    await this.activeChanged(actor.orgId, clientId, true);
     return this.loadForClient(actor.orgId, updated!);
   }
 
@@ -554,6 +569,7 @@ export class MealPlansService {
       .set({ status: 'archived', archivedAt: sql`now()` })
       .where(and(eq(mealPlans.organizationId, actor.orgId), eq(mealPlans.id, id)))
       .returning();
+    if (row.status === 'active') await this.activeChanged(actor.orgId, clientId, false);
     return this.loadForClient(actor.orgId, updated!);
   }
 

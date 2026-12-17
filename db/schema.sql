@@ -1302,7 +1302,7 @@ CREATE TABLE notification_preferences (
   quiet_end        time,
   PRIMARY KEY (organization_id, user_id, channel, category)
 );
-COMMENT ON TABLE notification_preferences IS 'Fase 2. Qué avisos quiere cada usuario y por qué canal, con horas de silencio.';
+COMMENT ON TABLE notification_preferences IS 'Fase 2. Qué avisos quiere cada usuario y por qué canal. Sin fila, vale lo de DEFAULT_NOTIFICATION_PREFERENCES. Horas de silencio: columnas reservadas, sin uso todavía.';
 
 CREATE TABLE reminder_rules (
   organization_id  uuid NOT NULL,
@@ -1313,7 +1313,7 @@ CREATE TABLE reminder_rules (
   title            text NOT NULL,
   time_of_day      time NOT NULL,
   days_of_week     smallint NOT NULL DEFAULT 127 CHECK (days_of_week BETWEEN 1 AND 127),
-  grace_minutes    smallint NOT NULL DEFAULT 30,  -- avisa si sigue pendiente X min después
+  grace_minutes    smallint NOT NULL DEFAULT 0 CHECK (grace_minutes BETWEEN 0 AND 240),  -- avisa si sigue pendiente X min después
   channels         text[] NOT NULL DEFAULT '{push}',
   source           text NOT NULL DEFAULT 'plan' CHECK (source IN ('plan','manual')),
   is_active        boolean NOT NULL DEFAULT true,
@@ -1322,11 +1322,12 @@ CREATE TABLE reminder_rules (
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
-  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  CHECK (source = 'manual' OR ref_id IS NOT NULL)
 );
-COMMENT ON TABLE reminder_rules IS 'Fase 2. Recordatorios por cliente. Se generan del plan (hora de cada comida) y se pueden ajustar.';
+COMMENT ON TABLE reminder_rules IS 'Fase 2. Recordatorios por cliente. Los del plan y la rutina vigentes se generan al publicar; los demás los crea el cliente o el equipo.';
 CREATE INDEX reminder_rules_due_idx ON reminder_rules (next_fire_at) WHERE is_active;
-CREATE INDEX reminder_rules_client_idx ON reminder_rules (organization_id, client_id);
+CREATE INDEX reminder_rules_client_idx ON reminder_rules (organization_id, client_id, time_of_day);
 
 CREATE TABLE notifications (
   organization_id  uuid NOT NULL,
@@ -1334,21 +1335,23 @@ CREATE TABLE notifications (
   created_at       timestamptz NOT NULL DEFAULT now(),
   user_id          uuid NOT NULL,
   client_id        uuid,
-  category         text NOT NULL,
+  category         text NOT NULL CHECK (category IN ('reminders','questionnaires','messages','plans','system')),
   title            text NOT NULL,
   body             text,
-  data             jsonb NOT NULL DEFAULT '{}',   -- enlace interno a abrir
-  channel          text NOT NULL CHECK (channel IN ('push','email','in_app')),
+  data             jsonb NOT NULL DEFAULT '{}',   -- {"url": "/portal/checklist"}
+  channel          text NOT NULL CHECK (channel IN ('push','email','in_app')),  -- por dónde salió (D80)
   status           text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sent','failed','read','cancelled')),
-  dedupe_key       text,                          -- evita avisar dos veces lo mismo el mismo día
-  scheduled_for    timestamptz,
+  dedupe_key       text,                          -- evita avisar dos veces lo mismo
+  scheduled_for    timestamptz NOT NULL DEFAULT now(),  -- también es la reserva mientras se manda (D81)
+  attempts         smallint NOT NULL DEFAULT 0,
   sent_at          timestamptz,
   read_at          timestamptz,
   error            text,
   PRIMARY KEY (organization_id, created_at, id)
 ) PARTITION BY RANGE (created_at);
-COMMENT ON TABLE notifications IS 'Fase 2. Avisos enviados y bandeja dentro de la app. Particionada por mes; se conservan 12 meses.';
-CREATE INDEX notifications_inbox_idx ON notifications (organization_id, user_id, created_at DESC);
+COMMENT ON TABLE notifications IS 'Fase 2. Avisos: la bandeja de cada persona y la cola de envío por push o correo (una fila por aviso). Particionada por mes.';
+CREATE INDEX notifications_inbox_idx ON notifications (organization_id, user_id, created_at DESC, id DESC);
+CREATE INDEX notifications_unread_idx ON notifications (organization_id, user_id) WHERE read_at IS NULL;
 CREATE INDEX notifications_dedupe_idx ON notifications (organization_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX notifications_queue_idx ON notifications (scheduled_for) WHERE status = 'queued';
 
@@ -1944,6 +1947,13 @@ CREATE POLICY users_self_update ON users FOR UPDATE
 ALTER TABLE push_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE push_subscriptions FORCE ROW LEVEL SECURITY;
 CREATE POLICY own_devices ON push_subscriptions
+  USING (user_id = (SELECT app.current_user_id())) WITH CHECK (user_id = (SELECT app.current_user_id()));
+
+-- Avisos y preferencias: dentro de la organización, cada quien ve solo lo suyo
+-- (se puede dejar un aviso a otra persona, pero no leerlo). Migración 0009.
+CREATE POLICY own_rows ON notifications AS RESTRICTIVE
+  USING (user_id = (SELECT app.current_user_id())) WITH CHECK (true);
+CREATE POLICY own_rows ON notification_preferences AS RESTRICTIVE
   USING (user_id = (SELECT app.current_user_id())) WITH CHECK (user_id = (SELECT app.current_user_id()));
 
 -- Resolver la organización por dominio ANTES de iniciar sesión (pantalla de

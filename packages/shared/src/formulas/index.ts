@@ -3,3 +3,4 @@ export * from './derived';
 export * from './nutrition';
 export * from './adherence';
 export * from './questionnaire';
+export * from './reminders';

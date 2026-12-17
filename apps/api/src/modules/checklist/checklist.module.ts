@@ -9,5 +9,6 @@ import { ChecklistService } from './checklist.service';
   imports: [NutritionModule, TrainingModule],
   controllers: [PortalChecklistController, ClientChecklistController],
   providers: [ChecklistService],
+  exports: [ChecklistService],
 })
 export class ChecklistModule {}
