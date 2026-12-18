@@ -131,7 +131,7 @@ function SiteView({ site }: { site: PublicSite }) {
       </header>
       <main className="mx-auto max-w-4xl space-y-10 px-4 py-10">
         <section className="space-y-4">
-          {site.headline && <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{site.headline}</h1>}
+          {site.headline && <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{site.headline}</h1>}
           {paragraphs(site.about).map((p, i) => (
             <p key={i} className="whitespace-pre-line text-muted-foreground">
               {p}

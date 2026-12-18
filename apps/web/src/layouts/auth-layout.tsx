@@ -12,7 +12,7 @@ export function AuthLayout({ title, description, children }: { title: string; de
           <p className="text-sm font-medium text-muted-foreground">{org.branding.displayName ?? org.name}</p>
         </div>
         <div className="rounded-lg border bg-card p-6 shadow-sm">
-          <h1 className="text-xl font-semibold">{title}</h1>
+          <h1 className="text-xl font-bold">{title}</h1>
           {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
           <div className="mt-6">{children}</div>
         </div>

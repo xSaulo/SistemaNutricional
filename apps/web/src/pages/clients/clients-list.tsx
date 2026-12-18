@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
+import { Initials } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -92,6 +93,7 @@ export function ClientsListPage() {
         <Card className="divide-y">
           {items.map((c) => (
             <Link key={c.id} to={`/app/clientes/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted">
+              <Initials name={`${c.firstName} ${c.lastName}`} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">
                   {c.lastName}, {c.firstName}

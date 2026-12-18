@@ -44,6 +44,8 @@ Fase 3 completa (sin dominios propios), un PR por parte:
 
 Revisión de punta a punta (18 dic): se levantó el sistema completo y se recorrieron en un navegador los flujos del equipo y del portal. Se arreglaron la confirmación del correo, el Inicio (ahora muestra lo pendiente y los primeros pasos del dueño), el menú que escondía secciones, horas con doble punto, fechas en formato AAAA-MM-DD en avisos, precios y otros detalles de texto. **Unida a `main`.**
 
+Diseño «Hoja y mango» (D136), aprobado por Saul el 18 dic y aplicado en cuatro PR (#26 a #29): colores y letras, menú lateral del panel, barra abajo del portal con «Más», e iniciales y pestañas de la ficha.
+
 Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.
 
 ## Stack

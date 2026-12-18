@@ -40,7 +40,7 @@ export function PrintProgressReportPage() {
         <OrganizationLogo className="size-14" />
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{org.branding.displayName ?? org.name}</p>
-          <h1 className="text-xl font-semibold">Reporte de avance</h1>
+          <h1 className="text-xl font-bold">Reporte de avance</h1>
           <p>{name}</p>
         </div>
         <p className="text-right text-xs text-muted-foreground">

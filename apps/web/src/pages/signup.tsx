@@ -63,7 +63,7 @@ export function SignupPage() {
     const url = signup.data.loginUrl;
     return (
       <PlatformLayout>
-        <h1 className="text-xl font-semibold">Tu organización está lista</h1>
+        <h1 className="text-xl font-bold">Tu organización está lista</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Tenés 15 días de prueba gratis. Te enviamos un correo para confirmar tu dirección.
         </p>
@@ -78,7 +78,7 @@ export function SignupPage() {
 
   return (
     <PlatformLayout>
-      <h1 className="text-xl font-semibold">Probá gratis 15 días</h1>
+      <h1 className="text-xl font-bold">Probá gratis 15 días</h1>
       <p className="mt-1 text-sm text-muted-foreground">Creá el espacio de tu consulta. No pedimos tarjeta.</p>
       <form className="mt-6 space-y-4" noValidate onSubmit={form.handleSubmit((v) => signup.mutate(v))}>
         {signup.error && !Object.keys(fieldErrorsOf(signup.error)).length && <Alert>{signup.error.message}</Alert>}
