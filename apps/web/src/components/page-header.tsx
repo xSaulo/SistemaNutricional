@@ -7,8 +7,8 @@ export function PageHeader({ title, description, actions, leading }: { title: st
       <div className="flex min-w-0 items-center gap-4">
         {leading}
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold">{title}</h1>
-          {description && <p className="text-muted-foreground">{description}</p>}
+          <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
+          {description && <p className="mt-1 text-muted-foreground">{description}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

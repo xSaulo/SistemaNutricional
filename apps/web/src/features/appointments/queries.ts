@@ -33,8 +33,8 @@ function useInvalidateAppointments() {
   };
 }
 
-export function useAgendaOptions() {
-  return useQuery({ queryKey: [...keys.all, 'options'], queryFn: () => api<AgendaOptions>('/appointments/options'), staleTime: 30_000 });
+export function useAgendaOptions(enabled = true) {
+  return useQuery({ queryKey: [...keys.all, 'options'], queryFn: () => api<AgendaOptions>('/appointments/options'), staleTime: 30_000, enabled });
 }
 
 export function useAgenda(from: string, to: string, membershipIds: string[], enabled = true) {

@@ -1,5 +1,6 @@
 import { type CareTeamMember, type ClientDetail, type ClientUpdateInput, CLIENT_STATUS_LABELS, maskNationalId } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/page-header';
@@ -100,9 +101,15 @@ export function ClientDetailPage() {
     can('records.read') && { key: 'consultas', label: 'Consultas' },
     can('measurements.read') && { key: 'mediciones', label: 'Mediciones' },
     can('nutrition.plans.read') && { key: 'plan', label: 'Plan alimenticio' },
-    can('training.routines.read') && { key: 'entrenamiento', label: 'Entrenamiento' },
+    can('training.routines.read') && {
+      key: 'entrenamiento',
+      label: 'Entrenamiento',
+    },
     can('adherence.read') && { key: 'cumplimiento', label: 'Cumplimiento' },
-    can('questionnaires.read') && { key: 'cuestionario', label: 'Cuestionario' },
+    can('questionnaires.read') && {
+      key: 'cuestionario',
+      label: 'Cuestionario',
+    },
     (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) && { key: 'avance', label: 'Avance' },
     can('photos.read') && { key: 'fotos', label: 'Fotos' },
     can('ai.use') && { key: 'ia', label: 'Apoyo IA' },
@@ -156,26 +163,33 @@ export function ClientDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/app/clientes" className="text-sm text-primary hover:underline">
-        ← Clientes
-      </Link>
-      <PageHeader
-        leading={<Initials name={`${c.firstName} ${c.lastName}`} className="size-14 text-lg" />}
-        title={`${c.firstName} ${c.lastName}`}
-        description={`Expediente N.º ${c.code}`}
-        actions={
-          <>
-            <Badge tone={statusTone(c.status)} className="self-center">
-              {CLIENT_STATUS_LABELS[c.status]}
-            </Badge>
+      <section className="relative overflow-hidden rounded-3xl bg-ink p-5 text-ink-foreground sm:p-7">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-primary/40 blur-3xl" />
+        <div className="relative">
+          <Link to="/app/clientes" className="inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink-foreground">
+            <ArrowLeft aria-hidden className="size-4" />
+            Clientes
+          </Link>
+          <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-center">
+            <Initials name={`${c.firstName} ${c.lastName}`} className="size-16 rounded-2xl bg-accent text-2xl text-accent-foreground sm:size-20 sm:text-3xl" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-3xl font-extrabold sm:text-4xl">
+                  {c.firstName} {c.lastName}
+                </h1>
+                <Badge tone={statusTone(c.status)}>{CLIENT_STATUS_LABELS[c.status]}</Badge>
+              </div>
+              <p className="mt-1 text-sm text-ink-muted">{[`Expediente N.º ${c.code}`, age(c.birthDate), c.city].filter(Boolean).join(' · ')}</p>
+            </div>
             {can('clients.write') && !archived && (
-              <Button variant="outline" onClick={() => setEditing(true)}>
+              <Button variant="accent" className="self-start sm:self-center" onClick={() => setEditing(true)}>
+                <Pencil aria-hidden className="size-4" />
                 Editar
               </Button>
             )}
-          </>
-        }
-      />
+          </div>
+        </div>
+      </section>
       {can('records.read') && <FoodAlerts clientId={id} />}
       {!archived && <RecordAlerts clientId={id} />}
       {notice && <Alert tone="info">{notice}</Alert>}
@@ -193,8 +207,10 @@ export function ClientDetailPage() {
               })
             }
             className={cn(
-              'min-h-10 whitespace-nowrap rounded-full px-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              tab === t.key ? 'bg-primary font-semibold text-primary-foreground' : 'bg-card text-muted-foreground ring-1 ring-border hover:text-foreground',
+              'min-h-10 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              tab === t.key
+                ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/25'
+                : 'bg-card text-muted-foreground ring-1 ring-border hover:text-foreground hover:ring-primary/40',
             )}
           >
             {t.label}
@@ -219,9 +235,7 @@ export function ClientDetailPage() {
       {tab === 'cuestionario' && <QuestionnaireSection clientId={id} editable={can('questionnaires.manage') && !archived} />}
       {tab === 'avance' && <ProgressSection clientId={id} />}
       {tab === 'recordatorios' && <RemindersCard clientId={id} editable={!archived} />}
-      {tab === 'citas' && (
-        <ClientAppointmentsSection client={{ id, name: `${c.firstName} ${c.lastName}` }} editable={!archived && c.status !== 'discharged'} />
-      )}
+      {tab === 'citas' && <ClientAppointmentsSection client={{ id, name: `${c.firstName} ${c.lastName}` }} editable={!archived && c.status !== 'discharged'} />}
       {tab === 'plan' && <MealPlansSection clientId={id} editable={can('nutrition.plans.write') && !archived} />}
       {tab === 'entrenamiento' && <RoutinesSection clientId={id} editable={can('training.routines.write') && !archived} />}
       {tab === 'documentos' && (
@@ -239,7 +253,7 @@ export function ClientDetailPage() {
       )}
 
       {tab === 'resumen' && (
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid items-start gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>Datos</CardTitle>
