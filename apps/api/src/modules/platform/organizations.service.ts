@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { OrganizationStatus, PublicOrganization } from '@sn/shared';
 import { ENV, Env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
@@ -147,6 +147,66 @@ export class OrganizationsService {
     if (!org) throw new Error('No se pudo crear la organización.');
     await tx.insert(organizationUsage).values({ organizationId: org.id, usageMonth: sql`date_trunc('month', now())::date` });
     return org;
+  }
+
+  /** Organización por su dirección. Requiere transacción de sistema. */
+  async findBySlug(slug: string): Promise<OrganizationAccessInfo | null> {
+    const [row] = await this.db
+      .tx()
+      .select({
+        id: organizations.id,
+        slug: organizations.slug,
+        name: organizations.name,
+        status: organizations.status,
+        timezone: organizations.timezone,
+        requireMemberMfa: organizations.requireMemberMfa,
+        suspensionReason: organizations.suspensionReason,
+      })
+      .from(organizations)
+      .where(eq(organizations.slug, slug.trim().toLowerCase()))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * Todas las organizaciones, para el proveedor: estado y lo que usan
+   * (profesionales y clientes activos, de los contadores). Son pocas filas;
+   * requiere transacción de sistema.
+   */
+  async listForProvider(): Promise<
+    Array<{ slug: string; name: string; status: OrganizationStatus; suspensionReason: string | null; createdAt: Date; professionals: number; activeClients: number }>
+  > {
+    return this.db
+      .tx()
+      .select({
+        slug: organizations.slug,
+        name: organizations.name,
+        status: organizations.status,
+        suspensionReason: organizations.suspensionReason,
+        createdAt: organizations.createdAt,
+        professionals: sql<number>`coalesce(${organizationUsage.professionals}, 0)`.mapWith(Number),
+        activeClients: sql<number>`coalesce(${organizationUsage.activeClients}, 0)`.mapWith(Number),
+      })
+      .from(organizations)
+      .leftJoin(organizationUsage, eq(organizationUsage.organizationId, organizations.id))
+      .orderBy(asc(organizations.slug));
+  }
+
+  /**
+   * El proveedor suspende o reactiva una organización (D139). Suspender deja
+   * fuera a todo el equipo y a los clientes, sin borrar nada. Requiere
+   * transacción de sistema.
+   */
+  async setSuspended(orgId: string, suspended: boolean, reason?: string): Promise<void> {
+    await this.db
+      .tx()
+      .update(organizations)
+      .set(
+        suspended
+          ? { status: 'suspended', suspendedAt: sql`now()`, suspensionReason: reason?.trim() || null, updatedAt: sql`now()` }
+          : { status: 'active', suspendedAt: null, suspensionReason: null, updatedAt: sql`now()` },
+      )
+      .where(eq(organizations.id, orgId));
   }
 
   /** Exigir o no el segundo factor al equipo. Requiere transacción de sistema (sn_app no escribe organizations). */

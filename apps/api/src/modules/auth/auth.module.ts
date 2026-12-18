@@ -14,6 +14,7 @@ import { InvitationsService } from './invitations.service';
 import { SignupController } from './signup.controller';
 import { SignupService } from './signup.service';
 import { PasswordService } from './password.service';
+import { ProvisioningService } from './provisioning.service';
 import { SessionsService } from './sessions.service';
 import { UsersService } from './users.service';
 
@@ -32,9 +33,10 @@ import { UsersService } from './users.service';
     MfaService,
     SignupService,
     InvitationsService,
+    ProvisioningService,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_INTERCEPTOR, useClass: TenantInterceptor },
   ],
-  exports: [TokenService, UsersService, PasswordService, SessionsService, AuthTokensService, AccessService, MfaService],
+  exports: [TokenService, UsersService, PasswordService, SessionsService, AuthTokensService, AccessService, MfaService, ProvisioningService],
 })
 export class AuthModule {}
