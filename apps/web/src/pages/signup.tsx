@@ -19,7 +19,7 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-/** Registro de una organización nueva con 15 días de prueba gratis. Va en la dirección de la plataforma. */
+/** Registro de una organización nueva, activa y sin prueba (D139). Va en la dirección de la plataforma. */
 export function SignupPage() {
   const form = useForm<SignupInput>({
     resolver: zodResolver(signupSchema),
@@ -65,7 +65,7 @@ export function SignupPage() {
       <PlatformLayout>
         <h1 className="text-xl font-bold">Tu organización está lista</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Tenés 15 días de prueba gratis. Te enviamos un correo para confirmar tu dirección.
+          Te enviamos un correo para confirmar tu dirección.
         </p>
         <p className="mt-4 text-sm">Tu equipo y tus clientes entran por esta dirección. Guardala:</p>
         <p className="mt-1 break-all rounded-md bg-muted px-3 py-2 font-mono text-sm">{url}</p>
@@ -78,8 +78,8 @@ export function SignupPage() {
 
   return (
     <PlatformLayout>
-      <h1 className="text-xl font-bold">Probá gratis 15 días</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Creá el espacio de tu consulta. No pedimos tarjeta.</p>
+      <h1 className="text-xl font-bold">Creá el espacio de tu consulta</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Con estos datos queda lista la dirección para tu equipo y tus clientes.</p>
       <form className="mt-6 space-y-4" noValidate onSubmit={form.handleSubmit((v) => signup.mutate(v))}>
         {signup.error && !Object.keys(fieldErrorsOf(signup.error)).length && <Alert>{signup.error.message}</Alert>}
         <FormField id="organizationName" label="Nombre de la consulta o clínica" error={errors.organizationName?.message}>

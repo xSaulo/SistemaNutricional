@@ -15,8 +15,7 @@
     "db:seed": "tsx src/database/scripts/seed.ts",
     "db:import:foods": "tsx src/database/scripts/import-foods.ts",
     "db:seed:demo": "nest build && node dist/src/database/scripts/seed-demo.js",
-    "push:keys": "tsx src/database/scripts/push-keys.ts",
-    "billing": "nest build && node dist/src/database/scripts/billing.js"
+    "push:keys": "tsx src/database/scripts/push-keys.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",

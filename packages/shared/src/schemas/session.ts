@@ -17,12 +17,6 @@ export interface SessionInfo {
     slug: string;
     name: string;
     status: OrganizationStatus;
-    trialEndsAt: string | null;
-    /**
-     * La prueba terminó o se suspendió por falta de pago: el dueño entra solo a
-     * «Plan y pagos» para ponerse al día (D132). null = acceso normal.
-     */
-    restricted: 'trial_expired' | 'suspended' | null;
   };
   kind: SessionKind;
   /** Perfiles con los que la persona puede entrar a esta organización. */

@@ -29,6 +29,7 @@ import {
   SlotsQuery,
   sentence,
   zonedDateTimeToUtc,
+  organizationAccess,
 } from '@sn/shared';
 import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
@@ -46,7 +47,6 @@ type ServiceRow = typeof services.$inferSelect;
 
 const OPEN: AppointmentStatus[] = ['requested', 'confirmed'];
 /** Organizaciones cuyos clientes reciben recordatorios. */
-const ORG_ACTIVE = new Set(['trial', 'active', 'past_due']);
 const BATCH = 200;
 /** Clientes que piden citas y reciben sus avisos: activos y prospectos (la primera consulta). */
 const CLIENT_CAN_BOOK = new Set(['active', 'prospect']);
@@ -759,7 +759,7 @@ export class AppointmentsService {
         for (const [orgId, orgRows] of byOrg) {
           const org = await this.organizations.getAccessInfo(orgId);
           const tz = org?.timezone ?? 'America/Costa_Rica';
-          const orgOk = !!org && ORG_ACTIVE.has(org.status) && !(org.status === 'trial' && org.trialEndsAt && org.trialEndsAt.getTime() < now.getTime());
+          const orgOk = !!org && organizationAccess(org.status) === 'ok';
           const members = new Map((await this.team.listMembers(orgId)).map((m) => [m.id, fullName(m)]));
           const targets = await this.clients.portalTargets(
             orgId,

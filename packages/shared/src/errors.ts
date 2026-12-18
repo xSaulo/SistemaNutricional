@@ -6,7 +6,6 @@ export const ERROR_CODES = {
   NO_ACCESS_TO_ORGANIZATION: 'no_access_to_organization',
   ORGANIZATION_NOT_FOUND: 'organization_not_found',
   ORGANIZATION_SUSPENDED: 'organization_suspended',
-  TRIAL_EXPIRED: 'trial_expired',
   UNAUTHENTICATED: 'unauthenticated',
   FORBIDDEN: 'forbidden',
   VALIDATION_FAILED: 'validation_failed',

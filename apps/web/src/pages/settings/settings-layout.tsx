@@ -14,7 +14,6 @@ function useSettingsTabs() {
     can('organization.manage') && can('appointments.manage') && { to: 'servicios', label: 'Servicios' },
     can('organization.manage') && { to: 'sitio', label: 'Sitio público' },
     can('organization.manage') && { to: 'seguridad', label: 'Seguridad' },
-    can('billing.manage') && { to: 'plan', label: 'Plan y pagos' },
   ].filter(Boolean) as Array<{ to: string; label: string }>;
 }
 

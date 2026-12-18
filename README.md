@@ -41,7 +41,7 @@ Cuentas de la demostración (contraseña `Demo12345!`):
 | `nutri@demo.test` | Nutricionista |
 | `cliente@demo.test` | Cliente (portal) |
 
-Para probar el registro de una organización nueva con 15 días de prueba, abrí <http://localhost:5173> (la dirección de la plataforma, sin subdominio). La organización nueva queda en `http://<dirección>.localhost:5173`.
+Para probar el registro de una organización nueva (queda activa, sin prueba ni plan), abrí <http://localhost:5173> (la dirección de la plataforma, sin subdominio). La organización nueva queda en `http://<dirección>.localhost:5173`.
 
 Los correos (bienvenida, invitaciones, recuperar contraseña) llegan a Mailpit: <http://localhost:8025>. Los logos subidos se guardan en `apps/api/storage/` (no va al repositorio).
 

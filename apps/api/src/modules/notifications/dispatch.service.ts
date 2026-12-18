@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { NotificationChannel } from '@sn/shared';
+import { NotificationChannel, organizationAccess } from '@sn/shared';
 import { and, eq, getTableColumns, inArray, isNull, sql } from 'drizzle-orm';
 import { ENV, Env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
@@ -10,7 +10,6 @@ import { layout } from '../mail/templates';
 import { OrganizationsService } from '../platform/organizations.service';
 import { NotificationsService } from './notifications.service';
 import { PushService } from './push.service';
-import { BILLING_NOTICE_PREFIX } from '../platform/billing/billing-notices';
 
 /** El aviso con su created_at como texto: Date pierde los microsegundos y la llave de la partición los necesita. */
 type NotificationRow = typeof notifications.$inferSelect & { createdAtRaw: string };
@@ -23,7 +22,6 @@ const MAX_ATTEMPTS = 3;
 const BATCH = 100;
 
 /** Organizaciones que reciben avisos: en prueba vigente o al día. */
-const ORG_ACTIVE = new Set(['trial', 'active', 'past_due']);
 
 interface Outcome {
   channel: NotificationChannel;
@@ -109,11 +107,7 @@ export class DispatchService {
     );
 
     let outcome: Outcome;
-    // Los avisos del cobro salen aunque la organización esté detenida: dicen cómo volver a entrar (D134).
-    const billingNotice = !!n.dedupeKey?.startsWith(BILLING_NOTICE_PREFIX) && ctx.org?.status !== 'cancelled' && ctx.org?.status !== 'archived';
-    const orgOk =
-      ctx.org &&
-      (billingNotice || (ORG_ACTIVE.has(ctx.org.status) && !(ctx.org.status === 'trial' && ctx.org.trialEndsAt && ctx.org.trialEndsAt.getTime() < Date.now())));
+    const orgOk = !!ctx.org && organizationAccess(ctx.org.status) === 'ok';
     if (!ctx.org || !ctx.user || ctx.user.status === 'disabled' || !orgOk) {
       outcome = { channel: 'in_app', status: 'failed', error: 'La cuenta o la organización no reciben avisos.' };
     } else {

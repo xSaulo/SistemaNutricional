@@ -16,6 +16,7 @@ import {
   SiteData,
   siteInputSchema,
   SiteSettings,
+  organizationAccess,
 } from '@sn/shared';
 import type { Request } from 'express';
 import type { z } from 'zod';
@@ -84,11 +85,6 @@ export class LeadsController {
   }
 }
 
-/** Organizaciones que muestran su sitio: las que están en prueba vigente o al día. */
-function siteIsOpen(org: { status: string; trialEndsAt: Date | null }, now = new Date()): boolean {
-  if (org.status === 'trial') return !org.trialEndsAt || org.trialEndsAt > now;
-  return org.status === 'active' || org.status === 'past_due';
-}
 
 /**
  * Sitio público, sin sesión. La organización sale de la dirección (como en
@@ -104,7 +100,7 @@ export class PublicSiteController {
 
   private async organization(req: Request) {
     const org = await this.db.asSystem(() => this.organizations.resolveFromHost(req.hostname));
-    if (!org || !siteIsOpen(org)) throw ApiError.notFound('Esta organización no tiene sitio publicado.');
+    if (!org || organizationAccess(org.status) !== 'ok') throw ApiError.notFound('Esta organización no tiene sitio publicado.');
     return org;
   }
 

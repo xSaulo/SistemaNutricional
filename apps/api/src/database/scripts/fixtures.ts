@@ -15,7 +15,7 @@ export interface PersonInput {
 }
 
 /**
- * Crea (o reutiliza) una organización en prueba con su dueño, un profesional
+ * Crea (o reutiliza) una organización activa con su dueño, un profesional
  * opcional y un cliente con acceso al portal. Lo usan los datos de demostración
  * y las pruebas. Mientras no exista el registro desde la web, es la forma de
  * crear una organización.
@@ -49,7 +49,7 @@ export async function provisionOrganization(
     const ownerId = await ensureUser(input.owner);
     let orgId = found?.id;
     if (!orgId) {
-      orgId = (await orgs.createTrialOrganization({ slug: input.slug, name: input.name, actorUserId: ownerId })).id;
+      orgId = (await orgs.createOrganization({ slug: input.slug, name: input.name })).id;
       await iam.createBaseRoles(orgId);
       await iam.addMember({ orgId, userId: ownerId, roleKey: 'owner', status: 'active' });
     }

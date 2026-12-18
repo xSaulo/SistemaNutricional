@@ -26,6 +26,7 @@ import {
   StoredAnswer,
   type ClientQuestionnaireSummary,
   type QuestionnaireResponseStatus,
+  organizationAccess,
 } from '@sn/shared';
 import { and, asc, desc, eq, inArray, isNull, lte, sql, SQL } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
@@ -705,7 +706,7 @@ export class QuestionnairesService {
            FOR UPDATE SKIP LOCKED`);
         for (const r of res.rows) {
           const org = await this.organizations.getAccessInfo(r.organization_id);
-          if (!org || !['trial', 'active', 'past_due'].includes(org.status)) {
+          if (!org || organizationAccess(org.status) !== 'ok') {
             // Organización suspendida: se corre el horario sin crear nada.
             await tx
               .update(clientQuestionnaireSchedules)

@@ -34,7 +34,6 @@ import { SiteSettingsPage } from './pages/settings/site';
 import { LeadsPage } from './pages/leads';
 import { PublicSitePage } from './pages/public-site';
 import { SecuritySettingsPage } from './pages/settings/security';
-import { BillingSettingsPage } from './pages/settings/billing';
 import { PrintProgressReportPage } from './pages/reports/print-progress';
 import { ReportsPage } from './pages/reports/reports';
 import { QuestionnairesPage } from './pages/questionnaires';
@@ -114,7 +113,6 @@ const router = createBrowserRouter([
           { path: 'servicios', element: guard('organization.manage', <ServicesSettingsPage />) },
           { path: 'sitio', element: guard('organization.manage', <SiteSettingsPage />) },
           { path: 'seguridad', element: guard('organization.manage', <SecuritySettingsPage />) },
-          { path: 'plan', element: guard('billing.manage', <BillingSettingsPage />) },
         ],
       },
     ],

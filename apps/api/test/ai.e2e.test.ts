@@ -80,7 +80,7 @@ describe('IA de apoyo', () => {
   it('sin consentimiento no sale nada y el intento queda registrado', async () => {
     const status = await nutri.get(`/clients/${clientId}/ai/status`);
     expect(status.status).toBe(200);
-    expect(status.body).toEqual({ enabled: true, consent: false, usedThisMonth: 0, monthlyLimit: 20 });
+    expect(status.body).toEqual({ enabled: true, consent: false, usedThisMonth: 0, monthlyLimit: 50 });
 
     const res = await nutri.post(`/clients/${clientId}/ai/progress-summary`, { days: 30 });
     expect(res.status).toBe(409);
@@ -164,7 +164,7 @@ describe('IA de apoyo', () => {
 
   it('al llegar al límite del mes no se llama a la IA', async () => {
     await db(app).asSystem((tx) =>
-      tx.execute(sql`UPDATE organization_usage SET ai_requests_month = 20, usage_month = date_trunc('month', now())::date WHERE organization_id = ${orgId}`),
+      tx.execute(sql`UPDATE organization_usage SET ai_requests_month = 50, usage_month = date_trunc('month', now())::date WHERE organization_id = ${orgId}`),
     );
     const before = provider.requests.length;
     const res = await nutri.post(`/clients/${clientId}/ai/progress-summary`, { days: 30 });

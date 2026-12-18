@@ -82,14 +82,14 @@ erDiagram
 | Tabla | Fase | Para qué |
 |---|---|---|
 | `plans` | 1 | Planes del alquiler: precio, límites, módulos incluidos |
-| `organizations` | 1 | La empresa o profesional que alquila. Estado: prueba, activa, morosa, suspendida, cancelada |
+| `organizations` | 1 | La empresa o profesional que alquila. Nace activa y solo el proveedor la suspende (D139); los estados prueba y morosa ya no se usan |
 | `organization_branding` | 1 | Logo y colores |
 | `organization_usage` | 1 | Contadores para validar límites del plan sin contar filas |
 | `organization_sequences` | 1 | Consecutivos por organización (número de expediente) |
-| `subscriptions`, `subscription_events` | 1 | Suscripción vigente e historia (prueba, suspensión, reactivación) |
+| `subscriptions`, `subscription_events` | 1 | Sin uso desde D139: una organización no tiene suscripción ni plan; se conserva la historia |
 | `platform_staff` | 1 | Administradores del proveedor |
 | `organization_domains` | 3 | Dominios propios |
-| `invoices`, `payments` | 3 | Cobro de mensualidades (SINPE, transferencia, tarjeta) |
+| `invoices`, `payments` | 3 | Sin uso desde D139: el cobro va fuera del sistema; se conserva la historia |
 
 ### Identidad y acceso
 | Tabla | Fase | Para qué |
@@ -360,13 +360,6 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Solicitudes de datos abiertas, por fecha límite | `(due_on, id) > cursor`, solo abiertas | `data_subject_requests_open_idx` (parcial) |
 | Cola de exportaciones del trabajador | pendientes o a medias, la más vieja, `SKIP LOCKED` | `data_export_requests_queue_idx` (parcial) |
 | Citas que necesitan recordatorio | confirmadas sin `reminded_at` en las próximas 24 horas, de a 200 con `SKIP LOCKED` | `appointments_remind_idx` (parcial; 0,2 ms) |
-| «Plan y pagos»: facturas recientes | organización, `(period_start, id)` de la más reciente, 12 | `invoices_org_idx`, solo índice (0,1 ms con 121 000 facturas) |
-| «Plan y pagos»: pagos de esas facturas | `invoice_id IN (...)`, una consulta | `payments_invoice_idx` (0,3 ms) |
-| Facturas de renovación que tocan | suscripciones activas con el período terminando en 7 días, de a 200 con `SKIP LOCKED`, y por cada una si ya tiene factura de ese período | `subscriptions_due_idx` y `invoices_one_per_period_uq` en una subconsulta escalar (3 ms con 5 000 suscripciones y 121 000 facturas; con `NOT EXISTS` el planificador leía la tabla entera, 26 ms y creciendo) |
-| Facturas que vencen | abiertas con `due_date` pasada, de a 200 con `SKIP LOCKED` | `invoices_due_idx` (parcial, solo abiertas y vencidas; 0,07 ms) |
-| Suspender por falta de pago | vencidas hace más de los días de gracia, de suscripciones morosas | `subscriptions_due_idx` y llave de `invoices` (3,2 ms con 100 morosas) |
-| Avisos de fin de prueba | `status = 'trialing'` y `trial_ends_at` en la ventana | `subscriptions_trial_idx` (parcial; 0,02 ms) |
-| Pagos por revisar (proveedor) | `status = 'reported'`, del más viejo | `payments_reported_idx` (parcial; 0,04 ms) |
 
 ### 8.1 Contadores de uso
 
