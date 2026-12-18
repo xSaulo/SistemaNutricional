@@ -18,6 +18,7 @@ import { fieldErrorsOf } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { Loading } from '@/components/loading';
+import { DataPanel, PanelFooter, PanelToolbar } from '@/components/data-panel';
 
 function RequestRow({ r }: { r: DataRequest }) {
   const update = useUpdateDataRequest();
@@ -35,7 +36,7 @@ function RequestRow({ r }: { r: DataRequest }) {
   }
 
   return (
-    <li className="space-y-3 rounded-xl border bg-card p-4 text-sm shadow-sm sm:p-5">
+    <li className="space-y-3 p-4 text-sm sm:p-5">
       <div className="flex flex-wrap items-start gap-3">
         <Initials name={r.clientName ?? 'Cliente'} className={r.overdue ? 'bg-attention text-attention-foreground' : undefined} />
         <div className="min-w-0 flex-1">
@@ -54,12 +55,17 @@ function RequestRow({ r }: { r: DataRequest }) {
         <Badge tone={requestTone(r)}>{r.overdue ? 'Atrasada' : DATA_REQUEST_STATUS_LABELS[r.status]}</Badge>
       </div>
       {r.details && <p className="whitespace-pre-line">{r.details}</p>}
-      {r.resolutionNotes && <p className="whitespace-pre-line rounded-2xl bg-muted px-4 py-3">{r.resolutionNotes}</p>}
+      {r.resolutionNotes && <p className="whitespace-pre-line rounded-lg bg-muted px-4 py-3">{r.resolutionNotes}</p>}
       {update.error && !closing && <Alert>{update.error.message}</Alert>}
       {open && !closing && (
         <div className="flex flex-wrap gap-2">
           {r.status === 'received' && (
-            <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ id: r.id, body: { status: 'in_progress', resolutionNotes: null } })}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={update.isPending}
+              onClick={() => update.mutate({ id: r.id, body: { status: 'in_progress', resolutionNotes: null } })}
+            >
               Marcar en proceso
             </Button>
           )}
@@ -69,7 +75,7 @@ function RequestRow({ r }: { r: DataRequest }) {
         </div>
       )}
       {closing && (
-        <form className="space-y-3 rounded-2xl border bg-muted/40 p-4" onSubmit={close} noValidate>
+        <form className="space-y-3 rounded-lg border bg-muted/40 p-4" onSubmit={close} noValidate>
           <FormField id={`st-${r.id}`} label="Resultado">
             <Select id={`st-${r.id}`} value={status} onChange={(e) => setStatus(e.target.value as 'resolved' | 'rejected')}>
               <option value="resolved">Resuelta</option>
@@ -102,40 +108,47 @@ export function DataRequestsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Solicitudes de datos"
-        description="Lo que piden los clientes sobre sus datos personales. Las abiertas van por fecha límite."
-      />
-      <FilterPills
-        options={[
-          ['open', 'Abiertas'],
-          ['closed', 'Cerradas'],
-        ]}
-        value={state}
-        onChange={setState}
-        label="Qué solicitudes ver"
-      />
-      {list.error && <Alert>{list.error.message}</Alert>}
-      {list.isPending ? (
-        <Loading />
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={ShieldCheck}
-          title={state === 'open' ? 'Sin solicitudes abiertas' : 'Sin solicitudes cerradas'}
-          description="Aquí llegan los pedidos de tus clientes sobre sus datos: verlos, corregirlos o borrarlos."
-        />
-      ) : (
-        <ul className="space-y-3">
-          {items.map((r) => (
-            <RequestRow key={r.id} r={r} />
-          ))}
-        </ul>
-      )}
-      {list.hasNextPage && (
-        <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-          Ver más
-        </Button>
-      )}
+      <PageHeader title="Solicitudes de datos" description="Lo que piden los clientes sobre sus datos personales. Las abiertas van por fecha límite." />
+      <DataPanel label="Solicitudes">
+        <PanelToolbar>
+          <FilterPills
+            options={[
+              ['open', 'Abiertas'],
+              ['closed', 'Cerradas'],
+            ]}
+            value={state}
+            onChange={setState}
+            label="Qué solicitudes ver"
+          />
+        </PanelToolbar>
+        {list.error && <Alert className="m-3">{list.error.message}</Alert>}
+        {list.isPending ? (
+          <Loading className="p-4" />
+        ) : items.length === 0 ? (
+          <EmptyState
+            className="border-0 shadow-none"
+            icon={ShieldCheck}
+            title={state === 'open' ? 'Sin solicitudes abiertas' : 'Sin solicitudes cerradas'}
+            description="Aquí llegan los pedidos de tus clientes sobre sus datos: verlos, corregirlos o borrarlos."
+          />
+        ) : (
+          <ul className="divide-y">
+            {items.map((r) => (
+              <RequestRow key={r.id} r={r} />
+            ))}
+          </ul>
+        )}
+        {items.length > 0 && (
+          <PanelFooter>
+            <span>{items.length === 1 ? '1 solicitud' : `${items.length} solicitudes`}</span>
+            {list.hasNextPage && (
+              <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+                Ver más
+              </Button>
+            )}
+          </PanelFooter>
+        )}
+      </DataPanel>
     </div>
   );
 }

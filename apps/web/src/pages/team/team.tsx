@@ -8,6 +8,8 @@ import { Initials } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Loading } from '@/components/loading';
+import { DataPanel, PanelColumns, PanelFooter } from '@/components/data-panel';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/auth/permissions';
@@ -67,67 +69,81 @@ export function TeamPage() {
         />
       )}
       {members.error && <Alert>{members.error.message}</Alert>}
-      <ul className="grid gap-3 md:grid-cols-2">
-        {members.data?.map((m) => {
-          const isMe = m.id === session.membership?.id;
-          return (
-            <li key={m.id} className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
-              <div className="flex items-start gap-3">
-              <Initials name={memberName(m)} className={cn('size-12 text-lg', m.status === 'active' ? 'bg-primary text-primary-foreground' : undefined)} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-lg font-bold">
-                  {memberName(m)} {isMe && <span className="text-sm text-muted-foreground">(vos)</span>}
-                </p>
-                <p className="truncate text-sm text-muted-foreground">
-                  {m.email}
-                  {m.professionalTitle ? ` · ${m.professionalTitle}` : ''}
-                </p>
-              </div>
-              <Badge tone={m.status === 'active' ? 'success' : m.status === 'invited' ? 'accent' : 'danger'} className="shrink-0">
-                {STATUS_LABEL[m.status]}
-              </Badge>
-              </div>
-              {manage && !isMe && roles.data ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Select
-                    aria-label={`Rol de ${memberName(m)}`}
-                    className="h-9 w-full sm:w-44"
-                    value={m.role.id}
-                    disabled={update.isPending}
-                    onChange={(e) => update.mutate({ id: m.id, roleId: e.target.value })}
-                  >
-                    {roles.data
-                      .filter((r) => r.key !== 'owner' || session.membership?.roleKey === 'owner' || r.id === m.role.id)
-                      .map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                  </Select>
-                  {m.status === 'invited' && (
-                    <Button size="sm" variant="ghost" disabled={resend.isPending} onClick={() => resend.mutate(m.id)}>
-                      Reenviar
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={update.isPending}
-                    onClick={() => {
-                      if (m.status === 'disabled') update.mutate({ id: m.id, status: 'active' });
-                      else if (window.confirm(`¿Desactivar a ${memberName(m)}? Pierde el acceso de inmediato.`)) update.mutate({ id: m.id, status: 'disabled' });
-                    }}
-                  >
-                    {m.status === 'disabled' ? 'Reactivar' : 'Desactivar'}
-                  </Button>
+      <DataPanel label="Equipo">
+        <PanelColumns cols="md:grid-cols-[minmax(0,1fr)_8rem_minmax(0,16rem)]">
+          <span>Persona</span>
+          <span>Estado</span>
+          <span>Rol</span>
+        </PanelColumns>
+        {members.isPending && <Loading className="p-4" />}
+        <ul className="divide-y">
+          {members.data?.map((m) => {
+            const isMe = m.id === session.membership?.id;
+            return (
+              <li key={m.id} className="grid gap-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,1fr)_8rem_minmax(0,16rem)] md:items-center md:gap-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Initials name={memberName(m)} className={cn('size-10', m.status === 'active' ? 'bg-primary text-primary-foreground' : undefined)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">
+                      {memberName(m)} {isMe && <span className="text-sm font-normal text-muted-foreground">(vos)</span>}
+                    </p>
+                    <p className="truncate text-sm text-muted-foreground">
+                      {m.email}
+                      {m.professionalTitle ? ` · ${m.professionalTitle}` : ''}
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <span className="self-start rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-secondary-foreground">{m.role.name}</span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                <div>
+                  <Badge tone={m.status === 'active' ? 'success' : m.status === 'invited' ? 'warning' : 'danger'}>{STATUS_LABEL[m.status]}</Badge>
+                </div>
+                {manage && !isMe && roles.data ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      aria-label={`Rol de ${memberName(m)}`}
+                      className="h-9 w-full sm:w-40"
+                      value={m.role.id}
+                      disabled={update.isPending}
+                      onChange={(e) => update.mutate({ id: m.id, roleId: e.target.value })}
+                    >
+                      {roles.data
+                        .filter((r) => r.key !== 'owner' || session.membership?.roleKey === 'owner' || r.id === m.role.id)
+                        .map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                    </Select>
+                    {m.status === 'invited' && (
+                      <Button size="sm" variant="ghost" disabled={resend.isPending} onClick={() => resend.mutate(m.id)}>
+                        Reenviar
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={update.isPending}
+                      onClick={() => {
+                        if (m.status === 'disabled') update.mutate({ id: m.id, status: 'active' });
+                        else if (window.confirm(`¿Desactivar a ${memberName(m)}? Pierde el acceso de inmediato.`))
+                          update.mutate({ id: m.id, status: 'disabled' });
+                      }}
+                    >
+                      {m.status === 'disabled' ? 'Reactivar' : 'Desactivar'}
+                    </Button>
+                  </div>
+                ) : (
+                  <span className="text-sm font-medium">{m.role.name}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {members.data && (
+          <PanelFooter>
+            <span>{members.data.length === 1 ? '1 persona' : `${members.data.length} personas`}</span>
+          </PanelFooter>
+        )}
+      </DataPanel>
     </div>
   );
 }
@@ -135,14 +151,26 @@ export function TeamPage() {
 function InviteForm({ roles, canGrantOwner, onDone }: { roles: RoleSummary[]; canGrantOwner: boolean; onDone: (email?: string) => void }) {
   const specialties = useQuery({ queryKey: ['specialties'], queryFn: () => api<Specialty[]>('/specialties'), staleTime: Infinity });
   const choices = roles.filter((r) => r.key !== 'owner' || canGrantOwner);
-  const [v, setV] = useState({ email: '', firstName: '', lastName: '', roleId: choices.find((r) => r.key === 'nutritionist')?.id ?? choices[0]?.id ?? '', specialtyCode: '', professionalTitle: '' });
+  const [v, setV] = useState({
+    email: '',
+    firstName: '',
+    lastName: '',
+    roleId: choices.find((r) => r.key === 'nutritionist')?.id ?? choices[0]?.id ?? '',
+    specialtyCode: '',
+    professionalTitle: '',
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const invite = useMutation({
     mutationFn: (input: InviteMemberInput) => api<{ membershipId: string }>('/members/invitations', { method: 'POST', body: input }),
     onSuccess: (_r, input) => onDone(input.email),
     onError: (err) => setErrors(fieldErrorsOf(err)),
   });
-  const field = (key: keyof typeof v) => ({ id: `inv-${key}`, value: v[key], 'aria-invalid': !!errors[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [key]: e.target.value }) });
+  const field = (key: keyof typeof v) => ({
+    id: `inv-${key}`,
+    value: v[key],
+    'aria-invalid': !!errors[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [key]: e.target.value }),
+  });
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
