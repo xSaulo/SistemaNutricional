@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Permission } from '@sn/shared';
 import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router';
+import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
 import { FullPageMessage } from './components/full-page-message';
 import { RequireSession } from './features/auth/require-session';
 import { OrganizationProvider } from './features/organization/organization';
@@ -29,6 +29,9 @@ import { GuideEditPage, GuidesPage, GuideViewPage } from './pages/guides/guides'
 import { AgendaPage } from './pages/agenda/agenda';
 import { AvailabilityPage } from './pages/agenda/availability';
 import { ServicesSettingsPage } from './pages/settings/services';
+import { SiteSettingsPage } from './pages/settings/site';
+import { LeadsPage } from './pages/leads';
+import { PublicSitePage } from './pages/public-site';
 import { SecuritySettingsPage } from './pages/settings/security';
 import { PrintProgressReportPage } from './pages/reports/print-progress';
 import { ReportsPage } from './pages/reports/reports';
@@ -61,7 +64,7 @@ const queryClient = new QueryClient({
 const guard = (permission: Permission, page: ReactNode) => <RequirePermission permission={permission}>{page}</RequirePermission>;
 
 const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/ingresar" replace /> },
+  { path: '/', element: <PublicSitePage /> },
   { path: '/ingresar', element: <LoginPage /> },
   { path: '/recuperar', element: <ForgotPasswordPage /> },
   { path: '/restablecer', element: <ResetPasswordPage /> },
@@ -93,6 +96,7 @@ const router = createBrowserRouter([
       { path: 'guias/:id', element: <GuideViewPage /> },
       { path: 'guias/:id/editar', element: guard('learning.manage', <GuideEditPage />) },
       { path: 'solicitudes', element: guard('privacy.manage', <DataRequestsPage />) },
+      { path: 'interesados', element: guard('leads.manage', <LeadsPage />) },
       { path: 'equipo', element: guard('members.read', <TeamPage />) },
       { path: 'avisos', element: <NotificationsPage portal={false} /> },
       { path: 'cuenta', element: <AccountPage /> },
@@ -106,6 +110,7 @@ const router = createBrowserRouter([
           { path: 'campos', element: guard('organization.manage', <CustomFieldsSettingsPage />) },
           { path: 'consentimientos', element: guard('organization.manage', <ConsentsSettingsPage />) },
           { path: 'servicios', element: guard('organization.manage', <ServicesSettingsPage />) },
+          { path: 'sitio', element: guard('organization.manage', <SiteSettingsPage />) },
           { path: 'seguridad', element: guard('organization.manage', <SecuritySettingsPage />) },
         ],
       },

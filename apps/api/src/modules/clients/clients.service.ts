@@ -445,7 +445,8 @@ export class ClientsService {
     return { nationalIdEnc: this.crypto.encrypt(value), nationalIdHash: hash };
   }
 
-  async create(actor: Actor, input: ClientCreateInput): Promise<ClientDetail> {
+  /** `origin.source` dice de dónde llegó el cliente (por ejemplo, una solicitud del sitio público). */
+  async create(actor: Actor, input: ClientCreateInput, origin?: { source: 'public_site' }): Promise<ClientDetail> {
     const seesAll = actor.permissions.has('clients.all');
     // Sin clients.all, quien crea el cliente queda como su profesional principal (si no, dejaría de verlo).
     const primary = seesAll ? (input.primaryMembershipId ?? actor.membershipId ?? null) : actor.membershipId;
@@ -475,6 +476,7 @@ export class ClientsService {
               occupation: input.occupation ?? null,
               emergencyContact: input.emergencyContact ?? null,
               status: input.status ?? 'active',
+              source: origin?.source ?? 'manual',
               primaryMembershipId: primary,
               tags: input.tags ?? [],
               customFields,

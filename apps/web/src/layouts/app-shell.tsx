@@ -9,6 +9,7 @@ import { NotificationBell } from '@/features/notifications/bell';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
 import { useUnreadMessages } from '@/features/messaging/queries';
 import { useDataRequestCount } from '@/features/privacy/queries';
+import { useNewLeadCount } from '@/features/site/queries';
 import { ProfileSwitcher } from './profile-switcher';
 
 /** Marco del panel del equipo (nutricionistas, entrenadores, asistentes). */
@@ -20,6 +21,7 @@ export function AppShell() {
   const can = useCan();
   const requests = useDataRequestCount(can('privacy.manage'));
   const unread = useUnreadMessages(false, can('messages.manage'));
+  const newLeads = useNewLeadCount(can('leads.manage'));
   const nav = [
     { to: '/app', label: 'Inicio', end: true, show: true },
     { to: '/app/clientes', label: 'Clientes', show: can('clients.read') },
@@ -30,6 +32,7 @@ export function AppShell() {
     { to: '/app/ejercicios', label: 'Ejercicios', show: can('training.routines.read') },
     { to: '/app/cuestionarios', label: 'Cuestionarios', show: can('questionnaires.read') },
     { to: '/app/agenda', label: 'Agenda', show: can('appointments.manage') },
+    { to: '/app/interesados', label: 'Interesados', show: can('leads.manage'), count: newLeads.data },
     { to: '/app/guias', label: 'Guías', show: true },
     { to: '/app/reportes', label: 'Reportes', show: can('clients.read') && (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) },
     { to: '/app/solicitudes', label: 'Solicitudes', show: can('privacy.manage'), count: requests.data?.open },
@@ -83,7 +86,7 @@ export function AppShell() {
             >
               {n.label}
               {'count' in n && !!n.count && (
-                <span className="ml-1.5 rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={n.to === '/app/mensajes' ? `${n.count} sin leer` : `${n.count} abiertas`}>
+                <span className="ml-1.5 rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={n.to === '/app/mensajes' ? `${n.count} sin leer` : n.to === '/app/interesados' ? `${n.count} nuevas` : `${n.count} abiertas`}>
                   {n.count > 99 ? '99+' : n.count}
                 </span>
               )}

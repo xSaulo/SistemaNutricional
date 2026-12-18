@@ -12,6 +12,7 @@ import { DispatchService } from './modules/notifications/dispatch.service';
 import { PrivacyService } from './modules/privacy/privacy.service';
 import { QuestionnairesService } from './modules/questionnaires/questionnaires.service';
 import { RemindersService } from './modules/reminders/reminders.service';
+import { SiteService } from './modules/site/site.service';
 
 /** Cada minuto: cuestionarios, recordatorios, citas y exportaciones de datos, y luego el envío de avisos. */
 const MINUTE_QUEUE = 'cada-minuto';
@@ -37,6 +38,7 @@ async function main(): Promise<void> {
   const dispatch = app.get(DispatchService);
   const partitions = app.get(PartitionsService);
   const privacy = app.get(PrivacyService);
+  const site = app.get(SiteService);
 
   const pool = new Pool({ connectionString: env.DATABASE_URL, max: env.JOBS_POOL_MAX, options: '-c role=sn_system' });
   const boss = new PgBoss({ db: { executeSql: (text: string, values?: unknown[]) => pool.query(text, values) }, schema: 'pgboss', createSchema: false });
@@ -72,6 +74,8 @@ async function main(): Promise<void> {
     await partitions.ensure();
     const expired = await privacy.expireExports();
     if (expired) logger.log(`exportaciones vencidas: ${expired}`);
+    const purged = await site.purgeStale();
+    if (purged) logger.log(`solicitudes del sitio borradas: ${purged}`);
   });
 
   logger.log('Listo: cuestionarios, recordatorios, citas, exportaciones y avisos cada minuto.');

@@ -12,6 +12,7 @@ function useSettingsTabs() {
     can('organization.manage') && { to: 'campos', label: 'Campos del expediente' },
     can('organization.manage') && can('consents.manage') && { to: 'consentimientos', label: 'Consentimientos' },
     can('organization.manage') && can('appointments.manage') && { to: 'servicios', label: 'Servicios' },
+    can('organization.manage') && { to: 'sitio', label: 'Sitio público' },
     can('organization.manage') && { to: 'seguridad', label: 'Seguridad' },
   ].filter(Boolean) as Array<{ to: string; label: string }>;
 }
