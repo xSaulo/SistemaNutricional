@@ -22,7 +22,7 @@ import {
 import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ACCESS_COOKIE, clearSessionCookies, REFRESH_COOKIE, setSessionCookies } from '../../common/auth/cookies';
-import { CurrentActor, NoTenantTransaction, Public } from '../../common/auth/decorators';
+import { AllowRestricted, CurrentActor, NoTenantTransaction, Public } from '../../common/auth/decorators';
 import { TokenService } from '../../common/auth/token.service';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
@@ -127,6 +127,7 @@ export class AuthController {
   }
 
   /** Quién soy, con qué perfil y qué puedo hacer. Verificado en esta misma petición. */
+  @AllowRestricted()
   @Get('me')
   me(@Req() req: Request, @CurrentActor() actor: Actor): SessionInfo {
     return this.access.toSessionInfo(req.accessGrant!, actor.kind);

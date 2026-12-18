@@ -12,10 +12,13 @@ import { DispatchService } from './modules/notifications/dispatch.service';
 import { PrivacyService } from './modules/privacy/privacy.service';
 import { QuestionnairesService } from './modules/questionnaires/questionnaires.service';
 import { RemindersService } from './modules/reminders/reminders.service';
+import { BillingService } from './modules/platform/billing/billing.service';
 import { SiteService } from './modules/site/site.service';
 
 /** Cada minuto: cuestionarios, recordatorios, citas y exportaciones de datos, y luego el envío de avisos. */
 const MINUTE_QUEUE = 'cada-minuto';
+/** Cada hora: cobro de la mensualidad (fin de prueba, facturas, vencidas y suspensión). */
+const HOURLY_QUEUE = 'cada-hora';
 /** Una vez al día: particiones mensuales que vienen y exportaciones vencidas. */
 const DAILY_QUEUE = 'cada-dia';
 
@@ -39,6 +42,7 @@ async function main(): Promise<void> {
   const partitions = app.get(PartitionsService);
   const privacy = app.get(PrivacyService);
   const site = app.get(SiteService);
+  const billing = app.get(BillingService);
 
   const pool = new Pool({ connectionString: env.DATABASE_URL, max: env.JOBS_POOL_MAX, options: '-c role=sn_system' });
   const boss = new PgBoss({ db: { executeSql: (text: string, values?: unknown[]) => pool.query(text, values) }, schema: 'pgboss', createSchema: false });
@@ -47,8 +51,10 @@ async function main(): Promise<void> {
 
   // Una sola corrida a la vez por cola: si una vuelta tarda más de un minuto, la siguiente espera.
   await boss.createQueue(MINUTE_QUEUE, { policy: 'exclusive', retryLimit: 0, expireInSeconds: 15 * 60 });
+  await boss.createQueue(HOURLY_QUEUE, { policy: 'exclusive', retryLimit: 1, expireInSeconds: 15 * 60 });
   await boss.createQueue(DAILY_QUEUE, { policy: 'exclusive', retryLimit: 2, expireInSeconds: 15 * 60 });
   await boss.schedule(MINUTE_QUEUE, '* * * * *');
+  await boss.schedule(HOURLY_QUEUE, '7 * * * *');
   await boss.schedule(DAILY_QUEUE, '15 3 * * *');
 
   await boss.work(MINUTE_QUEUE, async () => {
@@ -70,6 +76,13 @@ async function main(): Promise<void> {
       }
     }
   });
+  await boss.work(HOURLY_QUEUE, async () => {
+    if (!billing.enabled) return;
+    const r = await billing.runCycle();
+    if (r.trialNotices || r.invoicesIssued || r.overdue || r.suspended) {
+      logger.log(`cobro: ${r.trialNotices} avisos de prueba, ${r.invoicesIssued} facturas, ${r.overdue} vencidas, ${r.suspended} suspendidas`);
+    }
+  });
   await boss.work(DAILY_QUEUE, async () => {
     await partitions.ensure();
     const expired = await privacy.expireExports();
@@ -78,7 +91,7 @@ async function main(): Promise<void> {
     if (purged) logger.log(`solicitudes del sitio borradas: ${purged}`);
   });
 
-  logger.log('Listo: cuestionarios, recordatorios, citas, exportaciones y avisos cada minuto.');
+  logger.log('Listo: cuestionarios, recordatorios, citas, exportaciones y avisos cada minuto; cobro cada hora.');
 
   let stopping = false;
   const stop = async (signal: string) => {

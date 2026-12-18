@@ -10,6 +10,7 @@ import { layout } from '../mail/templates';
 import { OrganizationsService } from '../platform/organizations.service';
 import { NotificationsService } from './notifications.service';
 import { PushService } from './push.service';
+import { BILLING_NOTICE_PREFIX } from '../platform/billing/billing-notices';
 
 /** El aviso con su created_at como texto: Date pierde los microsegundos y la llave de la partición los necesita. */
 type NotificationRow = typeof notifications.$inferSelect & { createdAtRaw: string };
@@ -108,7 +109,11 @@ export class DispatchService {
     );
 
     let outcome: Outcome;
-    const orgOk = ctx.org && ORG_ACTIVE.has(ctx.org.status) && !(ctx.org.status === 'trial' && ctx.org.trialEndsAt && ctx.org.trialEndsAt.getTime() < Date.now());
+    // Los avisos del cobro salen aunque la organización esté detenida: dicen cómo volver a entrar (D134).
+    const billingNotice = !!n.dedupeKey?.startsWith(BILLING_NOTICE_PREFIX) && ctx.org?.status !== 'cancelled' && ctx.org?.status !== 'archived';
+    const orgOk =
+      ctx.org &&
+      (billingNotice || (ORG_ACTIVE.has(ctx.org.status) && !(ctx.org.status === 'trial' && ctx.org.trialEndsAt && ctx.org.trialEndsAt.getTime() < Date.now())));
     if (!ctx.org || !ctx.user || ctx.user.status === 'disabled' || !orgOk) {
       outcome = { channel: 'in_app', status: 'failed', error: 'La cuenta o la organización no reciben avisos.' };
     } else {

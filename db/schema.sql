@@ -251,6 +251,7 @@ CREATE TABLE subscriptions (
   cancelled_at          timestamptz,
   external_ref          text,
   notes                 text,
+  next_plan_id          uuid REFERENCES plans(id),   -- fase 3: plan que cobra la próxima renovación (D131)
   created_at            timestamptz NOT NULL DEFAULT now(),
   updated_at            timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id)
@@ -1720,45 +1721,71 @@ CREATE TABLE ai_summaries (
 COMMENT ON TABLE ai_summaries IS 'Fase 3. Resúmenes de apoyo generados por IA. Son borradores que el profesional revisa; no diagnostican.';
 CREATE INDEX ai_summaries_client_idx ON ai_summaries (organization_id, client_id, created_at DESC, id DESC);
 
+-- Consecutivo de facturas de la plataforma (SN-2026-000001). Es uno solo para
+-- todas las organizaciones porque la factura la emite el proveedor.
+CREATE SEQUENCE invoice_number_seq;
+
 CREATE TABLE invoices (
   organization_id  uuid NOT NULL REFERENCES organizations(id),
   id               uuid NOT NULL DEFAULT app.uuid_v7(),
   subscription_id  uuid NOT NULL,
-  number           text NOT NULL,
+  plan_id          uuid NOT NULL REFERENCES plans(id),
+  number           text NOT NULL UNIQUE,
   period_start     date NOT NULL,
-  period_end       date NOT NULL,
-  amount           numeric(12,2) NOT NULL,
+  period_end       date NOT NULL CHECK (period_end >= period_start),
+  amount           numeric(12,2) NOT NULL CHECK (amount >= 0),
   currency         char(3) NOT NULL,
-  status           text NOT NULL DEFAULT 'open' CHECK (status IN ('draft','open','paid','overdue','void')),
+  status           text NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','overdue','void')),
   due_date         date NOT NULL,
-  issued_at        timestamptz,
+  issued_at        timestamptz NOT NULL DEFAULT now(),
   paid_at          timestamptz,
-  external_ref     text,                          -- comprobante electrónico de Hacienda, pasarela de pago
+  voided_at        timestamptz,
+  external_ref     text,                          -- comprobante electrónico de Hacienda o referencia de la pasarela
   created_at       timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
-  UNIQUE (number),
-  FOREIGN KEY (organization_id, subscription_id) REFERENCES subscriptions(organization_id, id)
+  FOREIGN KEY (organization_id, subscription_id) REFERENCES subscriptions(organization_id, id),
+  CHECK (status <> 'paid' OR paid_at IS NOT NULL),
+  CHECK (status <> 'void' OR voided_at IS NOT NULL)
 );
-COMMENT ON TABLE invoices IS 'Fase 3. Cobros de la mensualidad al cliente del alquiler.';
-CREATE INDEX invoices_due_idx ON invoices (status, due_date);
+COMMENT ON TABLE invoices IS 'Fase 3. Cobros de la mensualidad a la organización. La suscripción toma el plan de la factura al quedar pagada.';
+-- El trabajador busca las que vencen y las que llevan días vencidas sin recorrer las pagadas.
+CREATE INDEX invoices_due_idx ON invoices (due_date) WHERE status IN ('open','overdue');
+-- Lista del dueño: las más recientes primero.
+CREATE INDEX invoices_org_idx ON invoices (organization_id, period_start DESC, id DESC);
+-- Una sola factura vigente por período: la renovación no se crea dos veces.
+CREATE UNIQUE INDEX invoices_one_per_period_uq ON invoices (organization_id, subscription_id, period_start)
+  WHERE status <> 'void';
+
 
 CREATE TABLE payments (
-  organization_id  uuid NOT NULL,
-  id               uuid NOT NULL DEFAULT app.uuid_v7(),
-  invoice_id       uuid NOT NULL,
-  amount           numeric(12,2) NOT NULL,
-  currency         char(3) NOT NULL,
-  method           text NOT NULL CHECK (method IN ('sinpe','bank_transfer','card','cash','other')),
-  paid_at          timestamptz NOT NULL,
-  reference        text,
-  proof_file_id    uuid,
-  recorded_by      uuid,
-  created_at       timestamptz NOT NULL DEFAULT now(),
+  organization_id   uuid NOT NULL,
+  id                uuid NOT NULL DEFAULT app.uuid_v7(),
+  invoice_id        uuid NOT NULL,
+  amount            numeric(12,2) NOT NULL CHECK (amount > 0),
+  currency          char(3) NOT NULL,
+  method            text NOT NULL CHECK (method IN ('sinpe','bank_transfer','card','cash','other')),
+  gateway           text NOT NULL DEFAULT 'manual',
+  paid_on           date NOT NULL,
+  reference         text NOT NULL CHECK (char_length(reference) BETWEEN 1 AND 120),
+  status            text NOT NULL DEFAULT 'reported' CHECK (status IN ('reported','confirmed','rejected')),
+  reported_by       uuid REFERENCES users(id),
+  reviewed_at       timestamptz,
+  rejection_reason  text CHECK (char_length(rejection_reason) <= 300),
+  created_at        timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
-  FOREIGN KEY (organization_id, invoice_id) REFERENCES invoices(organization_id, id)
+  FOREIGN KEY (organization_id, invoice_id) REFERENCES invoices(organization_id, id),
+  CHECK (status = 'reported' OR reviewed_at IS NOT NULL),
+  CHECK (status <> 'rejected' OR rejection_reason IS NOT NULL)
 );
-COMMENT ON TABLE payments IS 'Fase 3. Pagos recibidos (SINPE, transferencia, tarjeta).';
-CREATE INDEX payments_invoice_idx ON payments (organization_id, invoice_id);
+COMMENT ON TABLE payments IS 'Fase 3. Pagos de las facturas: reportados por el dueño (SINPE, transferencia) y confirmados por el proveedor, o confirmados por la pasarela.';
+CREATE INDEX payments_invoice_idx ON payments (organization_id, invoice_id, created_at);
+-- Lista del proveedor: pagos por revisar, del más viejo al más nuevo.
+CREATE INDEX payments_reported_idx ON payments (created_at) WHERE status = 'reported';
+
+CREATE TRIGGER payments_audit AFTER INSERT OR UPDATE OR DELETE ON payments
+  FOR EACH ROW EXECUTE FUNCTION app.audit_row_change();
+CREATE TRIGGER invoices_audit AFTER INSERT OR UPDATE OR DELETE ON invoices
+  FOR EACH ROW EXECUTE FUNCTION app.audit_row_change();
 
 -- #############################################################################
 -- 13. AUDITORÍA (bitácora de cambios y accesos)
@@ -2072,6 +2099,7 @@ GRANT USAGE ON SCHEMA public, app TO sn_app, sn_system;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA app TO sn_app, sn_system;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sn_system;
+GRANT USAGE ON SEQUENCE invoice_number_seq TO sn_system;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sn_app;
 -- Credenciales: solo el módulo de autenticación (sn_system).
@@ -2079,6 +2107,8 @@ REVOKE ALL ON user_sessions, auth_tokens, user_mfa_factors, user_mfa_recovery_co
 -- Datos de la plataforma: la organización los lee, solo el proveedor los cambia.
 REVOKE INSERT, UPDATE, DELETE ON plans, organizations, subscriptions, subscription_events, organization_usage,
   invoices, payments, specialties, muscle_groups FROM sn_app;
+-- El dueño reporta un pago (D129); el estado, la revisión y la pasarela no le pertenecen.
+GRANT INSERT (organization_id, invoice_id, amount, currency, method, paid_on, reference, reported_by) ON payments TO sn_app;
 -- La bitácora es de solo inserción.
 REVOKE UPDATE, DELETE ON audit_log FROM sn_app;
 -- users: sin password_hash ni campos de seguridad.

@@ -32,3 +32,11 @@ export const CurrentActor = createParamDecorator((_: unknown, ctx: ExecutionCont
  */
 export const NO_TENANT_TX = 'sn:noTenantTx';
 export const NoTenantTransaction = () => SetMetadata(NO_TENANT_TX, true);
+
+/**
+ * La ruta sirve aunque la organización esté detenida por la prueba o por
+ * falta de pago, para que el dueño pueda ponerse al día (D132). Sin este
+ * decorador, una sesión así recibe el mismo error de siempre.
+ */
+export const ALLOW_RESTRICTED = 'sn:allowRestricted';
+export const AllowRestricted = () => SetMetadata(ALLOW_RESTRICTED, true);

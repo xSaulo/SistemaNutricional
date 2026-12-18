@@ -39,7 +39,7 @@ function denialError(denial: AccessDenial): ApiError {
     case 'suspended':
       return new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.ORGANIZATION_SUSPENDED, 'El acceso a esta organización está suspendido. Escribinos para reactivarlo.');
     case 'trial_expired':
-      return new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.TRIAL_EXPIRED, 'La prueba gratis de esta organización terminó. Escribinos para continuar.');
+      return new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.TRIAL_EXPIRED, 'La prueba gratis de esta organización terminó. Quien la administra puede elegir un plan al ingresar.');
     case 'user_inactive':
       return new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.ACCOUNT_DISABLED, 'Tu cuenta está desactivada.');
     case 'organization_missing':
