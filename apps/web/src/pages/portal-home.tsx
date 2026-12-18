@@ -23,7 +23,7 @@ export function PortalHomePage() {
     <div className="space-y-4">
       <div>
         <p className="text-sm font-medium text-muted-foreground first-letter:uppercase">{todayText}</p>
-        <h1 className="text-3xl font-extrabold tracking-tight">Hola, {session.user.firstName}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Hola, {session.user.firstName}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Marcá lo que vas cumpliendo de tu plan.{' '}
           <Link to="/portal/guias" className="font-semibold text-primary hover:underline">
@@ -39,7 +39,7 @@ export function PortalHomePage() {
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex items-baseline justify-between gap-2 text-sm">
               <p className="font-semibold">Tus últimos 7 días</p>
-              <p className="font-display text-lg font-extrabold tabular-nums text-accent">{formatNumber(week.data.averagePct, 0)} %</p>
+              <p className="font-display text-lg font-bold tabular-nums text-accent">{formatNumber(week.data.averagePct, 0)} %</p>
             </div>
             <div
               className="h-2 overflow-hidden rounded-full bg-ink-3"

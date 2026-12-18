@@ -37,7 +37,7 @@ function Inbox() {
   if (inbox.error) return <Alert>{inbox.error.message}</Alert>;
   if (items.length === 0) return <EmptyState icon={BellOff} title="Todo al día" description="Aquí te avisamos de mensajes, cuestionarios y citas nuevas." />;
   return (
-    <section className="overflow-hidden rounded-3xl border bg-card shadow-sm" aria-label="Avisos">
+    <section className="overflow-hidden rounded-xl border bg-card shadow-sm" aria-label="Avisos">
       <ul className="divide-y">
         {items.map((n) => {
           const Icon = CATEGORY_ICON[n.category] ?? Info;

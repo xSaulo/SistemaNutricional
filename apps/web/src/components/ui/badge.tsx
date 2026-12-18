@@ -6,13 +6,15 @@ const TONES = {
   primary: 'bg-secondary text-secondary-foreground',
   /** Pendiente o a medio camino (borrador, por confirmar). */
   accent: 'bg-warning-soft text-warning-soft-foreground',
-  /** Logro: lima suave. */
+  /** Logro: verde suave. */
   success: 'bg-accent-soft text-accent-soft-foreground',
   attention: 'bg-attention-soft text-attention-soft-foreground',
   warning: 'bg-warning-soft text-warning-soft-foreground',
   danger: 'bg-destructive/10 text-destructive',
+  info: 'bg-info-soft text-info-soft-foreground',
+  violet: 'bg-violet-soft text-violet-soft-foreground',
 } as const;
 
 export function Badge({ className, tone = 'neutral', ...props }: HTMLAttributes<HTMLSpanElement> & { tone?: keyof typeof TONES }) {
-  return <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold', TONES[tone], className)} {...props} />;
+  return <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium', TONES[tone], className)} {...props} />;
 }

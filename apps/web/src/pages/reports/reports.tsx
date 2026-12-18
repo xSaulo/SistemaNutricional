@@ -35,7 +35,7 @@ function AdherenceCell({ a }: { a: NonNullable<ClientReportRow['adherence']> }) 
   return (
     <>
       <span className="flex items-center gap-3">
-        <span className="font-display text-lg font-extrabold tabular-nums">{formatNumber(a.averagePct ?? 0, 0)} %</span>
+        <span className="font-display text-lg font-bold tabular-nums">{formatNumber(a.averagePct ?? 0, 0)} %</span>
         <span className="h-2 w-24 overflow-hidden rounded-full bg-muted" aria-hidden>
           <span
             className={cn('block h-full rounded-full', (a.averagePct ?? 0) >= 80 ? 'bg-accent' : (a.averagePct ?? 0) >= 50 ? 'bg-primary' : 'bg-attention')}
@@ -106,7 +106,7 @@ export function ReportsPage() {
         onChange={(v) => setDays(Number(v))}
         label="Período"
       />
-      <div className="flex flex-col gap-3 rounded-3xl border bg-card p-3 shadow-sm lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm lg:flex-row lg:items-center">
         <Input type="search" placeholder="Buscar por nombre, número o correo" aria-label="Buscar clientes" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Select aria-label="Estado" className="lg:w-48" value={status} onChange={(e) => setStatus(e.target.value)}>
           {STATUS.map(([value, label]) => (
@@ -129,7 +129,7 @@ export function ReportsPage() {
       ) : items.length === 0 ? (
         <EmptyState icon={BarChart3} title={q ? 'Sin resultados' : 'Sin clientes aquí'} description={q ? 'No hay clientes que coincidan con la búsqueda.' : 'Cuando tengas clientes en seguimiento, su avance aparece aquí.'} />
       ) : (
-        <div className="overflow-x-auto rounded-3xl border bg-card shadow-sm">
+        <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
           <table className="w-full min-w-[40rem] text-sm">
             <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>

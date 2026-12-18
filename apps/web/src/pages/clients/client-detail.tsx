@@ -163,7 +163,7 @@ export function ClientDetailPage() {
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-3xl bg-ink p-5 text-ink-foreground sm:p-7">
+      <section className="relative overflow-hidden rounded-xl bg-ink p-5 text-ink-foreground sm:p-7">
         <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-primary/40 blur-3xl" />
         <div className="relative">
           <Link to="/app/clientes" className="inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink-foreground">
@@ -174,7 +174,7 @@ export function ClientDetailPage() {
             <Initials name={`${c.firstName} ${c.lastName}`} className="size-16 rounded-2xl bg-accent text-2xl text-accent-foreground sm:size-20 sm:text-3xl" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-3xl font-extrabold sm:text-4xl">
+                <h1 className="text-3xl font-bold sm:text-4xl">
                   {c.firstName} {c.lastName}
                 </h1>
                 <Badge tone={statusTone(c.status)}>{CLIENT_STATUS_LABELS[c.status]}</Badge>
@@ -209,7 +209,7 @@ export function ClientDetailPage() {
             className={cn(
               'min-h-10 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               tab === t.key
-                ? 'bg-primary text-primary-foreground shadow-sm shadow-primary/25'
+                ? 'bg-secondary text-secondary-foreground ring-1 ring-primary/30'
                 : 'bg-card text-muted-foreground ring-1 ring-border hover:text-foreground hover:ring-primary/40',
             )}
           >

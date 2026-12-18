@@ -22,10 +22,10 @@ export function AccountPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Mi cuenta" description="Tus datos de ingreso y la seguridad de tu cuenta." />
-      <section className="flex flex-col gap-4 rounded-3xl bg-ink p-6 text-ink-foreground shadow-sm sm:flex-row sm:items-center">
+      <section className="flex flex-col gap-4 rounded-xl bg-ink p-6 text-ink-foreground shadow-sm sm:flex-row sm:items-center">
         <Initials name={`${session.user.firstName} ${session.user.lastName}`} className="size-16 bg-accent text-2xl text-accent-foreground" />
         <div className="min-w-0 flex-1">
-          <p className="font-display text-2xl font-extrabold tracking-tight">
+          <p className="font-display text-2xl font-bold tracking-tight">
             {session.user.firstName} {session.user.lastName}
           </p>
           <p className="truncate text-sm text-ink-muted">{session.user.email}</p>

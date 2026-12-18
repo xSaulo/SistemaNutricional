@@ -113,7 +113,7 @@ export function AgendaPage() {
         <Button variant="ghost" size="icon" aria-label="Semana siguiente" onClick={() => setWeek(addDaysIso(from, 7))}>
           <ChevronRight className="size-5" aria-hidden />
         </Button>
-        <p className="px-1 font-display text-lg font-extrabold">{rangeLabel(from, to)}</p>
+        <p className="px-1 font-display text-lg font-bold">{rangeLabel(from, to)}</p>
         <Button variant="outline" size="sm" disabled={from === thisWeek} onClick={() => setWeek(null)}>
           Hoy
         </Button>
@@ -139,11 +139,11 @@ export function AgendaPage() {
       ) : (
         <div className="space-y-4">
           {days.map(([day, items]) => (
-            <section key={day} id={`dia-${day}`} className="scroll-mt-24 rounded-3xl border bg-card p-4 shadow-sm sm:p-5" aria-label={formatDay(day, tz)}>
+            <section key={day} id={`dia-${day}`} className="scroll-mt-24 rounded-xl border bg-card p-4 shadow-sm sm:p-5" aria-label={formatDay(day, tz)}>
               <div className="flex items-center gap-3">
                 <DayTile day={day} highlight={day === dateInZone(tz)} />
                 <div>
-                  <h2 className="font-display text-lg font-extrabold">{formatDay(day, tz)}</h2>
+                  <h2 className="font-display text-lg font-bold">{formatDay(day, tz)}</h2>
                   <p className="text-sm text-muted-foreground">{items.length === 1 ? '1 cita' : `${items.length} citas`}</p>
                 </div>
               </div>
@@ -179,7 +179,7 @@ function DayTile({ day, highlight, count }: { day: string; highlight?: boolean; 
       )}
     >
       <span className="text-xs font-semibold uppercase">{dayPart(day, { weekday: 'short' }).replace('.', '')}</span>
-      <span className="font-display text-2xl font-extrabold leading-none">{dayPart(day, { day: 'numeric' })}</span>
+      <span className="font-display text-2xl font-bold leading-none">{dayPart(day, { day: 'numeric' })}</span>
       {count !== undefined && <span className="sr-only">{count === 1 ? '1 cita' : `${count} citas`}</span>}
     </div>
   );
@@ -196,7 +196,7 @@ function WeekStrip({ from, today, counts }: { from: string; today: string; count
         const body = (
           <>
             <span className="text-[0.7rem] font-semibold uppercase sm:text-xs">{dayPart(day, { weekday: 'short' }).replace('.', '')}</span>
-            <span className="font-display text-xl font-extrabold leading-none sm:text-2xl">{dayPart(day, { day: 'numeric' })}</span>
+            <span className="font-display text-xl font-bold leading-none sm:text-2xl">{dayPart(day, { day: 'numeric' })}</span>
             <span
               className={cn(
                 'mt-0.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.7rem] font-bold',

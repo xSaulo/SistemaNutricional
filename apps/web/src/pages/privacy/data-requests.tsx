@@ -34,7 +34,7 @@ function RequestRow({ r }: { r: DataRequest }) {
   }
 
   return (
-    <li className="space-y-3 rounded-3xl border bg-card p-4 text-sm shadow-sm sm:p-5">
+    <li className="space-y-3 rounded-xl border bg-card p-4 text-sm shadow-sm sm:p-5">
       <div className="flex flex-wrap items-start gap-3">
         <Initials name={r.clientName ?? 'Cliente'} className={r.overdue ? 'bg-attention text-attention-foreground' : undefined} />
         <div className="min-w-0 flex-1">
