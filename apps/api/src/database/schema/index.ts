@@ -17,3 +17,4 @@ export * from './messaging';
 export * from './photos';
 export * from './device-reports';
 export * from './site';
+export * from './ai';

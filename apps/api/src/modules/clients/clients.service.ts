@@ -242,6 +242,18 @@ export class ClientsService {
     return row;
   }
 
+  /** Sexo y fecha de nacimiento, lo único del perfil que usa la IA (quien llama ya verificó el acceso). */
+  async profileForAi(orgId: string, clientId: string): Promise<{ sex: 'female' | 'male' | null; birthDate: string | null }> {
+    const [row] = await this.db
+      .tx()
+      .select({ sex: clients.sex, birthDate: clients.birthDate })
+      .from(clients)
+      .where(and(eq(clients.organizationId, orgId), eq(clients.id, clientId)))
+      .limit(1);
+    if (!row) throw ApiError.notFound('No encontramos ese cliente.');
+    return { sex: row.sex ?? null, birthDate: row.birthDate ?? null };
+  }
+
   /** El cliente, si el actor puede verlo. 404 si no existe o no es suyo (no se distingue). */
   private async getRow(actor: Actor, clientId: string) {
     const [row] = await this.db

@@ -36,6 +36,7 @@ export const PERMISSIONS = {
   'photos.read': 'Ver las fotos de progreso (con el consentimiento del cliente)',
   'photos.manage': 'Subir y retirar fotos de progreso',
   'leads.manage': 'Atender las solicitudes de contacto que llegan desde el sitio público',
+  'ai.use': 'Pedir borradores de apoyo a la IA (con el consentimiento del cliente)',
   'audit.read': 'Ver la bitácora de accesos y cambios',
 } as const;
 
@@ -92,6 +93,7 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'photos.read',
       'photos.manage',
       'leads.manage',
+      'ai.use',
     ],
   },
   {
@@ -117,6 +119,7 @@ export const BASE_ROLES: readonly BaseRole[] = [
       'messages.manage',
       'photos.read',
       'photos.manage',
+      'ai.use',
     ],
   },
   {

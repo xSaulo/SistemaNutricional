@@ -16,6 +16,8 @@ export const ERROR_CODES = {
   CONFLICT: 'conflict',
   PLAN_LIMIT_REACHED: 'plan_limit_reached',
   SIGNUP_CLOSED: 'signup_closed',
+  AI_UNAVAILABLE: 'ai_unavailable',
+  AI_FAILED: 'ai_failed',
   INTERNAL: 'internal_error',
 } as const;
 

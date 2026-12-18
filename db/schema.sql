@@ -1671,7 +1671,7 @@ CREATE TABLE public_sites (
 COMMENT ON TABLE public_sites IS 'Fase 3. Página pública de presentación de la organización.';
 
 CREATE TABLE ai_requests (
-  organization_id  uuid NOT NULL,
+  organization_id  uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   id               uuid NOT NULL DEFAULT app.uuid_v7(),
   created_at       timestamptz NOT NULL DEFAULT now(),
   user_id          uuid,
@@ -1683,30 +1683,42 @@ CREATE TABLE ai_requests (
   output_tokens    int,
   cost_usd         numeric(10,6),
   latency_ms       int,
-  status           text NOT NULL CHECK (status IN ('ok','error','blocked_no_consent')),
-  error            text,
-  PRIMARY KEY (organization_id, id)
+  status           text NOT NULL CHECK (status IN ('ok','error','blocked_no_consent','blocked_limit','refused')),
+  error            text CHECK (char_length(error) <= 300),
+  PRIMARY KEY (organization_id, id),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
 );
 COMMENT ON TABLE ai_requests IS 'Fase 3. Uso de IA por organización: costo, límites del plan y trazabilidad. No guarda el contenido enviado.';
 CREATE INDEX ai_requests_org_idx ON ai_requests (organization_id, created_at DESC);
 
 CREATE TABLE ai_summaries (
-  organization_id  uuid NOT NULL,
+  organization_id  uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   id               uuid NOT NULL DEFAULT app.uuid_v7(),
   client_id        uuid NOT NULL,
-  feature          text NOT NULL,
-  content_md       text NOT NULL,
-  source_refs      jsonb NOT NULL DEFAULT '[]',   -- de qué registros salió (trazabilidad)
-  ai_request_id    uuid,
+  feature          text NOT NULL CHECK (feature IN ('record_summary','restriction_check','progress_summary','plan_assist')),
+  status           text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','reviewed','discarded')),
+  period_from      date,
+  period_to        date,
+  generated_md     text NOT NULL CHECK (char_length(generated_md) <= 12000),
+  content_md       text NOT NULL CHECK (char_length(content_md) BETWEEN 1 AND 12000),
+  source_refs      jsonb NOT NULL DEFAULT '[]',   -- de qué partes salió (trazabilidad)
+  ai_request_id    uuid NOT NULL,
+  model            text NOT NULL,
   created_by       uuid,
   reviewed_by      uuid,
   reviewed_at      timestamptz,
+  discarded_by     uuid,
+  discarded_at     timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
-  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  FOREIGN KEY (organization_id, ai_request_id) REFERENCES ai_requests(organization_id, id),
+  CHECK (status <> 'reviewed' OR reviewed_at IS NOT NULL),
+  CHECK (status <> 'discarded' OR discarded_at IS NOT NULL)
 );
 COMMENT ON TABLE ai_summaries IS 'Fase 3. Resúmenes de apoyo generados por IA. Son borradores que el profesional revisa; no diagnostican.';
-CREATE INDEX ai_summaries_client_idx ON ai_summaries (organization_id, client_id, created_at DESC);
+CREATE INDEX ai_summaries_client_idx ON ai_summaries (organization_id, client_id, created_at DESC, id DESC);
 
 CREATE TABLE invoices (
   organization_id  uuid NOT NULL REFERENCES organizations(id),
@@ -1839,7 +1851,8 @@ BEGIN
   FOREACH t IN ARRAY ARRAY[
     'clients','client_care_team','client_intake','client_conditions','client_medications','consultations',
     'client_documents','client_consents','measurement_sessions','meal_plans','training_routines',
-    'progress_photos','memberships','role_permissions','subscriptions','client_questionnaire_schedules'
+    'progress_photos','memberships','role_permissions','subscriptions','client_questionnaire_schedules',
+    'ai_summaries'
   ] LOOP
     EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION app.audit_row_change()',
                    t || '_audit', t);
@@ -1918,6 +1931,40 @@ CREATE TRIGGER memberships_usage AFTER INSERT OR UPDATE OF status OR DELETE ON m
 CREATE TRIGGER clients_usage AFTER INSERT OR UPDATE OF status, archived_at OR DELETE ON clients
   FOR EACH ROW EXECUTE FUNCTION app.track_client_usage();
 
+-- Pedidos a la IA usados en el mes en curso (0 si el contador es de otro mes).
+-- El tope sale de app.plan_limit(org, 'ai_requests_month'); la API usa el de
+-- su configuración cuando el plan no lo fija. El disparador suma después.
+CREATE OR REPLACE FUNCTION app.ai_requests_used(p_org uuid) RETURNS int
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, app AS $$
+  SELECT CASE WHEN u.usage_month = date_trunc('month', now())::date THEN u.ai_requests_month ELSE 0 END
+    FROM organization_usage u
+   WHERE u.organization_id = p_org
+$$;
+REVOKE ALL ON FUNCTION app.ai_requests_used(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.ai_requests_used(uuid) TO sn_app, sn_system;
+
+-- Suma un pedido al mes en curso; si cambió el mes, empieza de cero. No lanza
+-- plan_limit: el pedido ya se pagó al proveedor, así que se guarda igual.
+CREATE OR REPLACE FUNCTION app.track_ai_request() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, app AS $$
+DECLARE
+  v_month date := date_trunc('month', now())::date;
+BEGIN
+  IF NEW.status NOT IN ('ok', 'error', 'refused') THEN
+    RETURN NEW;
+  END IF;
+  INSERT INTO organization_usage (organization_id) VALUES (NEW.organization_id) ON CONFLICT (organization_id) DO NOTHING;
+  UPDATE organization_usage
+     SET ai_requests_month = CASE WHEN usage_month = v_month THEN ai_requests_month + 1 ELSE 1 END,
+         usage_month = v_month,
+         updated_at = now()
+   WHERE organization_id = NEW.organization_id;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER ai_requests_track AFTER INSERT ON ai_requests
+  FOR EACH ROW EXECUTE FUNCTION app.track_ai_request();
+
 -- #############################################################################
 -- 15. ROW LEVEL SECURITY
 -- #############################################################################
@@ -1930,7 +1977,7 @@ SELECT app.enable_tenant_rls(t::regclass, 'client_id') FROM unnest(ARRAY[
   'checklist_entries','daily_adherence','training_routines','workout_logs','client_questionnaire_schedules',
   'questionnaire_responses','questionnaire_answers','reminder_rules','notifications','appointments',
   'data_export_requests','data_subject_requests','progress_photos','device_reports','conversations',
-  'messages','ai_summaries','files'
+  'messages','files'
 ]) AS t;
 SELECT app.enable_tenant_rls('clients'::regclass, 'id');
 
@@ -1956,7 +2003,7 @@ SELECT app.enable_tenant_rls(t::regclass) FROM unnest(ARRAY[
   'role_permissions','memberships','custom_field_definitions','meal_plan_meals','meal_plan_options',
   'meal_plan_items','meal_plan_supplements','routine_sessions','routine_exercises','workout_log_exercises',
   'notification_preferences','services','leads','membership_availability','conversation_participants',
-  'ai_requests','invoices','payments','audit_log'
+  'ai_requests','ai_summaries','invoices','payments','audit_log'
 ]) AS t;
 
 -- Tablas 1 a 1 con la organización (la llave es organization_id).

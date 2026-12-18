@@ -347,6 +347,8 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Interesados por estado, del más reciente, página por página | estado y `(created_at, id) < cursor` | `leads_status_idx` (0,06 ms con 200 000 solicitudes de una organización) |
 | Todos los interesados | `(created_at, id) < cursor` | `leads_created_idx` (0,03 ms) |
 | ¿Ya dejó sus datos hace menos de 10 minutos? | organización, `created_at` y correo o teléfono | `leads_created_idx` (0,05 ms) |
+| Borradores de IA de un cliente, del más reciente, página por página | cliente, sin descartados y `(created_at, id) < cursor` | `ai_summaries_client_idx` (0,06 ms con 300 000 borradores) |
+| Pedidos a la IA usados este mes y tope del plan | organización | llave de `organization_usage` y de `subscriptions` (`app.ai_requests_used`, `app.plan_limit`); no cuenta filas de `ai_requests` |
 | Limpieza diaria de solicitudes viejas | descartadas de más de 90 días o abiertas de más de un año, de a 1000 | recorre la tabla (20 ms con 200 000); la propia limpieza la mantiene chica |
 | Chats de la organización, del más reciente | `last_message_at` y cursor | `conversations_recent_idx` (parcial; con pocos miles de chats lee la tabla y ordena, 0,7 ms con 3 000) |
 | Agenda de la semana de un profesional | profesional y `starts_at` del rango, sin canceladas | `appointments_member_idx` (0,2 ms con 593 000 citas) |

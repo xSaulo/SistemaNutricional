@@ -9,5 +9,6 @@ import { ReportsService } from './reports.service';
   imports: [MeasurementsModule, ChecklistModule, QuestionnairesModule],
   controllers: [ReportsController, PortalReportsController],
   providers: [ReportsService],
+  exports: [ReportsService],
 })
 export class ReportsModule {}

@@ -14,7 +14,7 @@ VALUES (
   'Prueba gratis',
   'Todo el sistema durante 15 días, sin tarjeta.',
   0, 'USD', 15,
-  '{"max_professionals": 3, "max_active_clients": 30, "storage_mb": 1024}',
+  '{"max_professionals": 3, "max_active_clients": 30, "storage_mb": 1024, "ai_requests_month": 20}',
   '{"training": true, "chat": false, "ai": false}',
   false
 )

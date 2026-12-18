@@ -40,6 +40,16 @@ const envSchema = z.object({
   VAPID_SUBJECT: z.string().default('mailto:soporte@sistemanutricional.local'),
   // Conexiones de la cola de trabajos (pg-boss) en el trabajador.
   JOBS_POOL_MAX: z.coerce.number().int().positive().default(3),
+  // IA de apoyo. off = apagada (por defecto); anthropic = la API de Claude (lee
+  // ANTHROPIC_API_KEY); memory = respuestas fijas para pruebas.
+  AI_PROVIDER: z.enum(['off', 'anthropic', 'memory']).default('off'),
+  AI_MODEL: z.string().default('claude-opus-5-5'),
+  AI_EFFORT: z.enum(['low', 'medium', 'high']).default('medium'),
+  // Pedidos por organización y mes cuando el plan no fija ai_requests_month.
+  AI_MONTHLY_LIMIT: z.coerce.number().int().min(0).default(50),
+  // Precio por millón de tokens para estimar el costo de cada pedido (USD).
+  AI_PRICE_INPUT_PER_MTOK: z.coerce.number().min(0).default(4),
+  AI_PRICE_OUTPUT_PER_MTOK: z.coerce.number().min(0).default(20),
 });
 
 export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean };
