@@ -1,4 +1,4 @@
-import { type Consultation, consultationInputSchema, type ConsultationType, CONSULTATION_TYPES, validateCustomFields } from '@sn/shared';
+import { type Consultation, consultationInputSchema, type ConsultationType, CONSULTATION_TYPES, sentence, validateCustomFields } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { FormField } from '@/components/form-field';
@@ -95,7 +95,7 @@ function ConsultationCard({ clientId, consultation: c, editable }: { clientId: s
             </div>
           ))}
           {c.closedAt ? (
-            <p className="text-xs text-muted-foreground">Cerrada el {formatDateTime(c.closedAt)}. Ya no se puede editar.</p>
+            <p className="text-xs text-muted-foreground">{sentence(`Cerrada el ${formatDateTime(c.closedAt)}`)} Ya no se puede editar.</p>
           ) : (
             editable && (
               <div className="flex flex-wrap justify-end gap-2">

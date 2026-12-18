@@ -80,6 +80,8 @@ describe('Cobro de mensualidades', () => {
       instructions: { sinpePhone: '8888-0000', sinpeName: 'Plataforma de prueba', bankDetails: null },
     });
     expect(res.body.plans.map((p: { code: string }) => p.code)).toEqual(['solo', 'team', 'clinic']);
+    // Con la IA encendida (AI_PROVIDER=memory en las pruebas), el plan anuncia sus resúmenes.
+    expect(res.body.plans.every((p: { limits: { aiRequestsMonth: number | null } }) => p.limits.aiRequestsMonth != null)).toBe(true);
     expect((await nutri.get('/billing')).status).toBe(403);
   });
 

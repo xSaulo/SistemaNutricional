@@ -5,6 +5,7 @@ import {
   deviceReportConfirmSchema,
   type DeviceReportPage,
   type MetricDefinition,
+  metricLabel,
 } from '@sn/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -195,7 +196,7 @@ function ReviewForm({ clientId, report, byCode, editable }: { clientId: string; 
             const def = byCode.get(code);
             const id = `dr-${report.id}-${code}`;
             return (
-              <FormField key={code} id={id} label={def ? `${def.name}${def.unit ? ` (${def.unit})` : ''}` : code} error={errors[`values.${code}`]}>
+              <FormField key={code} id={id} label={def ? metricLabel(def) : code} error={errors[`values.${code}`]}>
                 <Input id={id} inputMode="decimal" value={values[code] ?? ''} onChange={(e) => setValues((v) => ({ ...v, [code]: e.target.value }))} />
               </FormField>
             );

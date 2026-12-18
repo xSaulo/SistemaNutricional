@@ -64,7 +64,9 @@ export function ConditionsSection({ clientId, editable }: { clientId: string; ed
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="font-medium">
                   {c.name}
-                  {c.code && <span className="ml-1 text-sm font-normal text-muted-foreground">({ALLERGENS[c.code as Allergen] ?? c.code})</span>}
+                  {c.code && (ALLERGENS[c.code as Allergen] ?? c.code).toLowerCase() !== c.name.trim().toLowerCase() && (
+                    <span className="ml-1 text-sm font-normal text-muted-foreground"> ({ALLERGENS[c.code as Allergen] ?? c.code})</span>
+                  )}
                 </p>
                 <div className="flex flex-wrap gap-1">
                   <Badge tone={FOOD_ALERT_KINDS.includes(c.kind) ? 'accent' : 'neutral'}>{CONDITION_KINDS[c.kind]}</Badge>

@@ -27,6 +27,7 @@ import {
   ServiceInput,
   SlotList,
   SlotsQuery,
+  sentence,
   zonedDateTimeToUtc,
 } from '@sn/shared';
 import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
@@ -434,7 +435,7 @@ export class AppointmentsService {
       })
       .returning();
     if (startsAt.getTime() > Date.now()) {
-      await this.notifyClient(actor.orgId, row!, 'Tenés una cita', `Con ${fullName(member)} el ${await this.when(actor.orgId, row!.startsAt)}.`);
+      await this.notifyClient(actor.orgId, row!, 'Tenés una cita', sentence(`Con ${fullName(member)} el ${await this.when(actor.orgId, row!.startsAt)}`));
     }
     return (await this.toDtos(actor.orgId, [row!]))[0]!;
   }
@@ -484,7 +485,7 @@ export class AppointmentsService {
       .where(and(eq(appointments.organizationId, actor.orgId), eq(appointments.id, id)))
       .returning();
     if (moved && updated!.status === 'confirmed' && startsAt.getTime() > Date.now()) {
-      await this.notifyClient(actor.orgId, updated!, 'Tu cita cambió', `Ahora es con ${fullName(member)} el ${await this.when(actor.orgId, startsAt)}.`);
+      await this.notifyClient(actor.orgId, updated!, 'Tu cita cambió', sentence(`Ahora es con ${fullName(member)} el ${await this.when(actor.orgId, startsAt)}`));
     }
     return (await this.toDtos(actor.orgId, [updated!]))[0]!;
   }
@@ -521,11 +522,11 @@ export class AppointmentsService {
       .returning();
     const when = await this.when(actor.orgId, row.startsAt);
     if (input.action === 'confirm') {
-      await this.notifyClient(actor.orgId, updated!, 'Tu cita quedó confirmada', `El ${when}.`);
+      await this.notifyClient(actor.orgId, updated!, 'Tu cita quedó confirmada', sentence(`El ${when}`));
     } else if (input.action === 'cancel' && row.startsAt.getTime() > now) {
       const title = row.status === 'requested' ? 'No se pudo confirmar tu cita' : 'Se canceló tu cita';
       const reason = input.reason ? ` Motivo: ${input.reason}` : '';
-      await this.notifyClient(actor.orgId, updated!, title, `La del ${when}.${reason} Podés pedir otra en el portal.`);
+      await this.notifyClient(actor.orgId, updated!, title, `${sentence(`La del ${when}`)}${reason} Podés pedir otra en el portal.`);
     }
     return (await this.toDtos(actor.orgId, [updated!]))[0]!;
   }
@@ -664,7 +665,7 @@ export class AppointmentsService {
       input.membershipId,
       row!,
       'Nueva solicitud de cita',
-      `${target.name} pidió una cita para el ${formatAppointmentWhen(startsAt, tz)}. Confirmala en tu agenda.`,
+      `${sentence(`${target.name} pidió una cita para el ${formatAppointmentWhen(startsAt, tz)}`)} Confirmala en tu agenda.`,
     );
     return (await this.toDtos(actor.orgId, [row!]))[0]!;
   }
@@ -691,7 +692,7 @@ export class AppointmentsService {
       row.membershipId,
       updated!,
       'Se canceló una cita',
-      `${name} canceló la cita del ${await this.when(actor.orgId, row.startsAt)}.${reason}`,
+      `${sentence(`${name} canceló la cita del ${await this.when(actor.orgId, row.startsAt)}`)}${reason}`,
     );
     return (await this.toDtos(actor.orgId, [updated!]))[0]!;
   }
@@ -774,7 +775,7 @@ export class AppointmentsService {
                 clientId: r.clientId,
                 category: 'appointments',
                 title: 'Tu cita es pronto',
-                body: `Con ${members.get(r.membershipId) ?? 'tu profesional'} el ${formatAppointmentWhen(r.startsAt, tz)}${where}.`,
+                body: sentence(`Con ${members.get(r.membershipId) ?? 'tu profesional'} el ${formatAppointmentWhen(r.startsAt, tz)}${where}`),
                 url: '/portal/citas',
                 dedupeKey: `appointment:${r.id}:${r.startsAt.toISOString()}`,
               });

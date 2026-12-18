@@ -10,6 +10,7 @@ import {
   type MetricCategory,
   METRIC_CATEGORIES,
   type MetricDefinition,
+  metricLabel,
   validateCustomFields,
 } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -189,7 +190,7 @@ function EvolutionCard({ clientId, latest, byCode }: { clientId: string; latest:
           <Select aria-label="Medida" value={code} onChange={(e) => setCode(e.target.value)}>
             {options.map((o) => (
               <option key={o.code} value={o.code}>
-                {o.name} ({o.unit})
+                {metricLabel(o)}
               </option>
             ))}
           </Select>
@@ -406,7 +407,7 @@ function MeasurementForm({ clientId, session, onDone }: { clientId: string; sess
     const content = (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {list.map((d) => (
-          <FormField key={d.code} id={`med-${d.code}`} label={`${d.name} (${d.unit})`} error={all[`values.${d.code}`]}>
+          <FormField key={d.code} id={`med-${d.code}`} label={metricLabel(d)} error={all[`values.${d.code}`]}>
             <Input
               id={`med-${d.code}`}
               inputMode="decimal"

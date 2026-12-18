@@ -35,10 +35,10 @@ export function MessagesPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_1fr]">
         <div className={cn('space-y-2', selected && 'hidden lg:block')}>
           <div className="flex gap-1" role="group" aria-label="Qué chats ver">
-            <Button size="sm" variant={mine ? 'default' : 'ghost'} onClick={() => set({ todos: false })}>
+            <Button size="sm" variant={mine ? 'default' : 'ghost'} aria-pressed={mine} onClick={() => set({ todos: false })}>
               Mis clientes
             </Button>
-            <Button size="sm" variant={mine ? 'ghost' : 'default'} onClick={() => set({ todos: true })}>
+            <Button size="sm" variant={mine ? 'ghost' : 'default'} aria-pressed={!mine} onClick={() => set({ todos: true })}>
               Todos los que veo
             </Button>
           </div>

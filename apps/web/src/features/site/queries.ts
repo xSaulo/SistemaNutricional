@@ -22,8 +22,8 @@ export function useSendLead() {
   return useMutation({ mutationFn: (body: LeadInput) => api<{ ok: true }>('/public/leads', { method: 'POST', body, retry: false }) });
 }
 
-export function useSiteSettings() {
-  return useQuery({ queryKey: ['site'], queryFn: () => api<SiteSettings>('/site') });
+export function useSiteSettings(enabled = true) {
+  return useQuery({ queryKey: ['site'], queryFn: () => api<SiteSettings>('/site'), enabled });
 }
 
 export function useSaveSite() {
