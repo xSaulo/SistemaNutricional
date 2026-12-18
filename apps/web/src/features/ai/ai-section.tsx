@@ -94,7 +94,7 @@ export function AiSection({ clientId, editable }: { clientId: string; editable: 
           {status.isError && <Alert>{status.error.message}</Alert>}
           {blocked === 'off' && <Alert tone="info">El apoyo con IA no está activado en esta instalación.</Alert>}
           {blocked === 'consent' && (
-            <Alert tone="info">
+            <Alert tone="warning">
               Hace falta el consentimiento del cliente para el apoyo con inteligencia artificial. Registralo en la pestaña «Consentimientos» y
               aparece el botón.
             </Alert>

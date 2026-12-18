@@ -60,7 +60,7 @@ export function AgendaPage() {
         <Alert tone="info">Todavía no hay profesionales activos en el equipo. Las citas son con alguien que atiende (no con el rol de asistente).</Alert>
       )}
       {own && !own.hasAvailability && (
-        <Alert tone="info">
+        <Alert tone="warning">
           No tenés horario de atención, así que tus clientes no pueden pedirte citas desde el portal.{' '}
           <Link to="/app/agenda/horario" className="font-medium underline">
             Configuralo
@@ -175,7 +175,7 @@ function DayTile({ day, highlight, count }: { day: string; highlight?: boolean; 
     <div
       className={cn(
         'flex w-14 shrink-0 flex-col items-center rounded-2xl px-2 py-1.5',
-        highlight ? 'bg-ink text-ink-foreground' : 'bg-secondary text-secondary-foreground',
+        highlight ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground',
       )}
     >
       <span className="text-xs font-semibold uppercase">{dayPart(day, { weekday: 'short' }).replace('.', '')}</span>
@@ -200,7 +200,7 @@ function WeekStrip({ from, today, counts }: { from: string; today: string; count
             <span
               className={cn(
                 'mt-0.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.7rem] font-bold',
-                n > 0 ? (isToday ? 'bg-accent text-accent-foreground' : 'bg-primary text-primary-foreground') : 'opacity-0',
+                n > 0 ? 'bg-primary text-primary-foreground' : 'opacity-0',
               )}
               aria-hidden={n === 0}
             >
@@ -210,7 +210,7 @@ function WeekStrip({ from, today, counts }: { from: string; today: string; count
         );
         const cls = cn(
           'flex flex-col items-center gap-1 rounded-2xl border py-2.5 transition-colors',
-          isToday ? 'border-ink bg-ink text-ink-foreground' : 'bg-card',
+          isToday ? 'border-primary/40 bg-secondary' : 'bg-card',
           n > 0 && !isToday && 'hover:border-primary/40',
         );
         return n > 0 ? (

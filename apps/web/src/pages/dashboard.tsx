@@ -53,17 +53,19 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-xl bg-primary p-6 text-primary-foreground sm:p-8">
-        <PulseLine />
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-xl">
-            <p className="text-sm font-medium text-primary-foreground/80 first-letter:uppercase">{today}</p>
-            <h1 className="mt-1 text-3xl font-bold sm:text-4xl">Hola, {session.user.firstName}</h1>
-            <p className="mt-2 text-lg text-primary-foreground/90">{pendingText}</p>
+      <section className="rounded-xl border bg-card p-5 shadow-[0_1px_2px_rgb(16_24_40/0.04)] sm:p-6">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <Initials name={`${session.user.firstName} ${session.user.lastName}`} className="hidden size-14 text-lg sm:inline-flex" />
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground first-letter:uppercase">{today}</p>
+              <h1 className="text-2xl font-bold sm:text-3xl">Hola, {session.user.firstName}</h1>
+              <p className="mt-0.5 text-muted-foreground">{pendingText}</p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {can('clients.write') && (
-              <Link to="/app/clientes/nuevo" className={buttonVariants({ variant: 'accent' })}>
+              <Link to="/app/clientes/nuevo" className={buttonVariants()}>
                 <UserPlus aria-hidden className="size-4" />
                 Nuevo cliente
               </Link>
@@ -71,7 +73,7 @@ export function DashboardPage() {
             {can('appointments.manage') && (
               <Link
                 to="/app/agenda"
-                className={cn(buttonVariants({ variant: 'ghost' }), 'bg-primary-foreground/12 text-primary-foreground hover:bg-primary-foreground/20')}
+                className={buttonVariants({ variant: 'outline' })}
               >
                 <CalendarDays aria-hidden className="size-4" />
                 Ver agenda
@@ -139,7 +141,7 @@ export function DashboardPage() {
                       aria-hidden="true"
                       className={cn(
                         'mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2',
-                        s.done ? 'border-transparent bg-accent text-accent-foreground' : 'border-input',
+                        s.done ? 'border-transparent bg-primary text-primary-foreground' : 'border-input',
                       )}
                     >
                       {s.done && <Check className="size-3.5" strokeWidth={3} />}
@@ -166,28 +168,6 @@ export function DashboardPage() {
         )}
       </div>
     </div>
-  );
-}
-
-/** Línea de pulso decorativa del saludo. */
-function PulseLine() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 600 120"
-      preserveAspectRatio="none"
-      className="pointer-events-none absolute -bottom-8 -right-10 h-28 w-[38rem] max-w-none opacity-25"
-    >
-      <path
-        d="M0 80 H200 L230 80 L250 30 L275 110 L300 55 L320 80 H600"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="text-accent"
-      />
-    </svg>
   );
 }
 
@@ -237,7 +217,7 @@ function ClientStats() {
 
 function Stat({ label, value, icon: Icon, to, tone }: { label: string; value: string; icon: LucideIcon; to: string; tone?: 'attention' }) {
   return (
-    <Link to={to} className="group block rounded-2xl border bg-card p-4 transition-colors hover:border-primary/40 sm:p-5">
+    <Link to={to} className="group block rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:border-primary/40 sm:p-5">
       <div className="flex items-center justify-between">
         <span
           className={cn(
@@ -255,15 +235,15 @@ function Stat({ label, value, icon: Icon, to, tone }: { label: string; value: st
   );
 }
 
-/** Cumplimiento promedio en un anillo, sobre tinta. */
+/** Cumplimiento promedio en un anillo verde. */
 function AdherenceStat({ value }: { value: number | null }) {
   const r = 26;
   const c = 2 * Math.PI * r;
   const pct = value ?? 0;
   return (
-    <Link to="/app/reportes" className="col-span-2 flex items-center gap-4 rounded-2xl bg-ink p-4 text-ink-foreground transition-colors hover:bg-ink-2 sm:col-span-1 sm:p-5">
+    <Link to="/app/reportes" className="col-span-2 flex items-center gap-4 rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:border-primary/40 sm:col-span-1 sm:p-5">
       <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden>
-        <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" className="stroke-ink-3" />
+        <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" className="stroke-secondary" />
         <circle
           cx="32"
           cy="32"
@@ -271,14 +251,14 @@ function AdherenceStat({ value }: { value: number | null }) {
           fill="none"
           strokeWidth="8"
           strokeLinecap="round"
-          className="stroke-accent"
+          className="stroke-primary"
           strokeDasharray={c}
           strokeDashoffset={c - (c * pct) / 100}
         />
       </svg>
       <div>
         <p className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{value == null ? '—' : `${value} %`}</p>
-        <p className="text-sm text-ink-muted">Cumplimiento promedio, 7 días</p>
+        <p className="text-sm text-muted-foreground">Cumplimiento promedio, 7 días</p>
       </div>
     </Link>
   );
