@@ -4,7 +4,7 @@ import { PhotoGallery } from '@/features/photos/photo-gallery';
 export function PortalPhotosPage() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Mis fotos</h1>
+      <h1 className="text-2xl font-bold">Mis fotos</h1>
       <PhotoGallery owner={{ kind: 'portal' }} canUpload />
     </div>
   );

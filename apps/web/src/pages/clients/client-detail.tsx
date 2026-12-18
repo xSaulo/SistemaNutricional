@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
+import { Initials } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -159,6 +160,7 @@ export function ClientDetailPage() {
         ← Clientes
       </Link>
       <PageHeader
+        leading={<Initials name={`${c.firstName} ${c.lastName}`} className="size-14 text-lg" />}
         title={`${c.firstName} ${c.lastName}`}
         description={`Expediente N.º ${c.code}`}
         actions={
@@ -179,7 +181,7 @@ export function ClientDetailPage() {
       {notice && <Alert tone="info">{notice}</Alert>}
       {(archive.error ?? invite.error) && <Alert>{(archive.error ?? invite.error)?.message}</Alert>}
 
-      <nav className="flex gap-1 overflow-x-auto border-b sm:flex-wrap sm:overflow-visible" aria-label="Secciones del expediente">
+      <nav className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible" aria-label="Secciones del expediente">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -191,8 +193,8 @@ export function ClientDetailPage() {
               })
             }
             className={cn(
-              '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm',
-              tab === t.key ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground',
+              'min-h-10 whitespace-nowrap rounded-full px-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              tab === t.key ? 'bg-primary font-semibold text-primary-foreground' : 'bg-card text-muted-foreground ring-1 ring-border hover:text-foreground',
             )}
           >
             {t.label}

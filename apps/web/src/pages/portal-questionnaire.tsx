@@ -34,7 +34,7 @@ export function PortalQuestionnairePage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold">Cuestionario semanal</h1>
+        <h1 className="text-2xl font-bold">Cuestionario semanal</h1>
         <p className="text-sm text-muted-foreground">Contale a tu profesional cómo te fue en la semana.</p>
       </div>
       {data.error && <Alert>No pudimos cargar tu cuestionario. Probá de nuevo en un momento.</Alert>}

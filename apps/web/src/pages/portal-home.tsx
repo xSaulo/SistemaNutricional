@@ -21,7 +21,7 @@ export function PortalHomePage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold">Hola, {session.user.firstName}</h1>
+        <h1 className="text-2xl font-bold">Hola, {session.user.firstName}</h1>
         <p className="text-sm text-muted-foreground">
           Marcá lo que vas cumpliendo de tu plan.{' '}
           <Link to="/portal/guias" className="text-primary hover:underline">

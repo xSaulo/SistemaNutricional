@@ -33,7 +33,7 @@ function PrintSheet({ plan, clientName, error, pending }: { plan: MealPlan | und
         <OrganizationLogo className="size-14" />
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{org.branding.displayName ?? org.name}</p>
-          <h1 className="text-xl font-semibold">{plan.title}</h1>
+          <h1 className="text-xl font-bold">{plan.title}</h1>
           {clientName && <p>{clientName}</p>}
         </div>
         <p className="text-right text-xs text-muted-foreground">

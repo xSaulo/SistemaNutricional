@@ -137,7 +137,7 @@ export function QuestionnaireEditor({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Editar cuestionario</h1>
+          <h1 className="text-2xl font-bold">Editar cuestionario</h1>
           <p className="text-muted-foreground">
             Versión {template.version} en borrador. Los clientes siguen recibiendo la versión publicada hasta que publiqués esta.
           </p>

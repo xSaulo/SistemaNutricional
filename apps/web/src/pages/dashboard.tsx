@@ -37,7 +37,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Hola, {session.user.firstName}</h1>
+        <h1 className="text-2xl font-bold">Hola, {session.user.firstName}</h1>
         <p className="text-muted-foreground">
           {pending.loading ? 'Revisando lo pendiente…' : pending.items.length ? 'Esto te espera hoy.' : 'No hay nada pendiente por ahora.'}
         </p>

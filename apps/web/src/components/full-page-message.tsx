@@ -4,7 +4,7 @@ export function FullPageMessage({ title, description, children }: { title: strin
   return (
     <main className="grid min-h-dvh place-items-center p-6 text-center">
       <div className="max-w-sm space-y-2">
-        <h1 className="text-xl font-semibold">{title}</h1>
+        <h1 className="text-xl font-bold">{title}</h1>
         {description && <p className="text-muted-foreground">{description}</p>}
         {children}
       </div>
