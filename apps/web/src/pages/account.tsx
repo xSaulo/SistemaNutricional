@@ -12,6 +12,7 @@ import { MfaCodeForm, MfaEnrollForm, RecoveryCodes } from '@/features/account/mf
 import { useCurrentSession } from '@/features/auth/require-session';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { Initials } from '@/components/ui/avatar';
 
 const STATUS_KEY = ['account-mfa'] as const;
 
@@ -20,7 +21,17 @@ export function AccountPage() {
   const session = useCurrentSession();
   return (
     <div className="space-y-6">
-      <PageHeader title="Mi cuenta" description={`${session.user.firstName} ${session.user.lastName} · ${session.user.email}`} />
+      <PageHeader title="Mi cuenta" description="Tus datos de ingreso y la seguridad de tu cuenta." />
+      <section className="flex flex-col gap-4 rounded-3xl bg-ink p-6 text-ink-foreground shadow-sm sm:flex-row sm:items-center">
+        <Initials name={`${session.user.firstName} ${session.user.lastName}`} className="size-16 bg-accent text-2xl text-accent-foreground" />
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-2xl font-extrabold tracking-tight">
+            {session.user.firstName} {session.user.lastName}
+          </p>
+          <p className="truncate text-sm text-ink-muted">{session.user.email}</p>
+        </div>
+        {session.membership?.roleName && <span className="self-start rounded-full bg-ink-3 px-3 py-1 text-sm font-semibold sm:self-center">{session.membership.roleName}</span>}
+      </section>
       <MfaCard />
     </div>
   );

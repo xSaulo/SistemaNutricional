@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { KeyRound } from 'lucide-react';
 
 /** Roles de la organización: los base y los propios, con sus permisos. */
 export function RolesSettingsPage() {
@@ -27,9 +28,12 @@ export function RolesSettingsPage() {
       </div>
       <Card className="divide-y">
         {roles.data.map((r) => (
-          <div key={r.id} className="flex items-center gap-3 px-4 py-3">
+          <div key={r.id} className="flex items-center gap-4 px-5 py-4">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-secondary text-primary">
+              <KeyRound className="size-5" aria-hidden />
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="font-medium">
+              <p className="font-semibold">
                 {r.name} {r.isSystem && <Badge>Base</Badge>}
               </p>
               <p className="text-sm text-muted-foreground">

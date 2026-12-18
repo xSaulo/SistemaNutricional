@@ -1,7 +1,7 @@
 import { Navigate, NavLink, Outlet } from 'react-router';
 import { PageHeader } from '@/components/page-header';
 import { useCan } from '@/features/auth/permissions';
-import { cn } from '@/lib/cn';
+import { SECTION_TABS_CLASS, sectionTabClass } from '@/components/section-tabs';
 
 /** Configuración de la organización, con una pestaña por tema. */
 function useSettingsTabs() {
@@ -29,14 +29,12 @@ export function SettingsLayout() {
   return (
     <div className="space-y-6">
       <PageHeader title="Configuración" />
-      <nav className="flex gap-1 overflow-x-auto border-b sm:flex-wrap sm:overflow-visible" aria-label="Secciones de configuración">
+      <nav className={SECTION_TABS_CLASS} aria-label="Secciones de configuración">
         {tabs.map((t) => (
           <NavLink
             key={t.to}
             to={t.to}
-            className={({ isActive }) =>
-              cn('-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm', isActive ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')
-            }
+            className={({ isActive }) => sectionTabClass(isActive)}
           >
             {t.label}
           </NavLink>
