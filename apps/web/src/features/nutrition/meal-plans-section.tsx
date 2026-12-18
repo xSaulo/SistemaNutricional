@@ -248,7 +248,7 @@ function PlanList({
               type="button"
               aria-current={current === p.id ? 'true' : undefined}
               onClick={() => onSelect(p.id)}
-              className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${current === p.id ? 'bg-muted font-medium' : 'hover:bg-muted/60'}`}
+              className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition-colors ${current === p.id ? 'bg-secondary font-semibold text-secondary-foreground' : 'hover:bg-muted'}`}
             >
               <span className="block truncate">{p.title}</span>
               <span className="block text-xs text-muted-foreground">

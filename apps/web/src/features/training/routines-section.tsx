@@ -228,7 +228,7 @@ function RoutineList({
               type="button"
               aria-current={current === r.id ? 'true' : undefined}
               onClick={() => onSelect(r.id)}
-              className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${current === r.id ? 'bg-muted font-medium' : 'hover:bg-muted/60'}`}
+              className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition-colors ${current === r.id ? 'bg-secondary font-semibold text-secondary-foreground' : 'hover:bg-muted'}`}
             >
               <span className="block truncate">{r.name}</span>
               <span className="block text-xs text-muted-foreground">

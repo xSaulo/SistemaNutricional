@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCan } from '@/features/auth/permissions';
+import { GUIDE_CATEGORY_ICON } from '@/features/learning/category-icon';
 import { GuideBody } from '@/features/learning/guide-body';
 import { useCopyGuide, useDeleteGuide, useGuide, useGuides, useSaveGuide } from '@/features/learning/queries';
 import { fieldErrorsOf } from '@/lib/api';
@@ -65,23 +66,27 @@ export function GuidesPage() {
       ) : list.error ? (
         <Alert>{list.error.message}</Alert>
       ) : (
-        <Card>
-          <CardContent className="pt-6">
-            <ul className="divide-y">
-              {list.data.map((g) => (
-                <li key={g.id} className="flex flex-wrap items-start gap-3 py-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <Link to={`/app/guias/${g.id}`} className="font-medium hover:underline">
-                      {g.title}
-                    </Link>
-                    <p className="text-sm text-muted-foreground">
-                      {LEARNING_CATEGORY_LABELS[g.category]}
-                      {g.summary ? ` · ${g.summary}` : ''}
-                    </p>
-                    <GuideBadges g={g} all={list.data} />
-                  </div>
-                  {manage &&
-                    (g.isPlatform ? (
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {list.data.map((g) => {
+            const Icon = GUIDE_CATEGORY_ICON[g.category];
+            return (
+              <li key={g.id} className="flex flex-col gap-3 rounded-3xl border bg-card p-5 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="grid size-12 place-items-center rounded-2xl bg-secondary text-primary">
+                    <Icon className="size-6" aria-hidden />
+                  </span>
+                  <GuideBadges g={g} all={list.data} />
+                </div>
+                <div className="flex-1 space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{LEARNING_CATEGORY_LABELS[g.category]}</p>
+                  <Link to={`/app/guias/${g.id}`} className="block font-display text-lg font-extrabold leading-snug hover:text-primary">
+                    {g.title}
+                  </Link>
+                  {g.summary && <p className="text-sm text-muted-foreground">{g.summary}</p>}
+                </div>
+                {manage && (
+                  <div>
+                    {g.isPlatform ? (
                       g.replacedById ? (
                         <Link to={`/app/guias/${g.replacedById}/editar`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                           Editar su copia
@@ -100,12 +105,13 @@ export function GuidesPage() {
                       <Link to={`/app/guias/${g.id}/editar`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                         Editar
                       </Link>
-                    ))}
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

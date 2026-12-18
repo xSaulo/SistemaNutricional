@@ -28,6 +28,8 @@ import { trainingKeys, useExercise, useExerciseSearch, useMuscleGroups } from '@
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { ArrowLeft, Dumbbell, ImageIcon, PlayCircle, Search } from 'lucide-react';
+import { EmptyState } from '@/components/empty-state';
 
 export function muscleLine(e: Pick<Exercise, 'primaryMuscleGroup' | 'secondaryMuscleGroups'>): string {
   return [e.primaryMuscleGroup?.name, ...e.secondaryMuscleGroups.map((m) => m.name)].filter(Boolean).join(', ');
@@ -69,8 +71,11 @@ export function ExercisesPage() {
         description="La biblioteca de la plataforma y los ejercicios propios de tu equipo, con imágenes y videos."
         actions={manage && <Button onClick={() => setView({ kind: 'form', exercise: null })}>Nuevo ejercicio</Button>}
       />
-      <div className="grid gap-3 sm:grid-cols-[1fr_12rem_12rem]">
-        <Input aria-label="Buscar" placeholder="Buscar por nombre…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="grid gap-3 rounded-3xl border bg-card p-3 shadow-sm sm:grid-cols-[1fr_12rem_12rem]">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input aria-label="Buscar" placeholder="Buscar por nombre…" className="pl-10" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
         <Select aria-label="Músculo" value={muscle} onChange={(e) => setMuscle(e.target.value)}>
           <option value="">Todos los músculos</option>
           {(muscles.data ?? []).map((m) => (
@@ -93,26 +98,49 @@ export function ExercisesPage() {
 
       {list.error && <Alert>{list.error.message}</Alert>}
       {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
-      {list.data && items.length === 0 && <p className="text-muted-foreground">No hay ejercicios con esos filtros.</p>}
+      {list.data && items.length === 0 && <EmptyState icon={Dumbbell} title="Sin resultados" description="No hay ejercicios con esos filtros. Probá con otra palabra o con todos los músculos." />}
       {items.length > 0 && (
-        <ul className="divide-y rounded-md border bg-card">
-          {items.map((e) => (
-            <li key={e.id}>
-              <button type="button" className="flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-muted/60" onClick={() => setView({ kind: 'detail', id: e.id })}>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{e.name}</p>
-                  <p className="text-sm text-muted-foreground">{[muscleLine(e), e.equipment].filter(Boolean).join(' · ') || 'Sin músculos indicados'}</p>
-                </div>
-                <div className="flex flex-wrap justify-end gap-1">
-                  {e.difficulty && <Badge>{EXERCISE_DIFFICULTIES[e.difficulty]}</Badge>}
-                  {!e.isPlatform && <Badge tone="primary">Propio</Badge>}
-                  {!e.isActive && <Badge>Archivado</Badge>}
-                  {e.media.some((m) => m.kind === 'video') && <Badge tone="accent">Video</Badge>}
-                  {e.media.some((m) => m.kind === 'image') && <Badge tone="accent">Imagen</Badge>}
-                </div>
-              </button>
-            </li>
-          ))}
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((e) => {
+            const video = e.media.some((m) => m.kind === 'video');
+            const image = e.media.some((m) => m.kind === 'image');
+            return (
+              <li key={e.id}>
+                <button
+                  type="button"
+                  className="flex h-full w-full flex-col gap-3 rounded-3xl border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+                  onClick={() => setView({ kind: 'detail', id: e.id })}
+                >
+                  <div className="flex items-start gap-3">
+                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-secondary text-primary">
+                      <Dumbbell className="size-6" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-display text-lg font-extrabold leading-snug">{e.name}</p>
+                      <p className="text-sm text-muted-foreground">{[muscleLine(e), e.equipment].filter(Boolean).join(' · ') || 'Sin músculos indicados'}</p>
+                    </div>
+                  </div>
+                  <div className="mt-auto flex flex-wrap items-center gap-1">
+                    {e.difficulty && <Badge>{EXERCISE_DIFFICULTIES[e.difficulty]}</Badge>}
+                    {!e.isPlatform && <Badge tone="primary">Propio</Badge>}
+                    {!e.isActive && <Badge>Archivado</Badge>}
+                    {video && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-attention-soft px-2 py-0.5 text-xs font-semibold">
+                        <PlayCircle className="size-3.5" aria-hidden />
+                        Video
+                      </span>
+                    )}
+                    {image && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-soft-foreground">
+                        <ImageIcon className="size-3.5" aria-hidden />
+                        Imagen
+                      </span>
+                    )}
+                  </div>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {list.hasNextPage && (
@@ -164,8 +192,9 @@ function ExerciseDetail({
   });
 
   const back = (
-    <button type="button" className="text-sm text-primary hover:underline" onClick={onBack}>
-      ← Ejercicios
+    <button type="button" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline" onClick={onBack}>
+      <ArrowLeft className="size-4" aria-hidden />
+      Ejercicios
     </button>
   );
   if (exercise.isPending) return <p className="text-muted-foreground">Cargando…</p>;

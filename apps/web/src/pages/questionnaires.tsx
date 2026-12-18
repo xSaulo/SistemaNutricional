@@ -1,4 +1,9 @@
 import { QUESTION_TYPE_LABELS, QUESTIONNAIRE_STATUS_LABELS, type QuestionnaireTemplate } from '@sn/shared';
+import { EmptyState } from '@/components/empty-state';
+import { ClipboardCheck, MousePointerClick } from 'lucide-react';
+import { SECTION_TABS_CLASS, sectionTabClass } from '@/components/section-tabs';
+import { Initials } from '@/components/ui/avatar';
+import { FilterPills } from '@/components/filter-pills';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -21,7 +26,7 @@ export function QuestionnairesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Cuestionarios" description="Las respuestas semanales de tus clientes y los cuestionarios que les mandás." />
-      <nav className="flex gap-1 border-b" aria-label="Secciones">
+      <nav className={SECTION_TABS_CLASS} aria-label="Partes de cuestionarios">
         {[
           { key: 'revisar', label: 'Por revisar' },
           { key: 'plantillas', label: 'Cuestionarios' },
@@ -31,10 +36,7 @@ export function QuestionnairesPage() {
             type="button"
             aria-current={tab === t.key ? 'page' : undefined}
             onClick={() => setParams(t.key === 'revisar' ? {} : { ver: t.key }, { replace: true })}
-            className={cn(
-              '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm',
-              tab === t.key ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
+            className={sectionTabClass(tab === t.key)}
           >
             {t.label}
           </button>
@@ -52,17 +54,20 @@ function ReviewInbox() {
     <div className="space-y-3">
       {list.error && <Alert>{list.error.message}</Alert>}
       {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
-      {list.data && items.length === 0 && <p className="text-muted-foreground">No hay cuestionarios por revisar. Los que contesten tus clientes van a aparecer aquí.</p>}
+      {list.data && items.length === 0 && (
+        <EmptyState icon={ClipboardCheck} title="Nada por revisar" description="Los cuestionarios que contesten tus clientes van a aparecer aquí." />
+      )}
       {items.length > 0 && (
-        <ul className="divide-y rounded-md border bg-card">
+        <ul className="divide-y overflow-hidden rounded-3xl border bg-card shadow-sm">
           {items.map((r) => (
             <li key={r.id}>
               <Link
                 to={`/app/clientes/${r.clientId}?seccion=cuestionario&respuesta=${r.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-3 hover:bg-muted/60"
+                className="flex flex-wrap items-center gap-3 px-4 py-4 transition-colors hover:bg-muted/60 sm:px-5"
               >
-                <div className="min-w-0">
-                  <p className="font-medium">{r.clientName}</p>
+                <Initials name={r.clientName} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{r.clientName}</p>
                   <p className="text-sm text-muted-foreground">
                     {weekLabel(r.periodStart)} · {r.templateName}
                   </p>
@@ -143,25 +148,20 @@ function TemplatesManager() {
     <div className="space-y-4">
       {act.error && <Alert>{act.error.message}</Alert>}
       {notice && <Alert tone="info">{notice}</Alert>}
-      <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
-        <div className="space-y-3">
-          <div className="flex gap-1 text-sm" role="tablist">
-            {[false, true].map((a) => (
-              <button
-                key={String(a)}
-                type="button"
-                role="tab"
-                aria-selected={archived === a}
-                onClick={() => {
-                  setArchived(a);
-                  setSelected(null);
-                }}
-                className={`rounded-md px-3 py-1.5 ${archived === a ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
-              >
-                {a ? 'Archivados' : 'En uso'}
-              </button>
-            ))}
-          </div>
+      <div className="grid gap-6 lg:grid-cols-[19rem_1fr]">
+        <div className="space-y-3 rounded-3xl border bg-card p-3 shadow-sm lg:self-start">
+          <FilterPills
+            options={[
+              ['active', 'En uso'],
+              ['archived', 'Archivados'],
+            ]}
+            value={archived ? 'archived' : 'active'}
+            onChange={(v) => {
+              setArchived(v === 'archived');
+              setSelected(null);
+            }}
+            label="Qué ver"
+          />
           {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
           {list.error && <Alert>{list.error.message}</Alert>}
           {list.data?.length === 0 && <p className="text-sm text-muted-foreground">{archived ? 'No hay cuestionarios archivados.' : 'No hay cuestionarios.'}</p>}
@@ -175,7 +175,7 @@ function TemplatesManager() {
                     setSelected(p.id);
                     setNotice(null);
                   }}
-                  className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${selected === p.id ? 'bg-muted font-medium' : 'hover:bg-muted/60'}`}
+                  className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition-colors ${selected === p.id ? 'bg-secondary font-semibold text-secondary-foreground' : 'hover:bg-muted'}`}
                 >
                   <span className="block truncate">{p.name}</span>
                   <span className="block text-xs text-muted-foreground">
@@ -190,9 +190,11 @@ function TemplatesManager() {
 
         <div className="min-w-0 space-y-4">
           {!selected && (
-            <p className="text-muted-foreground">
-              Elegí un cuestionario para verlo. El de la plataforma no se edita: hacé una copia para ajustarlo a tu forma de trabajar.
-            </p>
+            <EmptyState
+              icon={MousePointerClick}
+              title="Elegí un cuestionario para verlo"
+              description="El de la plataforma no se edita: hacé una copia para ajustarlo a tu forma de trabajar."
+            />
           )}
           {selected && shown.isPending && <p className="text-muted-foreground">Cargando…</p>}
           {shown.error && <Alert>{shown.error.message}</Alert>}
@@ -200,7 +202,7 @@ function TemplatesManager() {
             <>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-semibold">{t.name}</h2>
+                  <h2 className="font-display text-2xl font-extrabold tracking-tight">{t.name}</h2>
                   <p className="text-sm text-muted-foreground">
                     {t.isPlatform ? 'Cuestionario de la plataforma' : `Versión ${t.version}`}
                     {t.publishedAt && ` · publicado el ${formatDate(t.publishedAt)}`}
