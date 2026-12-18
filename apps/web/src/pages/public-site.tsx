@@ -5,7 +5,8 @@ import { Link, Navigate } from 'react-router';
 import { FormField } from '@/components/form-field';
 import { FullPageMessage } from '@/components/full-page-message';
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/cn';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -115,8 +116,8 @@ function ContactForm({ site }: { site: PublicSite }) {
 
 const SERVICE_ICONS = [
   { Icon: Salad, box: 'bg-secondary text-primary' },
-  { Icon: Dumbbell, box: 'bg-accent-soft text-accent-soft-foreground' },
-  { Icon: Activity, box: 'bg-accent text-accent-foreground' },
+  { Icon: Dumbbell, box: 'bg-warning-soft text-warning-soft-foreground' },
+  { Icon: Activity, box: 'bg-info-soft text-info-soft-foreground' },
 ];
 
 const STEPS = [
@@ -132,72 +133,90 @@ function SiteView({ site }: { site: PublicSite }) {
   const withForm = site.sections.includes('contact_form');
   const services = site.sections.includes('services') ? site.services : [];
   const [lead, ...more] = paragraphs(site.about);
-  const linkClass = 'font-semibold text-primary-foreground underline-offset-2 hover:underline';
+  const linkClass = 'font-semibold text-primary underline-offset-2 hover:underline';
 
   return (
     <div className="min-h-dvh bg-background">
-      <section className="bg-ink px-4 pb-16 pt-5 text-ink-foreground sm:px-6 sm:pb-20">
-        <div className="mx-auto flex max-w-6xl flex-col gap-12 sm:gap-14">
-          <header className="flex flex-wrap items-center gap-4">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <OrganizationLogo className="size-10" />
-              <p className="truncate font-display text-xl font-bold">{site.name}</p>
-            </div>
-            <nav aria-label="Secciones" className="hidden gap-6 text-sm text-ink-muted md:flex">
-              {services.length > 0 && (
-                <a href="#servicios" className="hover:text-ink-foreground">
-                  Servicios
-                </a>
-              )}
-              <a href="#como" className="hover:text-ink-foreground">
-                Cómo funciona
+      <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <OrganizationLogo className="size-9 text-sm" />
+            <p className="truncate text-lg font-semibold">{site.name}</p>
+          </div>
+          <nav aria-label="Secciones" className="hidden gap-6 text-sm text-muted-foreground md:flex">
+            {services.length > 0 && (
+              <a href="#servicios" className="hover:text-foreground">
+                Servicios
               </a>
-              {(withForm || hasContact) && (
-                <a href="#contacto" className="hover:text-ink-foreground">
-                  Contacto
+            )}
+            <a href="#como" className="hover:text-foreground">
+              Cómo funciona
+            </a>
+            {(withForm || hasContact) && (
+              <a href="#contacto" className="hover:text-foreground">
+                Contacto
+              </a>
+            )}
+          </nav>
+          <Link to="/ingresar" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            Ingresar
+          </Link>
+        </div>
+      </header>
+
+      <section className="border-b bg-gradient-to-b from-secondary to-background px-4 py-14 sm:px-6 sm:py-20">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-10 lg:gap-14">
+          <div className="flex min-w-0 flex-[1_1_28rem] flex-col gap-6">
+            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-primary/20 bg-card px-3 py-1 text-xs font-semibold text-primary">
+              <Salad aria-hidden className="size-3.5" />
+              Nutrición y entrenamiento
+            </span>
+            <h1 className="text-4xl font-bold leading-[1.05] tracking-tight text-balance sm:text-5xl lg:text-6xl">{site.headline || site.name}</h1>
+            {lead && <p className="max-w-xl whitespace-pre-line text-lg leading-relaxed text-muted-foreground">{lead}</p>}
+            <div className="flex flex-wrap gap-3">
+              {withForm && (
+                <a href="#contacto" className={cn(buttonVariants(), 'h-12 px-6 text-base')}>
+                  Pedir mi primera cita
                 </a>
               )}
-            </nav>
-            <Link to="/ingresar" className="inline-flex h-11 items-center rounded-xl bg-ink-3 px-4 text-sm font-semibold text-ink-foreground hover:bg-ink-2">
-              Ingresar
-            </Link>
-          </header>
-          <div className="flex flex-wrap items-center gap-10 lg:gap-12">
-            <div className="flex min-w-0 flex-[1_1_28rem] flex-col gap-6">
-              <span className="self-start rounded-full bg-accent px-3.5 py-1.5 text-xs font-bold text-accent-foreground">Nutrición y entrenamiento</span>
-              <h1 className="font-display text-4xl font-bold leading-none tracking-tight text-balance sm:text-6xl lg:text-7xl">{site.headline || site.name}</h1>
-              {lead && <p className="max-w-xl whitespace-pre-line text-lg leading-relaxed text-ink-muted">{lead}</p>}
-              <div className="flex flex-wrap gap-3">
-                {withForm && (
-                  <a href="#contacto" className="inline-flex h-13 items-center rounded-2xl bg-accent px-6 font-bold text-accent-foreground hover:brightness-95">
-                    Pedir mi primera cita
-                  </a>
-                )}
-                {services.length > 0 && (
-                  <a href="#servicios" className="inline-flex h-13 items-center rounded-2xl bg-ink-3 px-6 font-semibold text-ink-foreground hover:bg-ink-2">
-                    Ver servicios
-                  </a>
-                )}
-              </div>
+              {services.length > 0 && (
+                <a href="#servicios" className={cn(buttonVariants({ variant: 'outline' }), 'h-12 px-6 text-base')}>
+                  Ver servicios
+                </a>
+              )}
             </div>
-            <div className="flex w-full max-w-md flex-[1_1_20rem] flex-col gap-3" aria-hidden>
-              <div className="flex items-center gap-4 rounded-[1.75rem] bg-primary p-6 text-primary-foreground">
-                <div className="grid size-24 flex-none place-items-center rounded-full" style={{ background: 'conic-gradient(var(--accent) 0 75%, var(--primary-hover) 75% 100%)' }}>
-                  <div className="grid size-[4.5rem] place-items-center rounded-full bg-primary font-display text-2xl font-bold">75%</div>
+          </div>
+          <div className="w-full max-w-md flex-[1_1_20rem]" aria-hidden>
+            <div className="space-y-3 rounded-2xl border bg-card p-5 shadow-xl shadow-primary/5">
+              <div className="flex items-center gap-4">
+                <div className="grid size-20 flex-none place-items-center rounded-full" style={{ background: 'conic-gradient(var(--primary) 0 75%, var(--secondary) 75% 100%)' }}>
+                  <div className="grid size-[3.75rem] place-items-center rounded-full bg-card text-xl font-bold">75%</div>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-lg font-bold">Tu día, en tu teléfono</p>
-                  <p className="text-sm text-primary-foreground/85">Marcás comidas, agua y entrenos en segundos.</p>
+                  <p className="font-semibold">Tu día, en tu teléfono</p>
+                  <p className="text-sm text-muted-foreground">Marcás comidas, agua y entrenos en segundos.</p>
                 </div>
               </div>
-              <div className="flex gap-3">
-                <div className="flex-1 space-y-1 rounded-xl bg-ink-2 p-4">
-                  <p className="font-bold">Cada semana</p>
-                  <p className="text-sm text-ink-muted">Un cuestionario corto y ajustes a tu plan</p>
+              <ul className="space-y-2 text-sm">
+                {[
+                  ['Desayuno', 'Cumplido', 'bg-secondary text-secondary-foreground'],
+                  ['Agua', '1,5 de 2 L', 'bg-info-soft text-info-soft-foreground'],
+                  ['Entreno de piernas', 'Hoy', 'bg-warning-soft text-warning-soft-foreground'],
+                ].map(([label, tag, tone]) => (
+                  <li key={label} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+                    <span className="font-medium">{label}</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${tone}`}>{tag}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1 rounded-lg bg-muted p-3">
+                  <p className="text-sm font-semibold">Cada semana</p>
+                  <p className="text-xs text-muted-foreground">Un cuestionario corto y ajustes a tu plan</p>
                 </div>
-                <div className="flex-1 space-y-1 rounded-xl bg-attention p-4 text-attention-foreground">
-                  <p className="font-bold">Chat directo</p>
-                  <p className="text-sm">Con tu nutricionista o entrenador</p>
+                <div className="space-y-1 rounded-lg bg-muted p-3">
+                  <p className="text-sm font-semibold">Chat directo</p>
+                  <p className="text-xs text-muted-foreground">Con tu nutricionista o entrenador</p>
                 </div>
               </div>
             </div>
@@ -208,7 +227,7 @@ function SiteView({ site }: { site: PublicSite }) {
       {more.length > 0 && (
         <section className="px-4 pt-16 sm:px-6" aria-labelledby="nosotros">
           <div className="mx-auto max-w-3xl space-y-4">
-            <h2 id="nosotros" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
+            <h2 id="nosotros" className="text-3xl font-bold tracking-tight">
               Quiénes somos
             </h2>
             {more.map((p, i) => (
@@ -223,22 +242,21 @@ function SiteView({ site }: { site: PublicSite }) {
       {services.length > 0 && (
         <section id="servicios" className="px-4 pt-16 sm:px-6 sm:pt-20" aria-labelledby="servicios-titulo">
           <div className="mx-auto max-w-6xl space-y-7">
-            <h2 id="servicios-titulo" className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
+            <h2 id="servicios-titulo" className="text-3xl font-bold tracking-tight">
               Servicios
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {services.map((s, i) => {
                 const { Icon, box } = SERVICE_ICONS[i % SERVICE_ICONS.length]!;
-                const dark = i % 3 === 2;
                 const meta = [s.durationMin ? `${s.durationMin} min` : null, price(s)].filter(Boolean).join(' · ');
                 return (
-                  <article key={s.id} className={`flex flex-col gap-3 rounded-xl border p-6 ${dark ? 'border-ink bg-ink text-ink-foreground' : 'bg-card'}`}>
+                  <article key={s.id} className="flex flex-col gap-3 rounded-xl border bg-card p-6 shadow-[0_1px_2px_rgb(16_24_40/0.04)]">
                     <div className={`grid size-12 place-items-center rounded-xl ${box}`}>
                       <Icon className="size-6" aria-hidden />
                     </div>
-                    <h3 className="font-display text-2xl font-bold leading-tight">{s.name}</h3>
-                    {s.description && <p className={`whitespace-pre-line leading-relaxed ${dark ? 'text-ink-muted' : 'text-muted-foreground'}`}>{s.description}</p>}
-                    {meta && <p className={`mt-auto font-bold ${dark ? 'text-accent' : ''}`}>{meta}</p>}
+                    <h3 className="text-xl font-semibold leading-tight">{s.name}</h3>
+                    {s.description && <p className="whitespace-pre-line leading-relaxed text-muted-foreground">{s.description}</p>}
+                    {meta && <p className="mt-auto self-start rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-secondary-foreground">{meta}</p>}
                   </article>
                 );
               })}
@@ -251,7 +269,7 @@ function SiteView({ site }: { site: PublicSite }) {
         <ol className="mx-auto grid max-w-6xl gap-6 sm:grid-cols-3">
           {STEPS.map((step, i) => (
             <li key={step.title} className="space-y-2.5 p-2">
-              <p className="font-display text-6xl font-bold leading-none text-primary" aria-hidden>
+              <p className="grid size-11 place-items-center rounded-full bg-primary text-lg font-bold text-primary-foreground" aria-hidden>
                 {i + 1}
               </p>
               <p className="text-lg font-bold">{step.title}</p>
@@ -263,12 +281,12 @@ function SiteView({ site }: { site: PublicSite }) {
 
       {(withForm || hasContact) && (
         <section id="contacto" className="px-4 pb-16 sm:px-6 sm:pb-20" aria-labelledby="contacto-titulo">
-          <div className="mx-auto flex max-w-6xl flex-wrap gap-8 rounded-[2rem] bg-primary p-6 text-primary-foreground sm:p-10">
+          <div className="mx-auto flex max-w-6xl flex-wrap gap-8 rounded-2xl border border-primary/15 bg-secondary p-6 sm:p-10">
             <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-4">
-              <h2 id="contacto-titulo" className="font-display text-4xl font-bold leading-tight tracking-tight">
+              <h2 id="contacto-titulo" className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
                 ¿Empezamos?
               </h2>
-              {withForm && <p className="text-lg leading-relaxed text-primary-foreground/85">Contanos qué buscás y te escribimos para coordinar.</p>}
+              {withForm && <p className="text-lg leading-relaxed text-muted-foreground">Contanos qué buscás y te escribimos para coordinar.</p>}
               {hasContact && (
                 <div className="space-y-1.5 pt-2">
                   {site.address && <p className="whitespace-pre-line">{site.address}</p>}
@@ -306,7 +324,7 @@ function SiteView({ site }: { site: PublicSite }) {
               )}
             </div>
             {withForm && (
-              <div className="min-w-0 flex-[1_1_24rem] rounded-xl bg-card p-5 text-card-foreground sm:p-6">
+              <div className="min-w-0 flex-[1_1_24rem] rounded-xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6">
                 <ContactForm site={site} />
               </div>
             )}
