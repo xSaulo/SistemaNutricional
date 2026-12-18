@@ -1,29 +1,36 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/manrope';
 
 /*
  * Colores del tema. La marca de cada organización cambia estas variables
  * (ver src/lib/branding.ts); los componentes nunca usan colores fijos.
  */
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  /* Diseño «Hoja y mango» (D136): verde hoja para confiar, mango solo para los logros. */
+  --background: #f5f7f4;
+  --foreground: #14201b;
   --card: #ffffff;
-  --card-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
+  --card-foreground: #14201b;
+  --muted: #eef2ef;
+  --muted-foreground: #56645d;
+  --border: #dde4df;
+  --input: #b9c6bf;
   --ring: var(--primary);
-  --primary: #0f766e;
+  --primary: #0b6b57;
   --primary-foreground: #ffffff;
-  --secondary: #e2e8f0;
-  --secondary-foreground: #0f172a;
-  --accent: #f59e0b;
-  --accent-foreground: #0f172a;
-  --destructive: #b91c1c;
+  --secondary: #e6f2ee;
+  --secondary-foreground: #123b33;
+  --accent: #f0913a;
+  --accent-foreground: #14201b;
+  --destructive: #b42318;
   --destructive-foreground: #ffffff;
-  --radius: 0.75rem;
-  --font-brand: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Menú lateral del panel: el color de la marca oscurecido, para que el texto blanco siempre se lea. */
+  --sidebar: color-mix(in oklab, var(--primary) 45%, #0b1512);
+  --sidebar-foreground: #ffffff;
+  --radius: 0.875rem;
+  --font-brand: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: 'Manrope Variable', var(--font-brand);
 }
 
 @theme inline {
@@ -44,10 +51,13 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
   --font-sans: var(--font-brand);
+  --font-display: var(--font-heading);
 }
 
 @layer base {
@@ -64,5 +74,11 @@
     color: var(--foreground);
     font-family: var(--font-brand);
     -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
   }
 }

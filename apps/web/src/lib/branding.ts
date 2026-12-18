@@ -15,8 +15,8 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 /** Texto blanco o casi negro, el que se lea mejor sobre el color de fondo. */
-export function readableForeground(background: string): '#ffffff' | '#0f172a' {
-  return contrastRatio(background, '#ffffff') >= contrastRatio(background, '#0f172a') ? '#ffffff' : '#0f172a';
+export function readableForeground(background: string): '#ffffff' | '#14201b' {
+  return contrastRatio(background, '#ffffff') >= contrastRatio(background, '#14201b') ? '#ffffff' : '#14201b';
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -35,11 +35,15 @@ export function brandingVariables(branding: PublicBranding): Record<string, stri
       vars[`--${name}-foreground`] = readableForeground(color);
     }
   }
-  if (branding.fontFamily) vars['--font-brand'] = `'${branding.fontFamily.replace(/[^\p{L}\p{N} -]/gu, '').trim()}', ui-sans-serif, system-ui, sans-serif`;
+  if (branding.fontFamily) {
+    // La fuente de la marca reemplaza las dos del tema: la del texto y la de los títulos.
+    vars['--font-brand'] = `'${branding.fontFamily.replace(/[^\p{L}\p{N} -]/gu, '').trim()}', ui-sans-serif, system-ui, sans-serif`;
+    vars['--font-heading'] = vars['--font-brand'];
+  }
   return vars;
 }
 
-const BRAND_VARIABLES = ['primary', 'secondary', 'accent'].flatMap((n) => [`--${n}`, `--${n}-foreground`]).concat('--font-brand');
+const BRAND_VARIABLES = ['primary', 'secondary', 'accent'].flatMap((n) => [`--${n}`, `--${n}-foreground`]).concat('--font-brand', '--font-heading');
 
 export function applyBranding(branding: PublicBranding, name: string): void {
   const root = document.documentElement;

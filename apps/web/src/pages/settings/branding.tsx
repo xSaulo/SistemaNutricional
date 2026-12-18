@@ -112,7 +112,7 @@ export function BrandingSettingsPage() {
             {COLORS.map(([key, label, hint]) => {
               const value = v[key] ?? '';
               const valid = /^#[0-9a-fA-F]{6}$/.test(value);
-              const lowContrast = key === 'primaryColor' && valid && contrastRatio(value, '#ffffff') < 3 && contrastRatio(value, '#0f172a') < 3;
+              const lowContrast = key === 'primaryColor' && valid && contrastRatio(value, '#ffffff') < 3 && contrastRatio(value, '#14201b') < 3;
               return (
                 <FormField key={key} id={key} label={label} error={errors[key]}>
                   <div className="flex items-center gap-2">
