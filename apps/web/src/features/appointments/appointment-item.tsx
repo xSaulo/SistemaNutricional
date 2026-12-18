@@ -63,11 +63,13 @@ export function AppointmentItem({
   return (
     <li className="space-y-2 py-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-        <p className="w-32 shrink-0 font-medium tabular-nums">
+        <p
+          className={`w-32 shrink-0 rounded-xl px-3 py-2 text-sm font-semibold tabular-nums ${a.status === 'cancelled' || a.status === 'no_show' ? 'bg-muted text-muted-foreground line-through' : 'bg-secondary text-secondary-foreground'}`}
+        >
           {withDate ? formatWhen(a.startsAt, timeZone) : `${formatTime(a.startsAt, timeZone)} a ${formatTime(a.endsAt, timeZone)}`}
         </p>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="font-medium">
+        <div className="min-w-0 flex-1 space-y-0.5 pt-1">
+          <p className="font-semibold">
             {show !== 'professional' && (
               <Link to={`/app/clientes/${a.clientId}?seccion=citas`} className="hover:underline">
                 {a.clientName}

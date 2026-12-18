@@ -1,11 +1,14 @@
 import { addDaysIso, type Appointment, dateInZone, mondayOf } from '@sn/shared';
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
+import { cn } from '@/lib/cn';
 import { AppointmentForm } from '@/features/appointments/appointment-form';
 import { AppointmentItem } from '@/features/appointments/appointment-item';
 import { formatDay, groupByDay } from '@/features/appointments/format';
@@ -85,9 +88,12 @@ export function AgendaPage() {
       )}
 
       {requests.data && requests.data.length > 0 && (
-        <Card>
+        <Card className="border-attention/40">
           <CardHeader>
-            <CardTitle>Solicitudes por confirmar</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              Solicitudes por confirmar
+              <span className="grid min-w-6 place-items-center rounded-full bg-attention px-1.5 text-xs font-bold text-attention-foreground">{requests.data.length}</span>
+            </CardTitle>
             <CardDescription>Las pidieron tus clientes desde el portal. Al confirmar o rechazar, le avisamos a la persona.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -100,19 +106,17 @@ export function AgendaPage() {
         </Card>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => setWeek(addDaysIso(from, -7))}>
-          Semana anterior
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-2 shadow-sm">
+        <Button variant="ghost" size="icon" aria-label="Semana anterior" onClick={() => setWeek(addDaysIso(from, -7))}>
+          <ChevronLeft className="size-5" aria-hidden />
         </Button>
-        <Button variant="ghost" size="sm" disabled={from === thisWeek} onClick={() => setWeek(null)}>
-          Esta semana
+        <Button variant="ghost" size="icon" aria-label="Semana siguiente" onClick={() => setWeek(addDaysIso(from, 7))}>
+          <ChevronRight className="size-5" aria-hidden />
         </Button>
-        <Button variant="outline" size="sm" onClick={() => setWeek(addDaysIso(from, 7))}>
-          Semana siguiente
+        <p className="px-1 font-display text-lg font-extrabold">{rangeLabel(from, to)}</p>
+        <Button variant="outline" size="sm" disabled={from === thisWeek} onClick={() => setWeek(null)}>
+          Hoy
         </Button>
-        <p className="text-sm font-medium">
-          Del {formatDay(from, tz).toLowerCase()} al {formatDay(to, tz).toLowerCase()}
-        </p>
         {opts.professionals.length > 1 && (
           <Select aria-label="Agenda de" className="ml-auto w-auto" value={selected} onChange={(e) => setWho(e.target.value)}>
             {opts.professionals.map((p) => (
@@ -125,29 +129,100 @@ export function AgendaPage() {
         )}
       </div>
 
+      <WeekStrip from={from} today={dateInZone(tz)} counts={new Map(days.map(([day, items]) => [day, items.filter((a) => a.status !== 'cancelled').length]))} />
+
       {agenda.error && <Alert>{agenda.error.message}</Alert>}
       {agenda.isLoading ? (
         <p className="text-muted-foreground">Cargando…</p>
       ) : days.length === 0 ? (
-        <p className="text-muted-foreground">No hay citas esta semana.</p>
+        <EmptyState icon={CalendarDays} title="Semana libre" description="No hay citas esta semana. Podés crear una o revisar otra semana." />
       ) : (
         <div className="space-y-4">
           {days.map(([day, items]) => (
-            <Card key={day}>
-              <CardHeader>
-                <CardTitle className="text-base">{formatDay(day, tz)}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="divide-y">
-                  {items.map((a) => (
-                    <AppointmentItem key={a.id} a={a} timeZone={tz} show={several ? 'both' : 'client'} manageable onEdit={(editing) => setForm({ editing })} />
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
+            <section key={day} id={`dia-${day}`} className="scroll-mt-24 rounded-3xl border bg-card p-4 shadow-sm sm:p-5" aria-label={formatDay(day, tz)}>
+              <div className="flex items-center gap-3">
+                <DayTile day={day} highlight={day === dateInZone(tz)} />
+                <div>
+                  <h2 className="font-display text-lg font-extrabold">{formatDay(day, tz)}</h2>
+                  <p className="text-sm text-muted-foreground">{items.length === 1 ? '1 cita' : `${items.length} citas`}</p>
+                </div>
+              </div>
+              <ul className="mt-3 divide-y">
+                {items.map((a) => (
+                  <AppointmentItem key={a.id} a={a} timeZone={tz} show={several ? 'both' : 'client'} manageable onEdit={(editing) => setForm({ editing })} />
+                ))}
+              </ul>
+            </section>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+const dayPart = (day: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-CR', { ...options, timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+
+/** "14 al 20 de diciembre" o "28 de diciembre al 3 de enero". */
+function rangeLabel(from: string, to: string): string {
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+  const start = sameMonth ? dayPart(from, { day: 'numeric' }) : dayPart(from, { day: 'numeric', month: 'long' });
+  return `${start} al ${dayPart(to, { day: 'numeric', month: 'long' })}`;
+}
+
+/** Cuadro con el día de la semana y el número. */
+function DayTile({ day, highlight, count }: { day: string; highlight?: boolean; count?: number }) {
+  return (
+    <div
+      className={cn(
+        'flex w-14 shrink-0 flex-col items-center rounded-2xl px-2 py-1.5',
+        highlight ? 'bg-ink text-ink-foreground' : 'bg-secondary text-secondary-foreground',
+      )}
+    >
+      <span className="text-xs font-semibold uppercase">{dayPart(day, { weekday: 'short' }).replace('.', '')}</span>
+      <span className="font-display text-2xl font-extrabold leading-none">{dayPart(day, { day: 'numeric' })}</span>
+      {count !== undefined && <span className="sr-only">{count === 1 ? '1 cita' : `${count} citas`}</span>}
+    </div>
+  );
+}
+
+/** Los siete días de la semana; los que tienen citas llevan su número y saltan a su lista. */
+function WeekStrip({ from, today, counts }: { from: string; today: string; counts: Map<string, number> }) {
+  const days = Array.from({ length: 7 }, (_, i) => addDaysIso(from, i));
+  return (
+    <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+      {days.map((day) => {
+        const n = counts.get(day) ?? 0;
+        const isToday = day === today;
+        const body = (
+          <>
+            <span className="text-[0.7rem] font-semibold uppercase sm:text-xs">{dayPart(day, { weekday: 'short' }).replace('.', '')}</span>
+            <span className="font-display text-xl font-extrabold leading-none sm:text-2xl">{dayPart(day, { day: 'numeric' })}</span>
+            <span
+              className={cn(
+                'mt-0.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.7rem] font-bold',
+                n > 0 ? (isToday ? 'bg-accent text-accent-foreground' : 'bg-primary text-primary-foreground') : 'opacity-0',
+              )}
+              aria-hidden={n === 0}
+            >
+              {n > 0 ? n : '0'}
+            </span>
+          </>
+        );
+        const cls = cn(
+          'flex flex-col items-center gap-1 rounded-2xl border py-2.5 transition-colors',
+          isToday ? 'border-ink bg-ink text-ink-foreground' : 'bg-card',
+          n > 0 && !isToday && 'hover:border-primary/40',
+        );
+        return n > 0 ? (
+          <a key={day} href={`#dia-${day}`} className={cls} aria-label={`${dayPart(day, { weekday: 'long', day: 'numeric' })}: ${n === 1 ? '1 cita' : `${n} citas`}`}>
+            {body}
+          </a>
+        ) : (
+          <div key={day} className={cls}>
+            {body}
+          </div>
+        );
+      })}
     </div>
   );
 }

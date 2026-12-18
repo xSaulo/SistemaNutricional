@@ -1,17 +1,19 @@
 import { type Lead, LEAD_STATUS_LABELS, LEAD_STATUSES, leadConvertSchema, type LeadStatus, splitFullName } from '@sn/shared';
 import { type FormEvent, useState } from 'react';
+import { Inbox, Mail, Phone } from 'lucide-react';
 import { Link } from 'react-router';
+import { EmptyState } from '@/components/empty-state';
+import { FilterPills } from '@/components/filter-pills';
 import { FormField } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Initials } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { useCan } from '@/features/auth/permissions';
 import { useConvertLead, useLeads, useSetLeadStatus } from '@/features/site/queries';
 import { fieldErrorsOf } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 
@@ -37,7 +39,7 @@ function ConvertForm({ lead, onDone }: { lead: Lead; onDone: () => void }) {
   }
 
   return (
-    <form className="space-y-3 rounded-md border p-3" onSubmit={submit} noValidate>
+    <form className="space-y-3 rounded-2xl border bg-muted/40 p-4 text-sm" onSubmit={submit} noValidate>
       <p className="text-muted-foreground">Se crea como prospecto con el correo y el teléfono de la solicitud. Revisá cómo se reparte el nombre.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField id={`fn-${lead.id}`} label="Nombre" error={errors.firstName}>
@@ -67,39 +69,49 @@ function LeadRow({ lead }: { lead: Lead }) {
   const open = lead.status !== 'converted';
 
   return (
-    <li className="space-y-2 py-4 text-sm">
-      <div className="flex flex-wrap items-start gap-2">
+    <li className="space-y-3 rounded-3xl border bg-card p-4 text-sm shadow-sm sm:p-5">
+      <div className="flex items-start gap-3">
+        <Initials name={lead.fullName} className={lead.status === 'new' ? 'bg-primary text-primary-foreground' : undefined} />
         <div className="min-w-0 flex-1">
-          <p className="font-medium">
-            {lead.convertedClientId ? (
-              <Link className="underline-offset-2 hover:underline" to={`/app/clientes/${lead.convertedClientId}`}>
-                {lead.fullName}
-              </Link>
-            ) : (
-              lead.fullName
-            )}
-            {lead.serviceName && <span className="font-normal text-muted-foreground"> · {lead.serviceName}</span>}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-display text-lg font-extrabold">
+              {lead.convertedClientId ? (
+                <Link className="underline-offset-2 hover:underline" to={`/app/clientes/${lead.convertedClientId}`}>
+                  {lead.fullName}
+                </Link>
+              ) : (
+                lead.fullName
+              )}
+            </p>
+            <Badge tone={TONE[lead.status]}>{LEAD_STATUS_LABELS[lead.status]}</Badge>
+          </div>
           <p className="text-muted-foreground">
+            {lead.serviceName ? `${lead.serviceName} · ` : ''}
             {formatDateTime(lead.createdAt)}
             {lead.handledByName ? ` · atendida por ${lead.handledByName}` : ''}
           </p>
-          <p className="flex flex-wrap gap-x-3">
-            {lead.email && (
-              <a className="underline-offset-2 hover:underline" href={`mailto:${lead.email}`}>
-                {lead.email}
-              </a>
-            )}
-            {lead.phone && (
-              <a className="underline-offset-2 hover:underline" href={`tel:${lead.phone.replace(/[^\d+]/g, '')}`}>
-                {lead.phone}
-              </a>
-            )}
-          </p>
         </div>
-        <Badge tone={TONE[lead.status]}>{LEAD_STATUS_LABELS[lead.status]}</Badge>
       </div>
-      {lead.message && <p className="whitespace-pre-line rounded-md bg-muted px-3 py-2">{lead.message}</p>}
+      {(lead.email || lead.phone) && (
+        <div className="flex flex-wrap gap-2">
+          {lead.email && (
+            <a className="inline-flex min-h-9 items-center gap-2 rounded-full bg-secondary px-3 font-medium text-secondary-foreground hover:bg-secondary/70" href={`mailto:${lead.email}`}>
+              <Mail className="size-4" aria-hidden />
+              {lead.email}
+            </a>
+          )}
+          {lead.phone && (
+            <a
+              className="inline-flex min-h-9 items-center gap-2 rounded-full bg-secondary px-3 font-medium text-secondary-foreground hover:bg-secondary/70"
+              href={`tel:${lead.phone.replace(/[^\d+]/g, '')}`}
+            >
+              <Phone className="size-4" aria-hidden />
+              {lead.phone}
+            </a>
+          )}
+        </div>
+      )}
+      {lead.message && <p className="whitespace-pre-line rounded-2xl bg-muted px-4 py-3">{lead.message}</p>}
       {setStatus.error && <Alert>{setStatus.error.message}</Alert>}
       {open && !converting && (
         <div className="flex flex-wrap gap-2">
@@ -129,7 +141,8 @@ function LeadRow({ lead }: { lead: Lead }) {
   );
 }
 
-const TABS: Array<LeadStatus | 'all'> = [...LEAD_STATUSES, 'all'];
+const TAB_LABELS: Record<LeadStatus | 'all', string> = { new: 'Nuevas', contacted: 'Contactadas', converted: 'Clientes', discarded: 'Descartadas', all: 'Todas' };
+const TABS = [...LEAD_STATUSES, 'all' as const].map((s) => [s, TAB_LABELS[s]] as const);
 
 /** Solicitudes de contacto que dejan los visitantes en el sitio público. */
 export function LeadsPage() {
@@ -138,46 +151,33 @@ export function LeadsPage() {
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader
         title="Interesados"
         description="Personas que dejaron sus datos en el sitio. Las descartadas se borran a los 90 días y las que nadie convierte, al año."
       />
-      <div className="flex gap-1 overflow-x-auto border-b" role="tablist">
-        {TABS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="tab"
-            aria-selected={status === s}
-            onClick={() => setStatus(s)}
-            className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm', status === s ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')}
-          >
-            {s === 'all' ? 'Todas' : s === 'new' ? 'Nuevas' : s === 'contacted' ? 'Contactadas' : s === 'converted' ? 'Clientes' : 'Descartadas'}
-          </button>
-        ))}
-      </div>
+      <FilterPills options={TABS} value={status} onChange={setStatus} label="Qué solicitudes ver" />
       {list.error && <Alert>{list.error.message}</Alert>}
-      <Card>
-        <CardContent>
-          {list.isPending ? (
-            <p className="py-4 text-sm text-muted-foreground">Cargando…</p>
-          ) : items.length === 0 ? (
-            <p className="py-4 text-sm text-muted-foreground">No hay solicitudes aquí. Llegan desde el formulario del sitio público (Configuración › Sitio público).</p>
-          ) : (
-            <ul className="divide-y">
-              {items.map((l) => (
-                <LeadRow key={l.id} lead={l} />
-              ))}
-            </ul>
-          )}
-          {list.hasNextPage && (
-            <Button variant="outline" size="sm" className="mb-4" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-              Ver más
-            </Button>
-          )}
-        </CardContent>
-      </Card>
+      {list.isPending ? (
+        <p className="text-sm text-muted-foreground">Cargando…</p>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={Inbox}
+          title="Nada por aquí"
+          description="Las solicitudes llegan desde el formulario de tu sitio público. Lo configurás en Configuración › Sitio público."
+        />
+      ) : (
+        <ul className="space-y-3">
+          {items.map((l) => (
+            <LeadRow key={l.id} lead={l} />
+          ))}
+        </ul>
+      )}
+      {list.hasNextPage && (
+        <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+          Ver más
+        </Button>
+      )}
     </div>
   );
 }

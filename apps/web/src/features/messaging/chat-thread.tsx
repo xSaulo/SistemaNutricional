@@ -1,5 +1,6 @@
 import { MESSAGE_RULES } from '@sn/shared';
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { CheckCheck, MessageCircle, SendHorizontal } from 'lucide-react';
+import { FormEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,10 +16,13 @@ export function ChatThread({
   owner,
   emptyText,
   disabledReason,
+  header,
   className,
 }: {
   owner: ChatOwner;
   emptyText: string;
+  /** Lo que va arriba del chat, como el nombre de la persona. */
+  header?: ReactNode;
   /** Si no se puede escribir, por qué. */
   disabledReason?: string | null;
   className?: string;
@@ -61,14 +65,20 @@ export function ChatThread({
   }
 
   return (
-    <div className={cn('flex flex-col rounded-lg border bg-card', className)}>
-      <div className="max-h-[60vh] min-h-64 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+    <div className={cn('flex flex-col overflow-hidden rounded-3xl border bg-card shadow-sm', className)}>
+      {header && <div className="border-b px-4 py-3">{header}</div>}
+      <div className="max-h-[60vh] min-h-72 flex-1 space-y-3 overflow-y-auto bg-muted/40 p-4" aria-live="polite">
         {chat.status === 'loading' ? (
           <p className="text-sm text-muted-foreground">Cargando…</p>
         ) : chat.status === 'error' ? (
           <Alert>{chat.error}</Alert>
         ) : chat.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{emptyText}</p>
+          <div className="flex min-h-56 flex-col items-center justify-center gap-3 text-center">
+            <div className="grid size-14 place-items-center rounded-2xl bg-secondary text-primary">
+              <MessageCircle className="size-7" aria-hidden />
+            </div>
+            <p className="max-w-xs text-sm text-muted-foreground">{emptyText}</p>
+          </div>
         ) : (
           <>
             {chat.hasMore && (
@@ -80,47 +90,57 @@ export function ChatThread({
             )}
             {chat.items.map((m) => (
               <div key={m.id} className={cn('flex flex-col', m.mine ? 'items-end' : 'items-start')}>
+                {!m.mine && <p className="mb-1 px-1 text-xs font-semibold text-muted-foreground">{m.senderName}</p>}
                 <div
                   className={cn(
-                    'max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm',
-                    m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted',
+                    'max-w-[85%] whitespace-pre-wrap break-words px-4 py-2.5 text-sm leading-relaxed shadow-sm',
+                    m.mine ? 'rounded-3xl rounded-br-md bg-primary text-primary-foreground' : 'rounded-3xl rounded-bl-md border bg-card',
                   )}
                 >
                   {m.body}
                 </div>
-                <p className="mt-0.5 px-1 text-xs text-muted-foreground">
-                  {m.mine ? '' : `${m.senderName} · `}
-                  {formatDateTime(m.createdAt)}
-                </p>
+                <p className="mt-1 px-1 text-xs text-muted-foreground">{formatDateTime(m.createdAt)}</p>
               </div>
             ))}
-            {seen && <p className="text-right text-xs text-muted-foreground">Visto</p>}
+            {seen && (
+              <p className="flex items-center justify-end gap-1 text-xs font-semibold text-primary">
+                <CheckCheck className="size-3.5" aria-hidden />
+                Visto
+              </p>
+            )}
           </>
         )}
         <div ref={bottom} />
       </div>
-      <form onSubmit={submit} className="space-y-2 border-t p-3">
+      <form onSubmit={submit} className="space-y-2 border-t bg-card p-3">
         {disabledReason ? (
-          <p className="text-sm text-muted-foreground">{disabledReason}</p>
+          <p className="rounded-2xl bg-warning-soft px-4 py-3 text-sm">{disabledReason}</p>
         ) : (
           <>
             {sendError && <Alert>{sendError}</Alert>}
-            <Textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onKeyDown}
-              maxLength={MESSAGE_RULES.maxLength}
-              placeholder="Escribí un mensaje"
-              aria-label="Mensaje"
-              className="min-h-16"
-              disabled={chat.status !== 'ready'}
-            />
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground">Enter para enviar · Mayús + Enter para bajar de línea</p>
-              <Button type="submit" size="sm" disabled={sending || !draft.trim() || chat.status !== 'ready'}>
-                {sending ? 'Enviando…' : 'Enviar'}
+            <div className="flex items-end gap-2">
+              <Textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={onKeyDown}
+                maxLength={MESSAGE_RULES.maxLength}
+                placeholder="Escribí un mensaje"
+                aria-label="Mensaje"
+                className="max-h-40 min-h-11 flex-1 resize-none rounded-3xl py-2.5"
+                rows={1}
+                disabled={chat.status !== 'ready'}
+              />
+              <Button
+                type="submit"
+                size="icon"
+                className="size-11 shrink-0 rounded-full"
+                aria-label={sending ? 'Enviando' : 'Enviar'}
+                disabled={sending || !draft.trim() || chat.status !== 'ready'}
+              >
+                <SendHorizontal className="size-5" aria-hidden />
               </Button>
             </div>
+            <p className="hidden px-2 text-xs text-muted-foreground sm:block">Enter para enviar · Mayús + Enter para bajar de línea</p>
           </>
         )}
       </form>
