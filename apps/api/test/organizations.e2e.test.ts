@@ -3,42 +3,16 @@ import { eq, sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { organizationUsage, organizations } from '../src/database/schema';
+import { AuthTokensService } from '../src/modules/auth/auth-tokens.service';
 import { browser, createTestApp, db, lastMailTo, tokenFromMail, uniq } from './app';
+import { type Browser, PASSWORD, inviteAndAccept, login, newAccount, newOrganization } from './helpers';
 
-const PASSWORD = 'Prueba12345';
 // PNG de 1x1 píxel.
 const PNG = Buffer.from(
   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082',
   'hex',
 );
 
-type Browser = ReturnType<typeof browser>;
-
-async function signup(app: INestApplication, slug: string, email: string, password = PASSWORD) {
-  return request(app.getHttpServer())
-    .post('/api/public/signup')
-    .set('Host', 'localhost')
-    .send({ organizationName: `Clínica ${slug}`, slug, firstName: 'Ana', lastName: 'Duarte', email, password });
-}
-
-async function login(app: INestApplication, slug: string, email: string, password = PASSWORD): Promise<Browser> {
-  const b = browser(app, slug);
-  const res = await b.post('/auth/login', { email, password });
-  expect(res.status, JSON.stringify(res.body)).toBe(200);
-  return b;
-}
-
-/** Invita, acepta con contraseña y devuelve la sesión de la persona invitada. */
-async function inviteAndAccept(app: INestApplication, owner: Browser, slug: string, roleKey: string, email: string): Promise<{ b: Browser; membershipId: string }> {
-  const roles = await owner.get('/roles');
-  const role = roles.body.find((r: { key: string }) => r.key === roleKey);
-  const inv = await owner.post('/members/invitations', { email, firstName: 'Laura', lastName: 'Mora', roleId: role.id, specialtyCode: 'nutrition' });
-  expect(inv.status, JSON.stringify(inv.body)).toBe(201);
-  const b = browser(app, slug);
-  const acc = await b.post('/auth/accept-invitation', { token: tokenFromMail(lastMailTo(app, email).text), password: PASSWORD });
-  expect(acc.status, JSON.stringify(acc.body)).toBe(200);
-  return { b, membershipId: inv.body.membershipId };
-}
 
 async function usage(app: INestApplication, slug: string) {
   return db(app).asSystem(async (tx) => {
@@ -71,7 +45,7 @@ async function withPlan<T>(app: INestApplication, orgId: string, code: string, r
   }
 }
 
-describe('Registro de organizaciones', () => {
+describe('Sin registro público (D141)', () => {
   let app: INestApplication;
   beforeAll(async () => {
     app = await createTestApp();
@@ -80,16 +54,29 @@ describe('Registro de organizaciones', () => {
     await app?.close();
   });
 
-  it('crea la organización activa, sin prueba ni plan, con su dueña y envía el correo de bienvenida', async () => {
+  it('ya no se puede crear una organización desde la web', async () => {
     const slug = uniq('reg');
-    const email = `${slug}@prueba.test`;
-    const res = await signup(app, slug, email);
-    expect(res.status, JSON.stringify(res.body)).toBe(201);
-    expect(res.body.organization).toMatchObject({ slug, name: `Clínica ${slug}` });
-    expect(res.body.loginUrl).toBe(`http://${slug}.localhost:5173`);
-    expect(res.body.organization).not.toHaveProperty('trialEndsAt');
+    const signup = await request(app.getHttpServer())
+      .post('/api/public/signup')
+      .set('Host', 'localhost')
+      .send({ organizationName: `Clínica ${slug}`, slug, firstName: 'Ana', lastName: 'Duarte', email: `${slug}@prueba.test`, password: PASSWORD });
+    expect(signup.status).toBe(404);
+    const avail = await request(app.getHttpServer()).get(`/api/public/slug-availability?slug=${slug}`).set('Host', 'localhost');
+    expect(avail.status).toBe(404);
+    const created = await db(app).asSystem((tx) => tx.select({ id: organizations.id }).from(organizations).where(eq(organizations.slug, slug)));
+    expect(created).toHaveLength(0);
+  });
 
-    const b = await login(app, slug, email);
+  it('dice si la dirección es la de la plataforma', async () => {
+    const platform = await request(app.getHttpServer()).get('/api/public/platform').set('Host', 'localhost');
+    expect(platform.body).toEqual({ isPlatformHost: true });
+    const orgHost = await request(app.getHttpServer()).get('/api/public/platform').set('Host', 'demo.localhost');
+    expect(orgHost.body).toEqual({ isPlatformHost: false });
+  });
+
+  it('una organización montada nace activa, sin prueba ni plan, con su dueña', async () => {
+    const slug = uniq('nueva');
+    const b = await newOrganization(app, slug);
     const me = await b.get('/auth/me');
     expect(me.body).toMatchObject({ kind: 'member', membership: { roleKey: 'owner' } });
     expect((await usage(app, slug)).professionals).toBe(1);
@@ -103,48 +90,19 @@ describe('Registro de organizaciones', () => {
         ).rows[0]!,
     );
     expect(state).toEqual({ status: 'active', trialEndsAt: null, subs: 0 });
-
-    const mail = lastMailTo(app, email);
-    expect(mail.text).toContain('/verificar-correo?token=');
-    const verify = await b.post('/auth/verify-email', { token: tokenFromMail(mail.text) });
-    expect(verify.status).toBe(204);
-    const again = await b.post('/auth/verify-email', { token: tokenFromMail(mail.text) });
-    expect(again.status).toBe(400);
   });
 
-  it('dice si la dirección es la de la plataforma, donde se abre el registro', async () => {
-    const platform = await request(app.getHttpServer()).get('/api/public/platform').set('Host', 'localhost');
-    expect(platform.body).toEqual({ isPlatformHost: true, signupOpen: true });
-    const orgHost = await request(app.getHttpServer()).get('/api/public/platform').set('Host', 'demo.localhost');
-    expect(orgHost.body).toEqual({ isPlatformHost: false, signupOpen: false });
-  });
-
-  it('rechaza direcciones reservadas, inválidas o en uso', async () => {
-    const slug = uniq('dup');
-    expect((await signup(app, slug, `${slug}@prueba.test`)).status).toBe(201);
-    const taken = await signup(app, slug, `${slug}-otra@prueba.test`);
-    expect(taken.status).toBe(409);
-    expect(taken.body.error.fields.slug).toBeTruthy();
-    expect((await signup(app, 'admin', `${slug}-3@prueba.test`)).status).toBe(400);
-    expect((await signup(app, '-mal-', `${slug}-4@prueba.test`)).status).toBe(400);
-
-    const avail = await request(app.getHttpServer()).get(`/api/public/slug-availability?slug=${slug}`).set('Host', 'localhost');
-    expect(avail.body).toMatchObject({ available: false });
-    const free = await request(app.getHttpServer()).get(`/api/public/slug-availability?slug=${slug}-libre`).set('Host', 'localhost');
-    expect(free.body).toMatchObject({ available: true });
-  });
-
-  it('una cuenta existente solo abre otra organización con su contraseña', async () => {
-    const slug = uniq('dos');
-    const email = `${slug}@prueba.test`;
-    expect((await signup(app, slug, email)).status).toBe(201);
-    const wrong = await signup(app, `${slug}-b`, email, 'OtraClave98765');
-    expect(wrong.status).toBe(409);
-    expect(wrong.body.error.fields.email).toBeTruthy();
-    const ok = await signup(app, `${slug}-c`, email);
-    expect(ok.status).toBe(201);
-    await login(app, `${slug}-c`, email);
-  });
+  it('los enlaces de confirmación de correo que ya se mandaron siguen sirviendo una vez', async () => {
+    const slug = uniq('conf');
+    const b = await newOrganization(app, slug);
+    const userId = (await b.get('/auth/me')).body.user.id as string;
+    const orgId = (await usage(app, slug)).orgId;
+    const token = await db(app).asSystem(() =>
+      app.get(AuthTokensService).issue({ userId, orgId, purpose: 'email_verification', ttlMinutes: 60 }),
+    );
+    expect((await b.post('/auth/verify-email', { token })).status).toBe(204);
+    expect((await b.post('/auth/verify-email', { token })).status).toBe(400);
+      });
 });
 
 describe('Equipo, invitaciones y roles', () => {
@@ -157,8 +115,7 @@ describe('Equipo, invitaciones y roles', () => {
     app = await createTestApp();
     slug = uniq('eq');
     ownerEmail = `${slug}-duena@prueba.test`;
-    expect((await signup(app, slug, ownerEmail)).status).toBe(201);
-    owner = await login(app, slug, ownerEmail);
+    owner = await newOrganization(app, slug, ownerEmail);
   });
   afterAll(async () => {
     await app?.close();
@@ -197,11 +154,8 @@ describe('Equipo, invitaciones y roles', () => {
   });
 
   it('una cuenta con contraseña confirmada acepta sin elegir otra y entra con la suya', async () => {
-    const otherSlug = uniq('ext');
-    const email = `${otherSlug}@prueba.test`;
-    expect((await signup(app, otherSlug, email)).status).toBe(201);
-    const verify = lastMailTo(app, email);
-    await browser(app, otherSlug).post('/auth/verify-email', { token: tokenFromMail(verify.text) });
+    const email = `${uniq('ext')}@prueba.test`;
+    await newAccount(app, email, { verified: true });
 
     const roles = await owner.get('/roles');
     const trainer = roles.body.find((r: { key: string }) => r.key === 'trainer');
@@ -218,10 +172,9 @@ describe('Equipo, invitaciones y roles', () => {
   });
 
   it('una cuenta que nunca confirmó su correo debe elegir contraseña nueva al aceptar (evita robos de cuenta)', async () => {
-    const otherSlug = uniq('sinv');
-    const email = `${otherSlug}@prueba.test`;
-    // Alguien registró una organización con este correo y nunca lo confirmó.
-    expect((await signup(app, otherSlug, email, 'ClaveDelIntruso1')).status).toBe(201);
+    const email = `${uniq('sinv')}@prueba.test`;
+    // Alguien creó una cuenta con este correo y nunca lo confirmó.
+    await newAccount(app, email, { password: 'ClaveDelIntruso1' });
     const roles = await owner.get('/roles');
     const assistant = roles.body.find((r: { key: string }) => r.key === 'assistant');
     const inv = await owner.post('/members/invitations', { email, firstName: 'Eva', lastName: 'Solís', roleId: assistant.id });
@@ -298,8 +251,7 @@ describe('Clientes', () => {
     app = await createTestApp();
     slug = uniq('cli');
     const email = `${slug}-duena@prueba.test`;
-    expect((await signup(app, slug, email)).status).toBe(201);
-    owner = await login(app, slug, email);
+    owner = await newOrganization(app, slug, email);
     const n = await inviteAndAccept(app, owner, slug, 'nutritionist', `${slug}-nutri@prueba.test`);
     nutri = n.b;
     nutriMembership = n.membershipId;
@@ -451,8 +403,7 @@ describe('Clientes', () => {
   it('otra organización no ve estos clientes', async () => {
     const otherSlug = uniq('ajena');
     const email = `${otherSlug}@prueba.test`;
-    expect((await signup(app, otherSlug, email)).status).toBe(201);
-    const stranger = await login(app, otherSlug, email);
+    const stranger = await newOrganization(app, otherSlug, email);
     const mine = (await owner.get('/clients')).body.items[0];
     expect((await stranger.get(`/clients/${mine.id}`)).status).toBe(404);
     expect((await stranger.get('/clients')).body.items).toHaveLength(0);
@@ -470,8 +421,7 @@ describe('Marca de la organización', () => {
     app = await createTestApp();
     slug = uniq('marca');
     const email = `${slug}@prueba.test`;
-    expect((await signup(app, slug, email)).status).toBe(201);
-    owner = await login(app, slug, email);
+    owner = await newOrganization(app, slug, email);
   });
   afterAll(async () => {
     await app?.close();

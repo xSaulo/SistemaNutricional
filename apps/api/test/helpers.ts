@@ -1,17 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { expect } from 'vitest';
-import { browser, lastMailTo, tokenFromMail } from './app';
+import { provisionOrganization } from '../src/database/scripts/fixtures';
+import { PasswordService } from '../src/modules/auth/password.service';
+import { UsersService } from '../src/modules/auth/users.service';
+import { browser, db, lastMailTo, tokenFromMail } from './app';
 
 export const PASSWORD = 'Prueba12345';
 export type Browser = ReturnType<typeof browser>;
-
-export function signup(app: INestApplication, slug: string, email: string, password = PASSWORD): request.Test {
-  return request(app.getHttpServer())
-    .post('/api/public/signup')
-    .set('Host', 'localhost')
-    .send({ organizationName: `Clínica ${slug}`, slug, firstName: 'Ana', lastName: 'Duarte', email, password });
-}
 
 export async function login(app: INestApplication, slug: string, email: string, password = PASSWORD): Promise<Browser> {
   const b = browser(app, slug);
@@ -20,12 +16,24 @@ export async function login(app: INestApplication, slug: string, email: string, 
   return b;
 }
 
-/** Registra una organización nueva y devuelve la sesión de su dueña. */
-export async function newOrganization(app: INestApplication, slug: string): Promise<Browser> {
-  const email = `${slug}@prueba.test`;
-  const res = await signup(app, slug, email);
-  expect(res.status, JSON.stringify(res.body)).toBe(201);
-  return login(app, slug, email);
+/**
+ * Monta una organización activa como lo haría el proveedor (ya no hay registro
+ * público, D141) y devuelve la sesión de su dueña, `${slug}@prueba.test`.
+ */
+export async function newOrganization(app: INestApplication, slug: string, email = `${slug}@prueba.test`, password = PASSWORD): Promise<Browser> {
+  await provisionOrganization(app, { slug, name: `Clínica ${slug}`, owner: { email, firstName: 'Ana', lastName: 'Duarte', password } });
+  return login(app, slug, email, password);
+}
+
+/** Crea una cuenta suelta, con contraseña y el correo confirmado o no. */
+export async function newAccount(app: INestApplication, email: string, opts: { password?: string; verified?: boolean } = {}): Promise<string> {
+  const users = app.get(UsersService);
+  const passwordHash = await app.get(PasswordService).hash(opts.password ?? PASSWORD);
+  return db(app).asSystem(async () => {
+    const id = await users.create({ email, firstName: 'Ana', lastName: 'Duarte', passwordHash });
+    if (opts.verified) await users.markEmailVerified(id);
+    return id;
+  });
 }
 
 /** Invita, acepta con contraseña y devuelve la sesión de la persona invitada. */

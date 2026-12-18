@@ -11,9 +11,9 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { InvitationsController } from './invitations.controller';
 import { InvitationsService } from './invitations.service';
-import { SignupController } from './signup.controller';
-import { SignupService } from './signup.service';
 import { PasswordService } from './password.service';
+import { PublicPlatformController } from './public-platform.controller';
+import { PublicPlatformService } from './public-platform.service';
 import { ProvisioningService } from './provisioning.service';
 import { SessionsService } from './sessions.service';
 import { UsersService } from './users.service';
@@ -21,7 +21,7 @@ import { UsersService } from './users.service';
 /** Cuentas, sesiones y acceso. Registra el guard y el interceptor globales. */
 @Global()
 @Module({
-  controllers: [AuthController, SignupController, InvitationsController, AccountMfaController],
+  controllers: [AuthController, PublicPlatformController, InvitationsController, AccountMfaController],
   providers: [
     TokenService,
     UsersService,
@@ -31,7 +31,7 @@ import { UsersService } from './users.service';
     AccessService,
     AuthService,
     MfaService,
-    SignupService,
+    PublicPlatformService,
     InvitationsService,
     ProvisioningService,
     { provide: APP_GUARD, useClass: AuthGuard },

@@ -16,7 +16,7 @@ Requerimientos: `Requerimientos_Plataforma_Nutricion_Entrenamiento.pdf`, en los 
 Fase 1 completa, en seis entregas (un PR cada una):
 
 1. Base del proyecto, migración de fase 1 e inicio de sesión. **Unida a `main`.**
-2. Organizaciones (registro), equipo e invitaciones, marca y clientes. **Unida a `main`.** La prueba de 15 días se retiró con D139.
+2. Organizaciones, equipo e invitaciones, marca y clientes. **Unida a `main`.** La prueba de 15 días se retiró con D139 y el registro público con D141.
 3. Expediente (hábitos, condiciones, medicamentos, consultas, documentos, consentimientos y cédula cifrada). **Unida a `main`.**
 4. Mediciones con cálculos (IMC, gasto energético, % de grasa por pliegues, índices) y gráfico de evolución. **Unida a `main`.**
 5. Planes alimenticios (alimentos e intercambios, planes con versiones, plantillas e impresión). **Unida a `main`.**
@@ -81,7 +81,7 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - **Roles:** la API se conecta con `sn_api` (NOINHERIT). `DatabaseService.asTenant()` abre la transacción con `SET LOCAL ROLE sn_app` y el contexto de organización; `asSystem()` usa `sn_system`. `db.tx()` da la transacción activa; fuera de una transacción no hay permisos.
 - **Peticiones:** `AuthGuard` valida el token (cookie `sn_at` o `Authorization: Bearer`). `TenantInterceptor` abre la transacción con RLS, vuelve a verificar el acceso y revisa `@RequirePermission(...)` y `@AllowKinds(...)`. Rutas sin sesión: `@Public()`.
 - **Organización:** se reconoce por el subdominio (`OrganizationsService.resolveFromHost`).
-- **Registro:** `POST /api/public/signup` en la dirección de la plataforma (`PLATFORM_WEB_URL`, en local `localhost:5173`). La web pregunta `GET /api/public/platform` cuando la dirección no tiene organización.
+- **Sin registro público (D141):** cada organización la monta el proveedor con `plataforma crear` (D140). En la dirección de la plataforma (`PLATFORM_WEB_URL`, en local `localhost:5173`) la web pregunta `GET /api/public/platform` (`PublicPlatformService`) y solo muestra un mensaje. Las pruebas montan organizaciones con `newOrganization()` de `apps/api/test/helpers.ts`.
 - **Invitaciones:** `InvitationsService` (módulo `auth`) crea la cuenta y el enlace en una transacción de sistema; el enlace va a `/aceptar-invitacion?token=`. Al aceptar sin contraseña o sin correo confirmado se elige contraseña nueva y se cierran las sesiones.
 - **Límites del plan:** los disparadores de la migración 0002 mantienen `organization_usage` y lanzan `plan_limit` (409 `plan_limit_reached`). No cuentes filas en el código.
 - **Alcance de clientes:** `ClientsService.scope()`; otros módulos llaman a `clients.assertAccess(actor, clientId)` antes de tocar datos de un cliente.
