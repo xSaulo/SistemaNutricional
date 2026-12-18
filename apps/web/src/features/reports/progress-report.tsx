@@ -155,7 +155,7 @@ function AdherencePart({ data }: { data: NonNullable<ProgressReport['adherence']
       </CardHeader>
       {data.weeks.length > 0 && (
         <CardContent className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[36rem] text-sm">
             <thead className="text-left text-muted-foreground">
               <tr>
                 <th className="pb-2 pr-3 font-medium">Semana</th>
@@ -172,16 +172,16 @@ function AdherencePart({ data }: { data: NonNullable<ProgressReport['adherence']
                   <td className="py-2 pr-3 whitespace-nowrap">{formatDate(w.weekStart)}</td>
                   <td className="py-2 pr-3">
                     <div className="flex items-center gap-2">
-                      <div className="h-2 w-24 overflow-hidden rounded-full bg-muted" aria-hidden>
-                        <div className="h-full bg-primary" style={{ width: `${w.averagePct ?? 0}%` }} />
+                      <div className="h-2 w-20 overflow-hidden rounded-full bg-secondary" aria-hidden>
+                        <div className="h-full rounded-full bg-primary" style={{ width: `${w.averagePct ?? 0}%` }} />
                       </div>
-                      <span className="tabular-nums">{pct(w.averagePct)}</span>
+                      <span className="whitespace-nowrap tabular-nums">{pct(w.averagePct)}</span>
                     </div>
                   </td>
                   <td className="py-2 pr-3 text-right tabular-nums">{ratio(w.mealsDone, w.mealsPlanned)}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{ratio(w.supplementsDone, w.supplementsPlanned)}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{ratio(w.workoutsDone, w.workoutsPlanned)}</td>
-                  <td className="py-2 text-right tabular-nums">{w.waterGoalMl > 0 ? `${formatNumber(w.waterMl / 1000, 1)} de ${formatNumber(w.waterGoalMl / 1000, 1)} L` : '—'}</td>
+                  <td className="whitespace-nowrap py-2 text-right tabular-nums">{w.waterGoalMl > 0 ? `${formatNumber(w.waterMl / 1000, 1)} de ${formatNumber(w.waterGoalMl / 1000, 1)} L` : '—'}</td>
                 </tr>
               ))}
               <tr className="border-t font-medium">
@@ -190,7 +190,7 @@ function AdherencePart({ data }: { data: NonNullable<ProgressReport['adherence']
                 <td className="py-2 pr-3 text-right tabular-nums">{ratio(t.mealsDone, t.mealsPlanned)}</td>
                 <td className="py-2 pr-3 text-right tabular-nums">{ratio(t.supplementsDone, t.supplementsPlanned)}</td>
                 <td className="py-2 pr-3 text-right tabular-nums">{ratio(t.workoutsDone, t.workoutsPlanned)}</td>
-                <td className="py-2 text-right tabular-nums">{t.waterGoalMl > 0 ? `${formatNumber(t.waterMl / 1000, 1)} de ${formatNumber(t.waterGoalMl / 1000, 1)} L` : '—'}</td>
+                <td className="whitespace-nowrap py-2 text-right tabular-nums">{t.waterGoalMl > 0 ? `${formatNumber(t.waterMl / 1000, 1)} de ${formatNumber(t.waterGoalMl / 1000, 1)} L` : '—'}</td>
               </tr>
             </tbody>
           </table>

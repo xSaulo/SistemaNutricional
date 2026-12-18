@@ -35,7 +35,7 @@ export function PortalTrainingPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Entrenamiento</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Entrenamiento</h1>
         <p className="text-sm text-muted-foreground">Tu rutina y lo que vas haciendo.</p>
       </div>
       {day.error && !day.data && <Alert>No pudimos cargar tu entrenamiento. Probá de nuevo en un momento.</Alert>}

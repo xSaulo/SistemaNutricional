@@ -145,7 +145,7 @@ function MealCard({
   const visibleOptions = chosen ? [chosen] : meal.options;
 
   return (
-    <Card className={cn(meal.entry?.status === 'done' && 'border-accent bg-accent-soft/40')}>
+    <Card className={cn(meal.entry?.status === 'done' && 'border-primary/30 bg-secondary/60')}>
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <span
@@ -153,7 +153,7 @@ function MealCard({
             className={cn(
               'grid size-10 shrink-0 place-items-center rounded-full border-2',
               meal.entry?.status === 'done'
-                ? 'border-transparent bg-accent text-accent-foreground'
+                ? 'border-transparent bg-primary text-primary-foreground'
                 : meal.entry?.status === 'skipped'
                   ? 'border-transparent bg-muted text-muted-foreground'
                   : 'border-input text-transparent',

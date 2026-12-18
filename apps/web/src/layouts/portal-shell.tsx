@@ -10,7 +10,7 @@ export const PORTAL_MORE_PATHS = ['/portal/mas', '/portal/cuestionario', '/porta
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: number };
 
-/** Marco del portal del cliente: pensado primero para el celular, con la barra abajo al alcance del pulgar (D138). */
+/** Marco del portal del cliente: pensado primero para el celular, con la barra abajo al alcance del pulgar (D141). */
 export function PortalShell() {
   const org = useOrganization();
   const unread = useUnreadMessages(true);
@@ -25,19 +25,22 @@ export function PortalShell() {
   ];
   return (
     <div className="min-h-dvh bg-background">
-      <header className="sticky top-0 z-10 bg-background/85 backdrop-blur-md">
+      <header className="sticky top-0 z-10 border-b bg-card/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-xl items-center gap-3 px-4">
-          <OrganizationLogo className="size-9 rounded-xl" />
-          <p className="min-w-0 flex-1 truncate font-display text-lg font-bold">{org.branding.displayName ?? org.name}</p>
+          <OrganizationLogo className="size-9 text-sm" />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate font-semibold">{org.branding.displayName ?? org.name}</p>
+            <p className="truncate text-xs text-muted-foreground">Tu portal</p>
+          </div>
           <NotificationBell to="/portal/avisos" />
         </div>
       </header>
-      <main className="mx-auto max-w-xl px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-3">
+      <main className="mx-auto max-w-xl px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-4">
         <Outlet />
       </main>
-      {/* Barra flotante de tinta (D138): lo activo en lima, al alcance del pulgar. */}
-      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <ul className="mx-auto grid max-w-md grid-cols-5 gap-1 rounded-[1.75rem] bg-ink p-1.5 shadow-xl shadow-ink/25">
+      {/* Barra blanca abajo (D141): lo activo en verde, al alcance del pulgar. */}
+      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <ul className="mx-auto grid max-w-md grid-cols-5 gap-1 px-2 py-1.5">
           {tabs.map((t) => (
             <li key={t.to}>
               <NavLink
@@ -46,18 +49,20 @@ export function PortalShell() {
                 className={({ isActive }) => {
                   const active = isActive || (t.to === '/portal/mas' && inMore);
                   return cn(
-                    'relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[1.35rem] text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
-                    active ? 'bg-accent font-bold text-accent-foreground' : 'font-medium text-ink-muted hover:text-ink-foreground',
+                    'group relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                    active ? 'font-semibold text-primary' : 'font-medium text-muted-foreground hover:text-foreground',
                   );
                 }}
               >
                 {({ isActive }) => (
                   <>
-                    <t.icon aria-hidden className="size-5" strokeWidth={isActive || (t.to === '/portal/mas' && inMore) ? 2.3 : 1.9} />
+                    <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-colors', (isActive || (t.to === '/portal/mas' && inMore)) && 'bg-secondary')}>
+                      <t.icon aria-hidden className="size-5" strokeWidth={isActive || (t.to === '/portal/mas' && inMore) ? 2.3 : 1.9} />
+                    </span>
                     {t.label}
                     {!!t.count && (
                       <span
-                        className="absolute right-2 top-1.5 min-w-5 rounded-full bg-attention px-1 text-center text-[11px] font-bold leading-5 text-attention-foreground"
+                        className="absolute right-2 top-0.5 min-w-5 rounded-full bg-attention px-1 text-center text-[11px] font-semibold leading-5 text-attention-foreground ring-2 ring-card"
                         aria-label={`${t.count} sin leer`}
                       >
                         {t.count > 99 ? '99+' : t.count}
