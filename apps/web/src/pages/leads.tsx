@@ -2,6 +2,7 @@ import { type Lead, LEAD_STATUS_LABELS, LEAD_STATUSES, leadConvertSchema, type L
 import { type FormEvent, useState } from 'react';
 import { Inbox, Mail, Phone } from 'lucide-react';
 import { Link } from 'react-router';
+import { DataPanel, PanelFooter, PanelToolbar } from '@/components/data-panel';
 import { EmptyState } from '@/components/empty-state';
 import { FilterPills } from '@/components/filter-pills';
 import { FormField } from '@/components/form-field';
@@ -40,7 +41,7 @@ function ConvertForm({ lead, onDone }: { lead: Lead; onDone: () => void }) {
   }
 
   return (
-    <form className="space-y-3 rounded-2xl border bg-muted/40 p-4 text-sm" onSubmit={submit} noValidate>
+    <form className="space-y-3 rounded-lg border bg-muted/40 p-4 text-sm" onSubmit={submit} noValidate>
       <p className="text-muted-foreground">Se crea como prospecto con el correo y el teléfono de la solicitud. Revisá cómo se reparte el nombre.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField id={`fn-${lead.id}`} label="Nombre" error={errors.firstName}>
@@ -70,12 +71,12 @@ function LeadRow({ lead }: { lead: Lead }) {
   const open = lead.status !== 'converted';
 
   return (
-    <li className="space-y-3 rounded-xl border bg-card p-4 text-sm shadow-sm sm:p-5">
+    <li className="space-y-3 p-4 text-sm sm:p-5">
       <div className="flex items-start gap-3">
         <Initials name={lead.fullName} className={lead.status === 'new' ? 'bg-primary text-primary-foreground' : undefined} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-display text-lg font-bold">
+            <p className="text-base font-semibold">
               {lead.convertedClientId ? (
                 <Link className="underline-offset-2 hover:underline" to={`/app/clientes/${lead.convertedClientId}`}>
                   {lead.fullName}
@@ -112,7 +113,7 @@ function LeadRow({ lead }: { lead: Lead }) {
           )}
         </div>
       )}
-      {lead.message && <p className="whitespace-pre-line rounded-2xl bg-muted px-4 py-3">{lead.message}</p>}
+      {lead.message && <p className="whitespace-pre-line rounded-lg bg-muted px-4 py-3">{lead.message}</p>}
       {setStatus.error && <Alert>{setStatus.error.message}</Alert>}
       {open && !converting && (
         <div className="flex flex-wrap gap-2">
@@ -157,28 +158,35 @@ export function LeadsPage() {
         title="Interesados"
         description="Personas que dejaron sus datos en el sitio. Las descartadas se borran a los 90 días y las que nadie convierte, al año."
       />
-      <FilterPills options={TABS} value={status} onChange={setStatus} label="Qué solicitudes ver" />
-      {list.error && <Alert>{list.error.message}</Alert>}
-      {list.isPending ? (
-        <Loading />
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title="Nada por aquí"
-          description="Las solicitudes llegan desde el formulario de tu sitio público. Lo configurás en Configuración › Sitio público."
-        />
-      ) : (
-        <ul className="space-y-3">
-          {items.map((l) => (
-            <LeadRow key={l.id} lead={l} />
-          ))}
-        </ul>
-      )}
-      {list.hasNextPage && (
-        <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-          Ver más
-        </Button>
-      )}
+      <DataPanel label="Solicitudes">
+        <PanelToolbar>
+          <FilterPills options={TABS} value={status} onChange={setStatus} label="Qué solicitudes ver" />
+        </PanelToolbar>
+        {list.error && <Alert className="m-4">{list.error.message}</Alert>}
+        {list.isPending ? (
+          <Loading className="p-5" />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={Inbox}
+            title="Nada por aquí"
+            description="Las solicitudes llegan desde el formulario de tu sitio público. Lo configurás en Configuración › Sitio público."
+            className="rounded-none border-0"
+          />
+        ) : (
+          <ul className="divide-y">
+            {items.map((l) => (
+              <LeadRow key={l.id} lead={l} />
+            ))}
+          </ul>
+        )}
+        {list.hasNextPage && (
+          <PanelFooter className="justify-center">
+            <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+              Ver más
+            </Button>
+          </PanelFooter>
+        )}
+      </DataPanel>
     </div>
   );
 }

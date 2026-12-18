@@ -19,6 +19,7 @@ export function ChatThread({
   disabledReason,
   header,
   className,
+  fill,
 }: {
   owner: ChatOwner;
   emptyText: string;
@@ -27,6 +28,8 @@ export function ChatThread({
   /** Si no se puede escribir, por qué. */
   disabledReason?: string | null;
   className?: string;
+  /** Ocupa todo el alto del contenedor (la bandeja «Mensajes») en vez de un máximo fijo. */
+  fill?: boolean;
 }) {
   const chat = useChat(owner);
   const [draft, setDraft] = useState('');
@@ -68,7 +71,7 @@ export function ChatThread({
   return (
     <div className={cn('flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm', className)}>
       {header && <div className="border-b px-4 py-3">{header}</div>}
-      <div className="max-h-[60vh] min-h-72 flex-1 space-y-3 overflow-y-auto bg-muted/40 p-4" aria-live="polite">
+      <div className={cn('min-h-72 flex-1 space-y-3 overflow-y-auto bg-muted/40 p-4', fill ? 'max-h-[60vh] lg:max-h-none lg:min-h-0' : 'max-h-[60vh]')} aria-live="polite">
         {chat.status === 'loading' ? (
           <Loading />
         ) : chat.status === 'error' ? (
