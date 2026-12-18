@@ -8,7 +8,7 @@ import { ChatThread } from './chat-thread';
 import { Loading } from '@/components/loading';
 
 /** El chat con un cliente desde el equipo: dice por qué no se puede escribir, si es el caso. */
-export function ClientChat({ clientId, className, withHeader, onBack }: { clientId: string; className?: string; withHeader?: boolean; onBack?: () => void }) {
+export function ClientChat({ clientId, className, withHeader, onBack, fill }: { clientId: string; className?: string; withHeader?: boolean; onBack?: () => void; fill?: boolean }) {
   const client = useClient(clientId);
   if (client.isPending) return <Loading />;
   if (client.error) return <Alert>{client.error.message}</Alert>;
@@ -23,6 +23,7 @@ export function ClientChat({ clientId, className, withHeader, onBack }: { client
       key={clientId}
       owner={{ kind: 'client', clientId }}
       className={className}
+      fill={fill}
       emptyText={`Todavía no hay mensajes con ${c.firstName}.`}
       disabledReason={disabledReason}
       header={
