@@ -194,14 +194,10 @@ CREATE TABLE organization_branding (
   display_name     text,
   logo_file_id     uuid,
   favicon_file_id  uuid,
-  primary_color    text CHECK (primary_color ~ '^#[0-9a-fA-F]{6}$'),
-  secondary_color  text CHECK (secondary_color ~ '^#[0-9a-fA-F]{6}$'),
-  accent_color     text CHECK (accent_color ~ '^#[0-9a-fA-F]{6}$'),
-  font_family      text,
   theme            jsonb NOT NULL DEFAULT '{}',   -- tokens extra del tema (radio de bordes, modo oscuro...)
   updated_at       timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE organization_branding IS 'Fase 1. Logo y colores de cada organización; el frontend los aplica como variables CSS. Sin fila = tema base de prueba.';
+COMMENT ON TABLE organization_branding IS 'Fase 1. Nombre visible y logo de cada organización. Colores y letras son fijos, los del tema de la plataforma (D137). Sin fila = nombre de la organización y sus iniciales.';
 
 CREATE TABLE organization_domains (
   organization_id  uuid NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,

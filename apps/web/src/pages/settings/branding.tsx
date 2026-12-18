@@ -8,17 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { OrganizationLogo } from '@/features/organization/organization';
 import { api, fieldErrorsOf } from '@/lib/api';
-import { contrastRatio } from '@/lib/branding';
 import { zodFieldErrors } from '@/lib/zod-errors';
 
-type Colors = 'primaryColor' | 'secondaryColor' | 'accentColor';
-const COLORS: Array<[Colors, string, string]> = [
-  ['primaryColor', 'Color principal', 'Botones, enlaces y encabezados.'],
-  ['secondaryColor', 'Color secundario', 'Fondos de botones secundarios.'],
-  ['accentColor', 'Color de acento', 'Avisos y detalles.'],
-];
-
-/** Logo, colores, nombre visible y fuente de la organización. */
+/** Logo y nombre visible de la organización. Los colores y las letras son los del sistema (D137). */
 export function BrandingSettingsPage() {
   const qc = useQueryClient();
   const branding = useQuery({ queryKey: ['branding'], queryFn: () => api<PublicBranding>('/branding') });
@@ -30,7 +22,7 @@ export function BrandingSettingsPage() {
   useEffect(() => {
     if (!branding.data) return;
     const b = branding.data;
-    setV({ displayName: b.displayName ?? '', primaryColor: b.primaryColor ?? '', secondaryColor: b.secondaryColor ?? '', accentColor: b.accentColor ?? '', fontFamily: b.fontFamily ?? '' });
+    setV({ displayName: b.displayName ?? '' });
   }, [branding.data]);
 
   const onSaved = (b: PublicBranding) => {
@@ -100,38 +92,15 @@ export function BrandingSettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Colores y nombre</CardTitle>
+          <CardTitle>Nombre</CardTitle>
         </CardHeader>
         <CardContent>
           <form className="space-y-4" noValidate onSubmit={submit}>
-            {saved && <Alert tone="info">Guardamos la marca. Ya se ve en toda la plataforma.</Alert>}
+            {saved && <Alert tone="info">Guardamos el nombre. Ya se ve en toda la plataforma.</Alert>}
             {save.error && !Object.keys(fieldErrorsOf(save.error)).length && <Alert>{save.error.message}</Alert>}
             <FormField id="displayName" label="Nombre visible" error={errors.displayName}>
-              <Input id="displayName" value={v.displayName ?? ''} onChange={(e) => setV({ ...v, displayName: e.target.value })} />
-            </FormField>
-            {COLORS.map(([key, label, hint]) => {
-              const value = v[key] ?? '';
-              const valid = /^#[0-9a-fA-F]{6}$/.test(value);
-              const lowContrast = key === 'primaryColor' && valid && contrastRatio(value, '#ffffff') < 3 && contrastRatio(value, '#14201b') < 3;
-              return (
-                <FormField key={key} id={key} label={label} error={errors[key]}>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      aria-label={`${label}: elegir`}
-                      className="h-11 w-14 cursor-pointer rounded-md border border-input bg-card"
-                      value={valid ? value : '#ffffff'}
-                      onChange={(e) => setV({ ...v, [key]: e.target.value })}
-                    />
-                    <Input id={key} placeholder="Por defecto" value={value} onChange={(e) => setV({ ...v, [key]: e.target.value })} />
-                  </div>
-                  <p className="text-xs text-muted-foreground">{lowContrast ? 'Con este color el texto de los botones puede costar leerse.' : hint}</p>
-                </FormField>
-              );
-            })}
-            <FormField id="fontFamily" label="Fuente (opcional)" error={errors.fontFamily}>
-              <Input id="fontFamily" placeholder="Por defecto la del sistema" value={v.fontFamily ?? ''} onChange={(e) => setV({ ...v, fontFamily: e.target.value })} />
-              <p className="text-xs text-muted-foreground">Debe estar instalada en el dispositivo; si no, se usa la del sistema.</p>
+              <Input id="displayName" placeholder="El de la organización" value={v.displayName ?? ''} onChange={(e) => setV({ ...v, displayName: e.target.value })} />
+              <p className="text-xs text-muted-foreground">Se ve en el menú, en el portal de tus clientes y en el sitio público.</p>
             </FormField>
             <Button type="submit" disabled={save.isPending}>
               {save.isPending ? 'Guardando…' : 'Guardar'}

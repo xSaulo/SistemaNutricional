@@ -60,10 +60,6 @@ export const organizationBranding = pgTable('organization_branding', {
   displayName: text('display_name'),
   logoFileId: uuid('logo_file_id'),
   faviconFileId: uuid('favicon_file_id'),
-  primaryColor: text('primary_color'),
-  secondaryColor: text('secondary_color'),
-  accentColor: text('accent_color'),
-  fontFamily: text('font_family'),
   theme: jsonb('theme').$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });

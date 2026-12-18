@@ -9,10 +9,6 @@ export type OrganizationStatus = z.infer<typeof organizationStatusSchema>;
 export interface PublicBranding {
   displayName: string | null;
   logoUrl: string | null;
-  primaryColor: string | null;
-  secondaryColor: string | null;
-  accentColor: string | null;
-  fontFamily: string | null;
 }
 
 export interface PublicOrganization {

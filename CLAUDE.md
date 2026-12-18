@@ -145,7 +145,7 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - Identificadores, tablas y columnas en inglés; textos de pantalla, mensajes de error al usuario y documentación en español (es-CR).
 - Monolito modular: un módulo no consulta tablas de otro; usa su servicio.
 - Validación con Zod compartida entre API y frontend.
-- La marca de cada organización se aplica con variables CSS; nunca colores fijos en componentes.
+- Los colores y las letras son los del tema, iguales para todas las organizaciones (D137); la marca es solo el nombre y el logo. Nunca colores fijos en componentes: usar las variables CSS.
 - Pruebas: unidades para fórmulas y reglas; API para permisos y aislamiento entre organizaciones.
 
 ## Forma de trabajo
