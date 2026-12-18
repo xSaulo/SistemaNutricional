@@ -15,6 +15,7 @@ import { ForgotPasswordPage } from './pages/forgot-password';
 import { LoginPage } from './pages/login';
 import { NotificationsPage } from './pages/notifications';
 import { PortalHomePage } from './pages/portal-home';
+import { PortalMorePage } from './pages/portal-more';
 import { PortalQuestionnairePage } from './pages/portal-questionnaire';
 import { PortalTrainingPage } from './pages/portal-training';
 import { PortalProgressPage } from './pages/portal-progress';
@@ -151,6 +152,7 @@ const router = createBrowserRouter([
       { path: 'datos', element: <PortalDataPage /> },
       { path: 'avisos', element: <NotificationsPage portal /> },
       { path: 'cuenta', element: <AccountPage /> },
+      { path: 'mas', element: <PortalMorePage /> },
     ],
   },
   { path: '*', element: <FullPageMessage title="Página no encontrada" description="Revisá la dirección." /> },
