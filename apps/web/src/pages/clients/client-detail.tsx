@@ -163,31 +163,28 @@ export function ClientDetailPage() {
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-xl bg-ink p-5 text-ink-foreground sm:p-7">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-primary/40 blur-3xl" />
-        <div className="relative">
-          <Link to="/app/clientes" className="inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink-foreground">
-            <ArrowLeft aria-hidden className="size-4" />
-            Clientes
-          </Link>
-          <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-center">
-            <Initials name={`${c.firstName} ${c.lastName}`} className="size-16 rounded-2xl bg-accent text-2xl text-accent-foreground sm:size-20 sm:text-3xl" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-3xl font-bold sm:text-4xl">
-                  {c.firstName} {c.lastName}
-                </h1>
-                <Badge tone={statusTone(c.status)}>{CLIENT_STATUS_LABELS[c.status]}</Badge>
-              </div>
-              <p className="mt-1 text-sm text-ink-muted">{[`Expediente N.º ${c.code}`, age(c.birthDate), c.city].filter(Boolean).join(' · ')}</p>
+      <Link to="/app/clientes" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft aria-hidden className="size-4" />
+        Volver a Clientes
+      </Link>
+      <section className="rounded-xl border bg-card p-5 shadow-[0_1px_2px_rgb(16_24_40/0.04)] sm:p-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+          <Initials name={`${c.firstName} ${c.lastName}`} className="size-16 text-2xl ring-4 ring-secondary sm:size-20 sm:text-3xl" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold sm:text-3xl">
+                {c.firstName} {c.lastName}
+              </h1>
+              <Badge tone={statusTone(c.status)}>{CLIENT_STATUS_LABELS[c.status]}</Badge>
             </div>
-            {can('clients.write') && !archived && (
-              <Button variant="accent" className="self-start sm:self-center" onClick={() => setEditing(true)}>
-                <Pencil aria-hidden className="size-4" />
-                Editar
-              </Button>
-            )}
+            <p className="mt-1 text-sm text-muted-foreground">{[`Expediente N.º ${c.code}`, age(c.birthDate), c.city].filter(Boolean).join(' · ')}</p>
           </div>
+          {can('clients.write') && !archived && (
+            <Button variant="outline" className="self-start sm:self-center" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden className="size-4" />
+              Editar
+            </Button>
+          )}
         </div>
       </section>
       {can('records.read') && <FoodAlerts clientId={id} />}

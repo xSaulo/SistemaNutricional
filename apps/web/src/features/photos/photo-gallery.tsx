@@ -41,7 +41,7 @@ export function PhotoGallery({ owner, canUpload, archived = false }: { owner: Ph
 
   if (!consent && !portal) {
     return (
-      <Alert tone="info">
+      <Alert tone="warning">
         El cliente no ha dado su consentimiento para fotos de progreso, así que no se pueden ver ni subir.{' '}
         <Link className="underline" to="?seccion=consentimientos">
           Registrá el consentimiento

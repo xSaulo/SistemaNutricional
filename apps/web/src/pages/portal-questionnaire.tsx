@@ -157,7 +157,7 @@ export function PendingQuestionnaireNotice() {
   const c = data.data?.current;
   if (!c || c.status !== 'pending') return null;
   return (
-    <Alert tone="info">
+    <Alert tone="warning">
       Tenés el cuestionario de la semana por contestar (hasta el {formatDateTime(c.dueAt)}).{' '}
       <Link to="/portal/cuestionario" className="font-medium underline">
         Contestarlo

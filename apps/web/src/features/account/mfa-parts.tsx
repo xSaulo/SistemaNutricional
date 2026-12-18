@@ -132,7 +132,7 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   };
   return (
     <div className="space-y-3">
-      <Alert tone="info">
+      <Alert tone="warning">
         Guardá estos códigos en un lugar seguro. Cada uno sirve una vez para ingresar si no tenés el teléfono. No se vuelven a mostrar.
       </Alert>
       <ul className="grid grid-cols-2 gap-2 rounded-md border bg-muted p-3 font-mono text-sm">

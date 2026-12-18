@@ -43,7 +43,7 @@ export function ConsentsSection({ clientId, editable }: { clientId: string; edit
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Consentimientos</h2>
       {manage && noTexts && (
-        <Alert tone="info">
+        <Alert tone="warning">
           Todavía no hay textos de consentimiento publicados.{' '}
           {can('organization.manage') ? (
             <Link to="/app/configuracion/consentimientos" className="text-primary underline">
@@ -194,7 +194,7 @@ export function RecordAlerts({ clientId }: { clientId: string }) {
   const missing = consents.data ? RECORD_CONSENT_KINDS.filter((k) => !consents.data.current[k]?.granted) : [];
   if (!missing.length) return null;
   return (
-    <Alert tone="info">
+    <Alert tone="warning">
       Falta el consentimiento de {missing.map((k) => CONSENT_KINDS[k].toLowerCase()).join(' y ')}.
       {can('consents.manage') ? ' Registralo en la pestaña Consentimientos antes de seguir llenando el expediente.' : ''}
     </Alert>

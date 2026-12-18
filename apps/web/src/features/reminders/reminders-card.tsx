@@ -181,7 +181,7 @@ export function RemindersCard({ clientId, editable }: { clientId: string | null;
       <CardContent className="space-y-2">
         {list.error && <Alert>{list.error.message}</Alert>}
         {clientId && list.data && !list.data.hasPortalAccess && (
-          <Alert tone="info">Este cliente todavía no entra a su portal, así que no recibe recordatorios. Invitalo desde el resumen.</Alert>
+          <Alert tone="warning">Este cliente todavía no entra a su portal, así que no recibe recordatorios. Invitalo desde el resumen.</Alert>
         )}
         {actions.error && !Object.keys(fieldErrorsOf(actions.error)).length && <Alert>{actions.error.message}</Alert>}
         {list.isLoading ? (
