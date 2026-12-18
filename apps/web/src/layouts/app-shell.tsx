@@ -22,10 +22,11 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useCan } from '@/features/auth/permissions';
 import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/button';
+import { Initials } from '@/components/ui/avatar';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
 import { NotificationBell } from '@/features/notifications/bell';
@@ -138,14 +139,14 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground';
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex items-center gap-3 px-4 py-5">
+      <div className="flex items-center gap-3 px-4 py-4">
         <OrganizationLogo className="size-10 ring-1 ring-sidebar-foreground/30" />
         <p className="min-w-0 flex-1 truncate font-display text-lg font-bold">{org.branding.displayName ?? org.name}</p>
       </div>
-      <nav aria-label="Secciones" className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+      <nav aria-label="Secciones" className="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
         {groups.map((g) => (
           <div key={g.title}>
-            <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/70">{g.title}</p>
+            <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/70">{g.title}</p>
             <ul className="space-y-0.5">
               {g.items.map((n) => (
                 <li key={n.to}>
@@ -155,7 +156,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       cn(
-                        'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors lg:min-h-10',
+                        'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors lg:min-h-9',
                         focusRing,
                         isActive ? 'bg-sidebar-foreground/15 font-semibold' : 'text-sidebar-foreground/85 hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground',
                       )
@@ -175,17 +176,22 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
       </nav>
-      <div className="border-t border-sidebar-foreground/15 px-3 py-3">
-        <p className="truncate px-3 text-sm font-semibold">
-          {session.user.firstName} {session.user.lastName}
-        </p>
-        <p className="truncate px-3 pb-2 text-xs text-sidebar-foreground/75">{session.membership?.roleName}</p>
+      <div className="border-t border-sidebar-foreground/15 px-3 py-2">
+        {/* En la computadora el nombre va en el encabezado; en el panel del celular, aquí. */}
+        {onNavigate && (
+          <>
+            <p className="truncate px-3 pt-1 text-sm font-semibold">
+              {session.user.firstName} {session.user.lastName}
+            </p>
+            <p className="truncate px-3 pb-2 text-xs text-sidebar-foreground/75">{session.membership?.roleName}</p>
+          </>
+        )}
         <div className="flex gap-1">
           <NavLink
             to="/app/cuenta"
             onClick={onNavigate}
             className={({ isActive }) =>
-              cn('flex min-h-11 flex-1 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-foreground/10', focusRing, isActive && 'bg-sidebar-foreground/15 font-semibold')
+              cn('flex min-h-11 flex-1 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-foreground/10 lg:min-h-10', focusRing, isActive && 'bg-sidebar-foreground/15 font-semibold')
             }
           >
             <CircleUser aria-hidden className="size-5" strokeWidth={1.75} />
@@ -206,7 +212,7 @@ function SidebarLogout({ className }: { className: string }) {
       type="button"
       disabled={logout.isPending}
       onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/ingresar', { replace: true }) })}
-      className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-foreground/10 disabled:opacity-60', className)}
+      className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-foreground/10 disabled:opacity-60 lg:min-h-10', className)}
     >
       <LogOut aria-hidden className="size-5" strokeWidth={1.75} />
       Salir
@@ -249,6 +255,64 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
+/** Dónde está la persona: grupo y sección del menú, para que el encabezado de la computadora no quede vacío. */
+function PageCrumb() {
+  const { pathname } = useLocation();
+  const groups = useNavGroups();
+  const extra: Array<{ to: string; label: string; group: string }> = [
+    { to: '/app/cuenta', label: 'Mi cuenta', group: 'Tu cuenta' },
+    { to: '/app/avisos', label: 'Avisos', group: 'Tu cuenta' },
+  ];
+  const all = [...groups.flatMap((g) => g.items.map((i) => ({ to: i.to, label: i.label, group: g.title }))), ...extra];
+  const match = all
+    .filter((i) => (i.to === '/app' ? pathname === '/app' || pathname === '/app/' : pathname === i.to || pathname.startsWith(`${i.to}/`)))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+  return (
+    <div className="hidden min-w-0 flex-1 items-center gap-2 text-sm lg:flex">
+      {match && (
+        <>
+          <span className="truncate text-muted-foreground">{match.group}</span>
+          <span aria-hidden className="text-muted-foreground">›</span>
+          <Link to={match.to} className="truncate font-display font-bold hover:underline">
+            {match.label}
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
+
+const todayFmt = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function TodayLabel() {
+  const text = todayFmt.format(new Date());
+  return <p className="hidden px-2 text-sm text-muted-foreground first-letter:uppercase xl:block">{text}</p>;
+}
+
+/** Nombre y rol de quien usa el panel, con acceso a «Mi cuenta». */
+function UserChip() {
+  const session = useCurrentSession();
+  const name = `${session.user.firstName} ${session.user.lastName}`.trim();
+  return (
+    <NavLink
+      to="/app/cuenta"
+      aria-label={`Mi cuenta: ${name}`}
+      className={({ isActive }) =>
+        cn(
+          'ml-1 flex min-h-11 items-center gap-2 rounded-full p-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-10 lg:pr-3',
+          isActive && 'bg-muted',
+        )
+      }
+    >
+      <Initials name={name} className="size-9 text-sm" />
+      <span className="hidden min-w-0 max-w-44 text-left leading-tight lg:block">
+        <span className="block truncate text-sm font-semibold">{name}</span>
+        {session.membership?.roleName && <span className="block truncate text-xs text-muted-foreground">{session.membership.roleName}</span>}
+      </span>
+    </NavLink>
+  );
+}
+
 function FullShell() {
   const session = useCurrentSession();
   const org = useOrganization();
@@ -285,7 +349,7 @@ function FullShell() {
         </div>
       )}
       <header className="sticky top-0 z-40 border-b bg-card/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 lg:px-8">
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
@@ -299,9 +363,11 @@ function FullShell() {
             <OrganizationLogo className="size-8" />
             <p className="truncate font-display font-bold">{org.branding.displayName ?? org.name}</p>
           </div>
-          <div className="hidden flex-1 lg:block" />
+          <PageCrumb />
+          <TodayLabel />
           <ProfileSwitcher />
           <NotificationBell to="/app/avisos" />
+          <UserChip />
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 lg:px-8">
