@@ -1,6 +1,5 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
-@import '@fontsource-variable/bricolage-grotesque';
 
 /*
  * Colores del tema, iguales para todas las organizaciones (D137): la marca
@@ -8,50 +7,58 @@
  */
 :root {
   /*
-   * Diseño «Pulso» (D138): violeta para las acciones, lima para los logros,
-   * coral para lo que pide atención y un menú oscuro.
+   * Diseño «Brote» (D141): todo blanco, verde para lo que se toca y lo
+   * activo, etiquetas suaves y una sola letra (Inter). Reemplaza a «Pulso».
    */
-  --background: #f4f3fa;
-  --foreground: #12101f;
+  --background: #f7f9f8;
+  --foreground: #111827;
   --card: #ffffff;
-  --card-foreground: #12101f;
-  --muted: #efedf6;
-  --muted-foreground: #5d5b73;
-  --border: #e6e4f0;
-  --input: #cfcbe0;
+  --card-foreground: #111827;
+  --muted: #f1f4f2;
+  --muted-foreground: #64707d;
+  --border: #e4e9e6;
+  --input: #d3dbd6;
   --ring: var(--primary);
-  --primary: #5b3df5;
-  --primary-hover: #4a2ee0;
+  /* Verde: botones, enlaces, lo activo y los textos destacados. */
+  --primary: #15803d;
+  --primary-hover: #166534;
   --primary-foreground: #ffffff;
-  --secondary: #eeeaff;
-  --secondary-foreground: #2a1499;
-  /* Lima: solo logros, lo activo del menú y acciones sobre fondo oscuro. */
-  --accent: #c6f24e;
-  --accent-foreground: #12101f;
-  --accent-soft: #eaf8c8;
-  --accent-soft-foreground: #3e5410;
-  /* Coral: alertas suaves y contadores. */
-  --attention: #ff7a59;
-  --attention-foreground: #12101f;
-  --attention-soft: #ffe6de;
-  --attention-soft-foreground: #9a2e12;
-  --success: #0b7f5e;
-  --warning-soft: #fff2c9;
-  --warning-soft-foreground: #6b4e00;
-  --destructive: #c42b1c;
+  --secondary: #ecfbf1;
+  --secondary-foreground: #166534;
+  /* Verde vivo: logros y lo marcado (con letra oscura). */
+  --accent: #4ade80;
+  --accent-foreground: #052e16;
+  --accent-soft: #dcfce7;
+  --accent-soft-foreground: #166534;
+  /* Rojo: contadores y lo que pide atención. */
+  --attention: #dc2626;
+  --attention-foreground: #ffffff;
+  --attention-soft: #fee2e2;
+  --attention-soft-foreground: #991b1b;
+  --success: #15803d;
+  --warning-soft: #fef3c7;
+  --warning-soft-foreground: #854d0e;
+  --info-soft: #e0ecff;
+  --info-soft-foreground: #1d4ed8;
+  --violet-soft: #f1e8ff;
+  --violet-soft-foreground: #7e22ce;
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  /* Tinta: menú lateral, tarjetas oscuras y barra del portal. */
-  --ink: #12101f;
-  --ink-2: #1e1b33;
-  --ink-3: #2c2944;
-  --ink-foreground: #ffffff;
-  --ink-muted: #c9c6dd;
-  --ink-subtle: #8f8baa;
-  --sidebar: var(--ink);
-  --sidebar-foreground: #ffffff;
-  --radius: 1rem;
+  /*
+   * Superficie verde clara: tarjetas destacadas, lo elegido en los filtros y
+   * la barra del portal. Antes era la «tinta» oscura de «Pulso».
+   */
+  --ink: #ecfbf1;
+  --ink-2: #dcf5e5;
+  --ink-3: #c7eed6;
+  --ink-foreground: #0b3b20;
+  --ink-muted: #3d6b50;
+  --ink-subtle: #5f8571;
+  --sidebar: #ffffff;
+  --sidebar-foreground: var(--foreground);
+  --radius: 0.625rem;
   --font-brand: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-heading: 'Bricolage Grotesque Variable', var(--font-brand);
+  --font-heading: var(--font-brand);
 }
 
 @theme inline {
@@ -79,6 +86,10 @@
   --color-success: var(--success);
   --color-warning-soft: var(--warning-soft);
   --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-violet-soft: var(--violet-soft);
+  --color-violet-soft-foreground: var(--violet-soft-foreground);
   --color-primary-hover: var(--primary-hover);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
@@ -118,6 +129,6 @@
   h2,
   h3 {
     font-family: var(--font-heading);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
   }
 }

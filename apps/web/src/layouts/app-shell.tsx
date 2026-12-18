@@ -1,5 +1,11 @@
 import {
   Activity,
+  Building2,
+  ChevronDown,
+  ChevronsLeft,
+  ChevronsRight,
+  Library,
+  Sun,
   Apple,
   BookOpen,
   CalendarDays,
@@ -20,12 +26,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useCan } from '@/features/auth/permissions';
 import { cn } from '@/lib/cn';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Initials } from '@/components/ui/avatar';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
@@ -35,6 +39,7 @@ import { useUnreadMessages } from '@/features/messaging/queries';
 import { useDataRequestCount } from '@/features/privacy/queries';
 import { useNewLeadCount } from '@/features/site/queries';
 import { ProfileSwitcher } from './profile-switcher';
+import { ShellTitleContext } from './shell-title';
 
 /** Marco del panel del equipo (nutricionistas, entrenadores, asistentes). */
 export function AppShell() {
@@ -51,15 +56,19 @@ type NavItem = {
   countLabel?: string;
 };
 
-/** Menú lateral agrupado (D136): lo de todos los días, la biblioteca y la clínica. */
-function useNavGroups(): Array<{ title: string; items: NavItem[] }> {
+type NavGroup = { title: string; icon: LucideIcon; tone: string; items: NavItem[] };
+
+/** Menú lateral agrupado (D136): lo de todos los días, la biblioteca y la clínica. Cada grupo tiene su ícono de color (D141). */
+function useNavGroups(): NavGroup[] {
   const can = useCan();
   const requests = useDataRequestCount(can('privacy.manage'));
   const unread = useUnreadMessages(false, can('messages.manage'));
   const newLeads = useNewLeadCount(can('leads.manage'));
-  const groups: Array<{ title: string; items: NavItem[] }> = [
+  const groups: NavGroup[] = [
     {
       title: 'Día a día',
+      icon: Sun,
+      tone: 'bg-secondary text-primary',
       items: [
         { to: '/app', label: 'Inicio', icon: House, end: true, show: true },
         {
@@ -94,6 +103,8 @@ function useNavGroups(): Array<{ title: string; items: NavItem[] }> {
     },
     {
       title: 'Biblioteca',
+      icon: Library,
+      tone: 'bg-warning-soft text-warning-soft-foreground',
       items: [
         {
           to: '/app/plantillas',
@@ -130,6 +141,8 @@ function useNavGroups(): Array<{ title: string; items: NavItem[] }> {
     },
     {
       title: 'Clínica',
+      icon: Building2,
+      tone: 'bg-info-soft text-info-soft-foreground',
       items: [
         {
           to: '/app/reportes',
@@ -163,87 +176,202 @@ function useNavGroups(): Array<{ title: string; items: NavItem[] }> {
   return groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
 }
 
-/** Contenido del menú lateral (D138): tinta, lo activo en lima y contadores en coral. Es el mismo en la computadora y en el panel del celular. */
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+const COLLAPSED_KEY = 'sn.menu.colapsado';
+const CLOSED_GROUPS_KEY = 'sn.menu.grupos-cerrados';
+
+function readStored<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function store(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Sin almacenamiento (modo privado): el menú igual funciona.
+  }
+}
+
+const normalize = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+function isActivePath(pathname: string, to: string) {
+  return to === '/app' ? pathname === '/app' || pathname === '/app/' : pathname === to || pathname.startsWith(`${to}/`);
+}
+
+const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+function CountPill({ n, label }: { n: number; label?: string }) {
+  return (
+    <span className="min-w-5 rounded-full bg-attention px-1.5 text-center text-[11px] font-semibold leading-5 text-attention-foreground" aria-label={`${n} ${label ?? ''}`.trim()}>
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
+
+/**
+ * Menú lateral blanco (D141): buscador arriba, grupos plegables con su ícono
+ * de color y la persona abajo. En la computadora se puede plegar a solo íconos.
+ */
+function Sidebar({ collapsed = false, onToggleCollapsed, onNavigate }: { collapsed?: boolean; onToggleCollapsed?: () => void; onNavigate?: () => void }) {
   const session = useCurrentSession();
   const org = useOrganization();
   const groups = useNavGroups();
+  const { pathname } = useLocation();
+  const [query, setQuery] = useState('');
+  const [closed, setClosed] = useState<string[]>(() => readStored(CLOSED_GROUPS_KEY, []));
   const name = `${session.user.firstName} ${session.user.lastName}`.trim();
-  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+  const q = normalize(query.trim());
+  const shown = useMemo(
+    () => (q ? groups.map((g) => ({ ...g, items: g.items.filter((i) => normalize(i.label).includes(q)) })).filter((g) => g.items.length > 0) : groups),
+    [groups, q],
+  );
+  const toggleGroup = (title: string) => {
+    const next = closed.includes(title) ? closed.filter((t) => t !== title) : [...closed, title];
+    setClosed(next);
+    store(CLOSED_GROUPS_KEY, next);
+  };
+
   return (
-    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex items-center gap-3 px-5 pb-2 pt-4">
-        <OrganizationLogo className="size-10 rounded-xl" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-lg font-extrabold leading-tight">{org.branding.displayName ?? org.name}</p>
-          <p className="truncate text-xs text-ink-subtle">Panel del equipo</p>
-        </div>
-      </div>
-      <nav aria-label="Secciones" className="flex-1 space-y-2.5 overflow-y-auto px-3 pb-2 pt-1">
-        {groups.map((g) => (
-          <div key={g.title}>
-            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-subtle">{g.title}</p>
-            <ul className="space-y-0.5">
-              {g.items.map((n) => (
-                <li key={n.to}>
-                  <NavLink
-                    to={n.to}
-                    end={n.end}
-                    onClick={onNavigate}
-                    className={({ isActive }) =>
-                      cn(
-                        'group flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors lg:min-h-9',
-                        focusRing,
-                        isActive ? 'bg-accent font-semibold text-accent-foreground' : 'text-ink-muted hover:bg-ink-2 hover:text-ink-foreground',
-                      )
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        <n.icon aria-hidden className="size-[18px] shrink-0" strokeWidth={isActive ? 2.25 : 1.9} />
-                        <span className="min-w-0 flex-1 truncate">{n.label}</span>
-                        {!!n.count && (
-                          <span
-                            className={cn(
-                              'min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-5',
-                              isActive ? 'bg-ink text-ink-foreground' : 'bg-attention text-attention-foreground',
-                            )}
-                            aria-label={`${n.count} ${n.countLabel}`}
-                          >
-                            {n.count > 99 ? '99+' : n.count}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
+    <div className="flex h-full flex-col border-r bg-sidebar text-sidebar-foreground">
+      <div className={cn('flex h-16 shrink-0 items-center gap-3 border-b', collapsed ? 'justify-center px-2' : 'px-4')}>
+        <OrganizationLogo className="size-9 shrink-0 text-sm" />
+        {!collapsed && (
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate font-semibold">{org.branding.displayName ?? org.name}</p>
+            <p className="truncate text-xs text-muted-foreground">Panel del equipo</p>
           </div>
-        ))}
+        )}
+      </div>
+
+      {!collapsed && (
+        <div className="border-b p-3">
+          <label className="relative block">
+            <span className="sr-only">Buscar en el menú</span>
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar en el menú…"
+              className="h-10 w-full rounded-lg border border-input bg-muted/60 pl-9 pr-3 text-sm placeholder:text-muted-foreground focus-visible:border-primary focus-visible:bg-card focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+            />
+          </label>
+        </div>
+      )}
+
+      <nav aria-label="Secciones" className={cn('flex-1 overflow-y-auto py-3', collapsed ? 'px-2' : 'px-3')}>
+        {shown.length === 0 && <p className="px-2 py-4 text-sm text-muted-foreground">Ninguna sección se llama así.</p>}
+        <ul className="space-y-1">
+          {shown.map((g) => {
+            const hasActive = g.items.some((i) => isActivePath(pathname, i.to));
+            const open = collapsed || !!q || hasActive || !closed.includes(g.title);
+            const groupCount = g.items.reduce((sum, i) => sum + (i.count ?? 0), 0);
+            return (
+              <li key={g.title} className={cn(collapsed && 'border-b pb-1 last:border-b-0')}>
+                {!collapsed && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(g.title)}
+                    aria-expanded={open}
+                    disabled={hasActive || !!q}
+                    className={cn('flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-[15px] font-semibold hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent lg:min-h-10', focusRing)}
+                  >
+                    <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', g.tone)}>
+                      <g.icon aria-hidden className="size-[18px]" strokeWidth={2} />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{g.title}</span>
+                    {!open && groupCount > 0 && <CountPill n={groupCount} label="pendientes" />}
+                    <ChevronDown aria-hidden className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
+                  </button>
+                )}
+                {open && (
+                  <ul className={cn('space-y-0.5', collapsed ? 'py-1' : 'mb-1 ml-[1.375rem] border-l pl-3')}>
+                    {g.items.map((n) => (
+                      <li key={n.to}>
+                        <NavLink
+                          to={n.to}
+                          end={n.end}
+                          onClick={onNavigate}
+                          title={collapsed ? n.label : undefined}
+                          aria-label={collapsed ? n.label : undefined}
+                          className={({ isActive }) =>
+                            cn(
+                              'relative flex min-h-11 items-center gap-3 rounded-lg text-sm transition-colors lg:min-h-9',
+                              collapsed ? 'justify-center px-0' : 'px-2.5',
+                              focusRing,
+                              isActive ? 'bg-secondary font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                            )
+                          }
+                        >
+                          {({ isActive }) => (
+                            <>
+                              <n.icon aria-hidden className="size-[18px] shrink-0" strokeWidth={isActive ? 2.25 : 1.9} />
+                              {!collapsed && <span className="min-w-0 flex-1 truncate">{n.label}</span>}
+                              {!!n.count &&
+                                (collapsed ? (
+                                  <span aria-label={`${n.count} ${n.countLabel ?? ''}`} className="absolute right-1.5 top-1.5 size-2 rounded-full bg-attention ring-2 ring-card" />
+                                ) : (
+                                  <CountPill n={n.count} label={n.countLabel} />
+                                ))}
+                            </>
+                          )}
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </nav>
-      <div className="px-3 pb-3">
-        <div className="flex items-center gap-1 rounded-2xl bg-ink-2 p-1.5">
-          <NavLink
-            to="/app/cuenta"
-            onClick={onNavigate}
-            aria-label={`Mi cuenta: ${name}`}
-            className={({ isActive }) => cn('flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 hover:bg-ink-3', focusRing, isActive && 'bg-ink-3')}
+
+      {onToggleCollapsed && (
+        <div className="border-t px-3 py-2">
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            className={cn('flex min-h-9 w-full items-center justify-center gap-2 rounded-lg text-sm text-muted-foreground hover:bg-muted hover:text-foreground', focusRing)}
+            aria-label={collapsed ? 'Abrir el menú' : 'Plegar el menú'}
+            title={collapsed ? 'Abrir el menú' : 'Plegar el menú'}
           >
-            <Initials name={name} className="size-9 bg-accent text-sm text-accent-foreground" />
+            {collapsed ? <ChevronsRight aria-hidden className="size-4" /> : <ChevronsLeft aria-hidden className="size-4" />}
+            {!collapsed && 'Plegar'}
+          </button>
+        </div>
+      )}
+
+      <div className={cn('flex items-center gap-1 border-t p-2', collapsed && 'flex-col')}>
+        <NavLink
+          to="/app/cuenta"
+          onClick={onNavigate}
+          aria-label={`Mi cuenta: ${name}`}
+          title={collapsed ? name : undefined}
+          className={({ isActive }) => cn('flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg p-1.5 hover:bg-muted', focusRing, isActive && 'bg-muted', collapsed && 'flex-none')}
+        >
+          <Initials name={name} className="size-9 bg-primary text-sm text-primary-foreground" />
+          {!collapsed && (
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-sm font-semibold">{name}</span>
-              <span className="block truncate text-xs text-ink-subtle">{session.membership?.roleName ?? 'Mi cuenta'}</span>
+              <span className="block truncate text-xs uppercase tracking-wide text-muted-foreground">{session.membership?.roleName ?? 'Mi cuenta'}</span>
             </span>
-          </NavLink>
-          <SidebarLogout className={focusRing} />
-        </div>
+          )}
+        </NavLink>
+        <SidebarLogout />
       </div>
     </div>
   );
 }
 
-function SidebarLogout({ className }: { className: string }) {
+function SidebarLogout() {
   const logout = useLogout();
   const navigate = useNavigate();
   return (
@@ -253,7 +381,7 @@ function SidebarLogout({ className }: { className: string }) {
       aria-label="Salir"
       title="Salir"
       onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/ingresar', { replace: true }) })}
-      className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-ink-3 hover:text-ink-foreground disabled:opacity-60', className)}
+      className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60', focusRing)}
     >
       <LogOut aria-hidden className="size-[18px]" strokeWidth={1.9} />
     </button>
@@ -278,7 +406,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú">
-      <div className="absolute inset-0 bg-ink/60 backdrop-blur-sm" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-foreground/30 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
       <div className="absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-xl">
         <Sidebar onNavigate={onClose} />
         <button
@@ -286,7 +414,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           type="button"
           onClick={onClose}
           aria-label="Cerrar el menú"
-          className="absolute right-2 top-4 inline-flex size-11 items-center justify-center rounded-xl text-sidebar-foreground hover:bg-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className={cn('absolute right-2 top-2.5 inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted', focusRing)}
         >
           <X aria-hidden className="size-5" />
         </button>
@@ -295,112 +423,132 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-/** Dónde está la persona: grupo y sección del menú, para que el encabezado de la computadora no quede vacío. */
-function PageCrumb() {
+/** Dónde está la persona: grupo y sección del menú. */
+function useCrumb() {
   const { pathname } = useLocation();
   const groups = useNavGroups();
-  const extra: Array<{ to: string; label: string; group: string }> = [
-    { to: '/app/cuenta', label: 'Mi cuenta', group: 'Tu cuenta' },
-    { to: '/app/avisos', label: 'Avisos', group: 'Tu cuenta' },
+  const extra = [
+    { to: '/app/cuenta', label: 'Mi cuenta', group: 'Tu cuenta', icon: UserCog },
+    { to: '/app/avisos', label: 'Avisos', group: 'Tu cuenta', icon: UserCog },
   ];
-  const all = [...groups.flatMap((g) => g.items.map((i) => ({ to: i.to, label: i.label, group: g.title }))), ...extra];
-  const match = all
-    .filter((i) => (i.to === '/app' ? pathname === '/app' || pathname === '/app/' : pathname === i.to || pathname.startsWith(`${i.to}/`)))
-    .sort((a, b) => b.to.length - a.to.length)[0];
+  const all = [...groups.flatMap((g) => g.items.map((i) => ({ to: i.to, label: i.label, group: g.title, icon: g.icon }))), ...extra];
+  return all.filter((i) => isActivePath(pathname, i.to)).sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+const clockFmt = new Intl.DateTimeFormat('es-CR', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+/** Fecha y hora de la computadora, como en el encabezado de la propuesta. */
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   return (
-    <div className="hidden min-w-0 flex-1 items-center gap-2 text-sm lg:flex">
-      {match && (
-        <>
-          <span className="truncate text-muted-foreground">{match.group}</span>
-          <span aria-hidden className="text-muted-foreground">
-            ›
-          </span>
-          <Link to={match.to} className="truncate font-semibold text-foreground hover:underline">
-            {match.label}
-          </Link>
-        </>
-      )}
-    </div>
+    <time dateTime={now.toISOString()} className="hidden whitespace-nowrap text-sm tabular-nums text-muted-foreground xl:block">
+      {clockFmt.format(now).replace(/\.$/, '.')}
+    </time>
   );
 }
 
-const todayFmt = new Intl.DateTimeFormat('es-CR', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-});
-
-function TodayLabel() {
-  const text = todayFmt.format(new Date());
-  return <p className="hidden px-2 text-sm text-muted-foreground first-letter:uppercase xl:block">{text}</p>;
-}
-
-/** Busca clientes desde cualquier pantalla: abre la lista con lo escrito. */
-function ClientSearch() {
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const [q, setQ] = useState('');
-  // La lista de clientes ya tiene su propia búsqueda.
-  if (pathname === '/app/clientes') return null;
+function UserChip() {
+  const session = useCurrentSession();
+  const name = `${session.user.firstName} ${session.user.lastName}`.trim();
   return (
-    <form
-      role="search"
-      className="relative hidden w-full max-w-xs md:block"
-      onSubmit={(e) => {
-        e.preventDefault();
-        navigate(q.trim() ? `/app/clientes?q=${encodeURIComponent(q.trim())}` : '/app/clientes');
-        setQ('');
-      }}
+    <NavLink
+      to="/app/cuenta"
+      aria-label={`Mi cuenta: ${name}`}
+      className={({ isActive }) => cn('flex min-h-11 items-center gap-2.5 rounded-lg px-1.5 hover:bg-muted', focusRing, isActive && 'bg-muted')}
     >
-      <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Buscar clientes"
-        aria-label="Buscar clientes"
-        className="h-10 rounded-full pl-10"
-      />
-    </form>
+      <Initials name={name} className="size-9 bg-primary text-sm text-primary-foreground" />
+      <span className="hidden min-w-0 max-w-44 leading-tight md:block">
+        <span className="block truncate text-sm font-semibold">{name}</span>
+        <span className="block truncate text-[11px] uppercase tracking-wide text-muted-foreground">{session.membership?.roleName ?? 'Mi cuenta'}</span>
+      </span>
+      <ChevronDown aria-hidden className="hidden size-4 text-muted-foreground md:block" />
+    </NavLink>
   );
 }
 
 function FullShell() {
   const org = useOrganization();
+  const crumb = useCrumb();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => readStored(COLLAPSED_KEY, false));
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((c) => {
+      store(COLLAPSED_KEY, !c);
+      return !c;
+    });
+  }, []);
+  const orgName = org.branding.displayName ?? org.name;
 
   return (
-    <div className="min-h-dvh lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 lg:block">
-        <Sidebar />
-      </aside>
-      <MobileMenu open={menuOpen} onClose={closeMenu} />
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 lg:px-8">
-          <button
-            type="button"
-            onClick={() => setMenuOpen(true)}
-            aria-label="Abrir el menú"
-            aria-expanded={menuOpen}
-            className="-ml-2 inline-flex size-11 items-center justify-center rounded-xl hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
-          >
-            <Menu aria-hidden className="size-6" />
-          </button>
-          <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
-            <OrganizationLogo className="size-8" />
-            <p className="truncate font-display font-bold">{org.branding.displayName ?? org.name}</p>
+    <ShellTitleContext.Provider value={crumb?.label ?? null}>
+      <div className={cn('min-h-dvh transition-[padding] lg:pl-64', collapsed && 'lg:pl-[4.75rem]')}>
+        <aside className={cn('fixed inset-y-0 left-0 z-30 hidden w-64 lg:block', collapsed && 'w-[4.75rem]')}>
+          <Sidebar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
+        </aside>
+        <MobileMenu open={menuOpen} onClose={closeMenu} />
+        <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
+          <div className="flex h-16 items-center gap-3 px-4 lg:px-6">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Abrir el menú"
+              aria-expanded={menuOpen}
+              className={cn('-ml-1 inline-flex size-11 items-center justify-center rounded-lg hover:bg-muted lg:hidden', focusRing)}
+            >
+              <Menu aria-hidden className="size-6" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? 'Abrir el menú' : 'Plegar el menú'}
+              className={cn('-ml-2 hidden size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex', focusRing)}
+            >
+              <Menu aria-hidden className="size-5" />
+            </button>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                <span className="truncate">{orgName}</span>
+                {crumb && (
+                  <>
+                    <span aria-hidden>›</span>
+                    <span className="truncate">{crumb.label}</span>
+                  </>
+                )}
+              </p>
+              {crumb ? (
+                <p className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-base font-semibold">{crumb.label}</span>
+                  <span className="hidden shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground sm:inline-flex">
+                    <crumb.icon aria-hidden className="size-3" />
+                    {crumb.group}
+                  </span>
+                </p>
+              ) : (
+                <p className="truncate text-base font-semibold">{orgName}</p>
+              )}
+            </div>
+            <Clock />
+            <ProfileSwitcher />
+            <NotificationBell to="/app/avisos" />
+            <UserChip />
           </div>
-          <PageCrumb />
-          <ClientSearch />
-          <TodayLabel />
-          <ProfileSwitcher />
-          <NotificationBell to="/app/avisos" />
-        </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
-        <Outlet />
-      </main>
-    </div>
+        </header>
+        <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8">
+          <Outlet />
+        </main>
+      </div>
+    </ShellTitleContext.Provider>
   );
 }

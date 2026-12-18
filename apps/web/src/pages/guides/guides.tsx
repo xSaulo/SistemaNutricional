@@ -70,7 +70,7 @@ export function GuidesPage() {
           {list.data.map((g) => {
             const Icon = GUIDE_CATEGORY_ICON[g.category];
             return (
-              <li key={g.id} className="flex flex-col gap-3 rounded-3xl border bg-card p-5 shadow-sm">
+              <li key={g.id} className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <span className="grid size-12 place-items-center rounded-2xl bg-secondary text-primary">
                     <Icon className="size-6" aria-hidden />
@@ -79,7 +79,7 @@ export function GuidesPage() {
                 </div>
                 <div className="flex-1 space-y-1">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{LEARNING_CATEGORY_LABELS[g.category]}</p>
-                  <Link to={`/app/guias/${g.id}`} className="block font-display text-lg font-extrabold leading-snug hover:text-primary">
+                  <Link to={`/app/guias/${g.id}`} className="block font-display text-lg font-bold leading-snug hover:text-primary">
                     {g.title}
                   </Link>
                   {g.summary && <p className="text-sm text-muted-foreground">{g.summary}</p>}

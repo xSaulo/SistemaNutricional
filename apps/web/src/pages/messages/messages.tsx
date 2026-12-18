@@ -42,9 +42,9 @@ export function MessagesPage() {
     <div className="space-y-6">
       <PageHeader title="Mensajes" description="Los chats con tus clientes. Para escribirle a alguien por primera vez, abrí su ficha y entrá a «Mensajes»." />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_1fr]">
-        <section className={cn('space-y-3 rounded-3xl border bg-card p-3 shadow-sm', selected && 'hidden lg:block')} aria-label="Chats">
+        <section className={cn('space-y-3 rounded-xl border bg-card p-3 shadow-sm', selected && 'hidden lg:block')} aria-label="Chats">
           <div className="flex items-center justify-between gap-2 px-2 pt-1">
-            <h2 className="font-display text-lg font-extrabold">Chats</h2>
+            <h2 className="font-display text-lg font-bold">Chats</h2>
             {unread > 0 && (
               <span className="rounded-full bg-attention px-2.5 py-0.5 text-xs font-bold text-attention-foreground">
                 {unread} sin leer

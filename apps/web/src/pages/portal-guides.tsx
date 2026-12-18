@@ -11,7 +11,7 @@ export function PortalGuidesPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Guías</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Guías</h1>
         <p className="text-sm text-muted-foreground">Cómo pesar tus alimentos y medir las porciones de tu plan.</p>
       </div>
       {list.isPending ? (
@@ -59,7 +59,7 @@ export function PortalGuidePage() {
         <Alert>{guide.error.message}</Alert>
       ) : (
         <>
-          <h1 className="text-3xl font-extrabold tracking-tight">{guide.data.title}</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{guide.data.title}</h1>
           <Card>
             <CardContent className="pt-6">
               <GuideBody source={guide.data.bodyMd} />

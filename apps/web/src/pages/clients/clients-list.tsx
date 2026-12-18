@@ -98,7 +98,7 @@ export function ClientsListPage() {
               onClick={() => setStatus(value)}
               className={cn(
                 'min-h-10 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                status === value ? 'border-ink bg-ink text-ink-foreground' : 'bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground',
+                status === value ? 'border-primary/30 bg-secondary text-secondary-foreground' : 'bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground',
               )}
             >
               {label}

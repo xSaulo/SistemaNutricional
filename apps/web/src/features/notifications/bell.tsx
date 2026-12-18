@@ -19,7 +19,7 @@ export function NotificationBell({ to }: { to: string }) {
         <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
       </svg>
       {n > 0 && (
-        <span className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] font-semibold leading-5 text-primary-foreground">
+        <span className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-attention px-1 text-center text-[11px] font-semibold leading-5 text-attention-foreground ring-2 ring-card">
           {n > 99 ? '99+' : n}
         </span>
       )}

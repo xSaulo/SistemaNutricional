@@ -26,17 +26,17 @@ export function AuthLayout({ title, description, children }: { title: string; de
       <aside className="relative overflow-hidden bg-ink px-6 py-6 text-ink-foreground lg:flex lg:w-[44%] lg:flex-col lg:gap-10 lg:p-12">
         <div className="flex items-center gap-3">
           <OrganizationLogo className="size-10" />
-          <p className="truncate font-display text-lg font-extrabold">{name}</p>
+          <p className="truncate font-display text-lg font-bold">{name}</p>
         </div>
         <div className="relative z-10 hidden max-w-md space-y-4 lg:my-auto lg:block">
-          <p className="font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-balance">Tu plan, tu día y tu avance en un solo lugar.</p>
+          <p className="font-display text-5xl font-bold leading-[1.02] tracking-tight text-balance">Tu plan, tu día y tu avance en un solo lugar.</p>
           <p className="text-lg text-ink-muted">Nutrición y entrenamiento con seguimiento de cada semana.</p>
         </div>
         <Pulse className="pointer-events-none absolute -right-16 hidden max-w-none text-accent opacity-30 lg:bottom-10 lg:block lg:h-32 lg:w-[48rem]" />
       </aside>
       <main className="flex flex-1 items-start justify-center px-4 py-8 sm:py-12 lg:items-center lg:px-8">
         <div className="w-full max-w-sm">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight">{title}</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
           {description && <p className="mt-2 text-muted-foreground">{description}</p>}
           <div className="mt-7">{children}</div>
         </div>

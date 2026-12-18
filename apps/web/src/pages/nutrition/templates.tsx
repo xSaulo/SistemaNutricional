@@ -82,7 +82,7 @@ export function TemplatesPage() {
       />
       {error && <Alert>{error.message}</Alert>}
       <div className="grid gap-6 lg:grid-cols-[19rem_1fr]">
-        <div className="space-y-3 rounded-3xl border bg-card p-3 shadow-sm lg:self-start">
+        <div className="space-y-3 rounded-xl border bg-card p-3 shadow-sm lg:self-start">
           <FilterPills
             options={[
               ['active', 'En uso'],
@@ -126,7 +126,7 @@ export function TemplatesPage() {
           {t && (
             <>
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <h2 className="font-display text-2xl font-extrabold tracking-tight">{t.title}</h2>
+                <h2 className="font-display text-2xl font-bold tracking-tight">{t.title}</h2>
                 <div className="flex flex-wrap gap-2">
                   {writable && !t.archivedAt && (
                     <Button variant="outline" onClick={() => setEditing(true)}>

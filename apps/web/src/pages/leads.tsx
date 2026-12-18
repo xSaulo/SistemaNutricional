@@ -69,12 +69,12 @@ function LeadRow({ lead }: { lead: Lead }) {
   const open = lead.status !== 'converted';
 
   return (
-    <li className="space-y-3 rounded-3xl border bg-card p-4 text-sm shadow-sm sm:p-5">
+    <li className="space-y-3 rounded-xl border bg-card p-4 text-sm shadow-sm sm:p-5">
       <div className="flex items-start gap-3">
         <Initials name={lead.fullName} className={lead.status === 'new' ? 'bg-primary text-primary-foreground' : undefined} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-display text-lg font-extrabold">
+            <p className="font-display text-lg font-bold">
               {lead.convertedClientId ? (
                 <Link className="underline-offset-2 hover:underline" to={`/app/clientes/${lead.convertedClientId}`}>
                   {lead.fullName}

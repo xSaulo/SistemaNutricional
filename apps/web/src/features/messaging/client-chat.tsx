@@ -34,7 +34,7 @@ export function ClientChat({ clientId, className, withHeader, onBack }: { client
             )}
             <Initials name={`${c.firstName} ${c.lastName}`} />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-display text-lg font-extrabold">
+              <p className="truncate font-display text-lg font-bold">
                 {c.firstName} {c.lastName}
               </p>
               <p className="text-xs text-muted-foreground">{c.hasPortalAccess ? 'Usa el portal' : 'Sin acceso al portal'}</p>

@@ -58,7 +58,7 @@ function ReviewInbox() {
         <EmptyState icon={ClipboardCheck} title="Nada por revisar" description="Los cuestionarios que contesten tus clientes van a aparecer aquí." />
       )}
       {items.length > 0 && (
-        <ul className="divide-y overflow-hidden rounded-3xl border bg-card shadow-sm">
+        <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
           {items.map((r) => (
             <li key={r.id}>
               <Link
@@ -149,7 +149,7 @@ function TemplatesManager() {
       {act.error && <Alert>{act.error.message}</Alert>}
       {notice && <Alert tone="info">{notice}</Alert>}
       <div className="grid gap-6 lg:grid-cols-[19rem_1fr]">
-        <div className="space-y-3 rounded-3xl border bg-card p-3 shadow-sm lg:self-start">
+        <div className="space-y-3 rounded-xl border bg-card p-3 shadow-sm lg:self-start">
           <FilterPills
             options={[
               ['active', 'En uso'],
@@ -202,7 +202,7 @@ function TemplatesManager() {
             <>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-2xl font-extrabold tracking-tight">{t.name}</h2>
+                  <h2 className="font-display text-2xl font-bold tracking-tight">{t.name}</h2>
                   <p className="text-sm text-muted-foreground">
                     {t.isPlatform ? 'Cuestionario de la plataforma' : `Versión ${t.version}`}
                     {t.publishedAt && ` · publicado el ${formatDate(t.publishedAt)}`}

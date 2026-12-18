@@ -28,7 +28,7 @@ export function PortalShell() {
       <header className="sticky top-0 z-10 bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-xl items-center gap-3 px-4">
           <OrganizationLogo className="size-9 rounded-xl" />
-          <p className="min-w-0 flex-1 truncate font-display text-lg font-extrabold">{org.branding.displayName ?? org.name}</p>
+          <p className="min-w-0 flex-1 truncate font-display text-lg font-bold">{org.branding.displayName ?? org.name}</p>
           <NotificationBell to="/portal/avisos" />
         </div>
       </header>

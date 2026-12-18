@@ -71,7 +71,7 @@ export function ExercisesPage() {
         description="La biblioteca de la plataforma y los ejercicios propios de tu equipo, con imágenes y videos."
         actions={manage && <Button onClick={() => setView({ kind: 'form', exercise: null })}>Nuevo ejercicio</Button>}
       />
-      <div className="grid gap-3 rounded-3xl border bg-card p-3 shadow-sm sm:grid-cols-[1fr_12rem_12rem]">
+      <div className="grid gap-3 rounded-xl border bg-card p-3 shadow-sm sm:grid-cols-[1fr_12rem_12rem]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input aria-label="Buscar" placeholder="Buscar por nombre…" className="pl-10" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -108,7 +108,7 @@ export function ExercisesPage() {
               <li key={e.id}>
                 <button
                   type="button"
-                  className="flex h-full w-full flex-col gap-3 rounded-3xl border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+                  className="flex h-full w-full flex-col gap-3 rounded-xl border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
                   onClick={() => setView({ kind: 'detail', id: e.id })}
                 >
                   <div className="flex items-start gap-3">
@@ -116,7 +116,7 @@ export function ExercisesPage() {
                       <Dumbbell className="size-6" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="font-display text-lg font-extrabold leading-snug">{e.name}</p>
+                      <p className="font-display text-lg font-bold leading-snug">{e.name}</p>
                       <p className="text-sm text-muted-foreground">{[muscleLine(e), e.equipment].filter(Boolean).join(' · ') || 'Sin músculos indicados'}</p>
                     </div>
                   </div>
