@@ -1,4 +1,4 @@
-import { SITE_RULES, SITE_SECTION_LABELS, SITE_SECTIONS, type SiteSection, siteInputSchema, type SiteSettings, SOCIAL_NETWORK_LABELS, SOCIAL_NETWORKS, type SocialNetwork } from '@sn/shared';
+import { SITE_RULES, SITE_SECTION_LABELS, SITE_SECTIONS, sentence, type SiteSection, siteInputSchema, type SiteSettings, SOCIAL_NETWORK_LABELS, SOCIAL_NETWORKS, type SocialNetwork } from '@sn/shared';
 import { type FormEvent, useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
@@ -60,7 +60,7 @@ function SiteForm({ site }: { site: SiteSettings }) {
                 <a className="underline underline-offset-2" href={site.url} target="_blank" rel="noopener noreferrer">
                   {site.url}
                 </a>
-                {site.publishedAt ? ` desde el ${formatDateTime(site.publishedAt)}.` : '.'}
+                {site.publishedAt ? sentence(` desde el ${formatDateTime(site.publishedAt)}`) : '.'}
               </>
             ) : (
               'Mientras no la publiqués, la dirección de la organización lleva directo al ingreso.'

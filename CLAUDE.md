@@ -42,6 +42,8 @@ Fase 3 completa (sin dominios propios), un PR por parte:
 5. IA de apoyo: resumen de avance del cliente como borrador que el profesional corrige, revisa o descarta; solo con consentimiento, sin nombre ni fechas, con tope de pedidos al mes. Proveedor por configuración, apagado por defecto. **Unida a `main`.** Queda apagada (`AI_PROVIDER=off`): el 18 dic Saul dijo que no la quiere con Claude y no hay otro proveedor elegido.
 6. Cobro de mensualidades: facturas por período, elegir y cambiar de plan, reportar pagos (SINPE o transferencia) que el proveedor confirma, ciclo cada hora (renovación, vencida, suspensión) y acceso del dueño solo a «Plan y pagos» cuando se detiene. Pasarela por configuración, solo la manual. **Unida a `main`.** El 18 dic Saul eligió seguir con SINPE o transferencia confirmados a mano.
 
+Revisión de punta a punta (18 dic): se levantó el sistema completo y se recorrieron en un navegador los flujos del equipo y del portal. Se arreglaron la confirmación del correo, el Inicio (ahora muestra lo pendiente y los primeros pasos del dueño), el menú que escondía secciones, horas con doble punto, fechas en formato AAAA-MM-DD en avisos, precios y otros detalles de texto. **Unida a `main`.**
+
 Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.
 
 ## Stack

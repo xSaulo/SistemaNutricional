@@ -23,6 +23,8 @@ const dateFmt = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'long'
 /** Fecha de calendario (AAAA-MM-DD) sin correrla por la zona horaria. */
 const day = (iso: string) => dateFmt.format(new Date(`${iso.slice(0, 10)}T12:00:00`));
 const instant = (iso: string) => dateFmt.format(new Date(iso));
+/** Último día pagado: el período termina justo al empezar el siguiente, así que se muestra el día anterior. */
+const lastPaidDay = (periodEnd: string) => dateFmt.format(new Date(new Date(periodEnd).getTime() - 1));
 
 const STATUS_TONE: Record<BillingInvoice['status'], 'neutral' | 'primary' | 'accent' | 'danger'> = {
   open: 'accent',
@@ -68,7 +70,7 @@ function StatusCard({ data }: { data: BillingOverview }) {
   } else if (sub.status === 'past_due') {
     text = 'Hay una factura vencida. Pagala para que el acceso no se detenga.';
   } else {
-    text = `Plan ${sub.planName}: ${formatMoney(sub.price, sub.currency)} al mes${sub.currentPeriodEnd ? `, pagado hasta el ${instant(sub.currentPeriodEnd)}` : ''}.`;
+    text = `Plan ${sub.planName}: ${formatMoney(sub.price, sub.currency)} al mes${sub.currentPeriodEnd ? `, pagado hasta el ${lastPaidDay(sub.currentPeriodEnd)}` : ''}.`;
   }
   return (
     <Card>

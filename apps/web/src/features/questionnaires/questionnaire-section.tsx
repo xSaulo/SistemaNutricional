@@ -6,6 +6,7 @@ import {
   type QuestionnaireSchedule,
   type QuestionnaireScheduleInput,
   questionnaireScheduleInputSchema,
+  sentence,
 } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
@@ -97,10 +98,10 @@ export function QuestionnaireSection({ clientId, editable }: { clientId: string;
                 </div>
                 <p className="text-muted-foreground">
                   {o.latest.status === 'submitted'
-                    ? `Contestado el ${formatDateTime(o.latest.submittedAt)}.`
+                    ? sentence(`Contestado el ${formatDateTime(o.latest.submittedAt)}`)
                     : o.latest.status === 'pending'
-                      ? `Puede contestarlo hasta el ${formatDateTime(o.latest.dueAt)}.`
-                      : `El plazo venció el ${formatDateTime(o.latest.dueAt)}.`}
+                      ? sentence(`Puede contestarlo hasta el ${formatDateTime(o.latest.dueAt)}`)
+                      : sentence(`El plazo venció el ${formatDateTime(o.latest.dueAt)}`)}
                   {o.latest.reviewedAt && ` Revisado por ${o.latest.reviewedByName ?? 'el equipo'}.`}
                 </p>
                 {o.latest.status === 'submitted' && (
@@ -134,7 +135,7 @@ function ScheduleCard({ clientId, overview: o, editable }: { clientId: string; o
   const sendNow = useMutation({
     mutationFn: () => api<QuestionnaireResponse>(`/clients/${clientId}/questionnaire/send-now`, { method: 'POST' }),
     onSuccess: (r) => {
-      setNotice(`Listo. Lo verá en su portal y puede contestarlo hasta el ${formatDateTime(r.dueAt)}.`);
+      setNotice(sentence(`Listo. Lo verá en su portal y puede contestarlo hasta el ${formatDateTime(r.dueAt)}`));
       return qc.invalidateQueries({ queryKey: questionnaireKeys.overview(clientId) });
     },
   });
@@ -170,7 +171,7 @@ function ScheduleCard({ clientId, overview: o, editable }: { clientId: string; o
               {!s.isActive && <span className="text-muted-foreground"> · en pausa</span>}
             </p>
             <p>{scheduleSentence(s)}</p>
-            <p className="text-muted-foreground">{s.nextSendAt ? `Próximo envío: ${formatDateTime(s.nextSendAt)}.` : 'No hay envíos programados.'}</p>
+            <p className="text-muted-foreground">{s.nextSendAt ? sentence(`Próximo envío: ${formatDateTime(s.nextSendAt)}`) : 'No hay envíos programados.'}</p>
           </>
         )}
         {notice && <Alert tone="info">{notice}</Alert>}
@@ -531,7 +532,7 @@ function ResponseDetail({ clientId, id, editable, onBack }: { clientId: string; 
           <CardContent className="space-y-3 text-sm">
             {r.reviewedAt && (
               <p>
-                Revisado por {r.reviewedByName ?? 'el equipo'} el {formatDateTime(r.reviewedAt)}.
+                {sentence(`Revisado por ${r.reviewedByName ?? 'el equipo'} el ${formatDateTime(r.reviewedAt)}`)}
               </p>
             )}
             {r.status !== 'submitted' ? (

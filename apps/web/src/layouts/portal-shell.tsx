@@ -33,7 +33,7 @@ export function PortalShell() {
             Salir
           </Button>
         </div>
-        <nav className="mx-auto flex max-w-xl gap-1 overflow-x-auto px-4" aria-label="Secciones">
+        <nav className="mx-auto flex max-w-xl gap-1 overflow-x-auto px-4 sm:flex-wrap sm:overflow-visible" aria-label="Secciones">
           {[
             { to: '/portal', label: 'Mi día', end: true },
             { to: '/portal/entrenamiento', label: 'Entrenamiento', end: false },

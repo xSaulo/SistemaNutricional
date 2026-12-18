@@ -7,6 +7,7 @@ import {
   BillingPayment,
   BillingPlan,
   ERROR_CODES,
+  formatLongDate,
   formatMoney,
   InvoiceStatus,
   organizationAccess,
@@ -88,7 +89,7 @@ export interface CycleResult {
   suspended: number;
 }
 
-const planDto = (p: PlanRow): BillingPlan => ({
+const planDto = (p: PlanRow, aiEnabled: boolean): BillingPlan => ({
   code: p.code,
   name: p.name,
   description: p.description,
@@ -98,7 +99,8 @@ const planDto = (p: PlanRow): BillingPlan => ({
     maxProfessionals: p.limits.max_professionals ?? null,
     maxActiveClients: p.limits.max_active_clients ?? null,
     storageMb: p.limits.storage_mb ?? null,
-    aiRequestsMonth: p.limits.ai_requests_month ?? null,
+    // Con la IA apagada en la instalación, el plan no anuncia resúmenes que no se pueden pedir.
+    aiRequestsMonth: aiEnabled ? (p.limits.ai_requests_month ?? null) : null,
   },
 });
 
@@ -274,7 +276,7 @@ export class BillingService {
             nextPlanCode: sub.nextPlanCode,
           }
         : null,
-      plans: plans.map(planDto),
+      plans: plans.map((p) => planDto(p, this.env.AI_PROVIDER !== 'off')),
       invoices,
       instructions,
     };
@@ -761,7 +763,7 @@ export class BillingService {
       await this.notifyOwners(i.organizationId, {
         key: `invoice:${i.id}`,
         title: `Factura ${i.number} por pagar`,
-        body: `La mensualidad del ${i.periodStart} al ${i.periodEnd} es de ${formatMoney(Number(i.amount), i.currency)} y vence el ${i.dueDate}.`,
+        body: `La mensualidad del ${formatLongDate(i.periodStart)} al ${formatLongDate(i.periodEnd)} es de ${formatMoney(Number(i.amount), i.currency)} y vence el ${formatLongDate(i.dueDate)}.`,
       });
     }
     return issued.length;

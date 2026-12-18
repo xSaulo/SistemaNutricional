@@ -1,4 +1,4 @@
-import type { AnswerValue, QuestionnaireResponse } from '@sn/shared';
+import { type AnswerValue, type QuestionnaireResponse, sentence } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -46,7 +46,7 @@ export function PortalQuestionnairePage() {
           <CardContent className="space-y-1 py-6 text-sm">
             <p>No tenés un cuestionario por contestar.</p>
             {p.nextSendAt ? (
-              <p className="text-muted-foreground">El próximo te llega el {formatDateTime(p.nextSendAt)}.</p>
+              <p className="text-muted-foreground">{sentence(`El próximo te llega el ${formatDateTime(p.nextSendAt)}`)}</p>
             ) : (
               !p.hasSchedule && <p className="text-muted-foreground">Tu profesional todavía no te ha programado el cuestionario semanal.</p>
             )}
@@ -64,7 +64,7 @@ export function PortalQuestionnairePage() {
             <p className="text-sm text-muted-foreground">
               {current.status === 'pending'
                 ? `Tenés hasta el ${formatDateTime(current.dueAt)} para contestarlo.`
-                : `Lo contestaste el ${formatDateTime(current.submittedAt)}. Podés corregirlo hasta el ${formatDateTime(current.dueAt)}.`}
+                : `${sentence(`Lo contestaste el ${formatDateTime(current.submittedAt)}`)} ${sentence(`Podés corregirlo hasta el ${formatDateTime(current.dueAt)}`)}`}
             </p>
           </CardHeader>
           <CardContent>

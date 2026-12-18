@@ -10,6 +10,7 @@ import {
   DataRequestUpdate,
   dateInZone,
   ERROR_CODES,
+  formatLongDate,
   Page,
   PRIVACY_RULES,
 } from '@sn/shared';
@@ -505,7 +506,7 @@ export class PrivacyService {
           clientId: id,
           category: 'system',
           title: `${name} hizo una solicitud sobre sus datos`,
-          body: `${DATA_REQUEST_TYPE_TEAM_LABELS[input.requestType]}. Hay que responder a más tardar el ${row!.dueOn}.`,
+          body: `${DATA_REQUEST_TYPE_TEAM_LABELS[input.requestType]}. Hay que responder a más tardar el ${formatLongDate(row!.dueOn)}.`,
           url: '/app/solicitudes',
         });
       }

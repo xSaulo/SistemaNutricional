@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { AuthLayout } from '@/layouts/auth-layout';
@@ -11,9 +11,14 @@ export function VerifyEmailPage() {
   const token = params.get('token') ?? '';
   const verify = useMutation({ mutationFn: () => api<void>('/auth/verify-email', { method: 'POST', body: { token } }) });
   const { mutate } = verify;
+  // El token sirve una sola vez: en desarrollo React corre el efecto dos veces y
+  // la segunda llamada fallaba, así que la pantalla decía que no se pudo aunque sí.
+  const sent = useRef<string | null>(null);
 
   useEffect(() => {
-    if (token) mutate();
+    if (!token || sent.current === token) return;
+    sent.current = token;
+    mutate();
   }, [token, mutate]);
 
   const title = verify.isSuccess ? 'Correo confirmado' : verify.isError || !token ? 'No pudimos confirmar el correo' : 'Confirmando…';

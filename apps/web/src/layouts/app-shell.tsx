@@ -129,7 +129,7 @@ function FullShell() {
           </Link>
           <LogoutButton />
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4" aria-label="Secciones">
+        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:flex-wrap sm:overflow-visible" aria-label="Secciones">
           {nav.map((n) => (
             <NavLink
               key={n.to}

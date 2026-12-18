@@ -7,6 +7,7 @@ import {
   type AppointmentMode,
   type ClientSummary,
   type Page,
+  sentence,
   zonedDateTimeToUtc,
 } from '@sn/shared';
 import { useQuery } from '@tanstack/react-query';
@@ -143,7 +144,7 @@ export function AppointmentForm({
     <form onSubmit={submit} className="space-y-4" noValidate>
       {editing ? (
         <p className="text-sm">
-          Cita de <span className="font-medium">{editing.clientName}</span>, ahora a las {formatTime(editing.startsAt, tz)}.
+          Cita de <span className="font-medium">{editing.clientName}</span>, ahora a las {sentence(formatTime(editing.startsAt, tz))}
         </p>
       ) : client ? null : (
         <ClientPicker value={picked} onChange={setPicked} error={fields.clientId} />

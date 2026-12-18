@@ -47,8 +47,8 @@ export function useAgenda(from: string, to: string, membershipIds: string[], ena
   });
 }
 
-export function useAppointmentRequests() {
-  return useQuery({ queryKey: [...keys.all, 'requests'], queryFn: () => api<Appointment[]>('/appointments/requests') });
+export function useAppointmentRequests(enabled = true) {
+  return useQuery({ queryKey: [...keys.all, 'requests'], queryFn: () => api<Appointment[]>('/appointments/requests'), enabled });
 }
 
 export function useClientAppointments(clientId: string) {

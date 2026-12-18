@@ -126,3 +126,14 @@ export interface LatestMetricValue {
   measuredAt: string;
   formulaCode: string | null;
 }
+
+/**
+ * Nombre de una medida con su unidad entre paréntesis: «Peso (kg)». Sin unidad
+ * («Índice cintura-cadera») o con la unidad ya en el nombre («Grasa visceral
+ * (nivel)») queda solo el nombre.
+ */
+export function metricLabel(def: { name: string; unit: string | null | undefined }): string {
+  const unit = def.unit?.trim();
+  if (!unit || def.name.endsWith(`(${unit})`)) return def.name;
+  return `${def.name} (${unit})`;
+}

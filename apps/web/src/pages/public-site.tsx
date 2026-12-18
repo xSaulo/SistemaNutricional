@@ -1,11 +1,11 @@
-import { leadInputSchema, type PublicSite, SOCIAL_NETWORK_LABELS, SOCIAL_NETWORKS } from '@sn/shared';
+import { formatMoney, leadInputSchema, type PublicSite, SOCIAL_NETWORK_LABELS, SOCIAL_NETWORKS } from '@sn/shared';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { FormField } from '@/components/form-field';
 import { FullPageMessage } from '@/components/full-page-message';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -13,7 +13,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { OrganizationLogo } from '@/features/organization/organization';
 import { usePublicSite, useSendLead } from '@/features/site/queries';
 import { fieldErrorsOf } from '@/lib/api';
-import { formatNumber } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 
 /** Título y descripción de la pestaña y de los buscadores (D120: la página se arma en el navegador). */
@@ -43,7 +42,7 @@ function whatsappUrl(number: string): string {
 
 function price(s: PublicSite['services'][number]): string | null {
   if (s.price == null) return null;
-  return `${s.currency ?? ''} ${formatNumber(Number(s.price), 0)}`.trim();
+  return formatMoney(Number(s.price), s.currency ?? 'CRC');
 }
 
 function ContactForm({ site }: { site: PublicSite }) {
@@ -154,7 +153,7 @@ function SiteView({ site }: { site: PublicSite }) {
               {site.services.map((s) => (
                 <Card key={s.id}>
                   <CardHeader>
-                    <CardTitle>{s.name}</CardTitle>
+                    <h3 className="text-lg font-semibold leading-tight">{s.name}</h3>
                   </CardHeader>
                   <CardContent className="space-y-1 text-sm">
                     {s.description && <p className="whitespace-pre-line text-muted-foreground">{s.description}</p>}

@@ -69,7 +69,7 @@ export function AcceptInvitationPage() {
     } else accept.mutate({ token });
   }
 
-  const what = data.kind === 'client' ? 'tu portal' : 'el equipo';
+  const what = data.kind === 'client' ? 'tu portal' : 'su equipo';
   return (
     <AuthLayout title={`Hola, ${data.firstName}`} description={`${data.organizationName} te invitó a ${what}. Vas a entrar con ${data.email}.`}>
       <form className="space-y-4" noValidate onSubmit={submit}>

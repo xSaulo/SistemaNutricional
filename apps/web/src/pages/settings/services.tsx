@@ -1,4 +1,4 @@
-import { type Service, serviceInputSchema } from '@sn/shared';
+import { formatMoney, type Service, serviceInputSchema } from '@sn/shared';
 import { type FormEvent, useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
@@ -10,7 +10,6 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useSaveService, useServices } from '@/features/appointments/queries';
 import { fieldErrorsOf } from '@/lib/api';
-import { formatNumber } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 
 function ServiceForm({ service, onDone }: { service: Service | null; onDone: () => void }) {
@@ -131,7 +130,7 @@ export function ServicesSettingsPage() {
                       <p className="font-medium">{s.name}</p>
                       <p className="text-sm text-muted-foreground">
                         {s.durationMin ?? 60} min
-                        {s.price !== null ? ` · ${s.currency ?? ''} ${formatNumber(Number(s.price), 2)}` : ''}
+                        {s.price !== null ? ` · ${formatMoney(Number(s.price), s.currency ?? 'CRC')}` : ''}
                       </p>
                       {s.description && <p className="text-sm">{s.description}</p>}
                     </div>

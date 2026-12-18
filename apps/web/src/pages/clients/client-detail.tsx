@@ -179,7 +179,7 @@ export function ClientDetailPage() {
       {notice && <Alert tone="info">{notice}</Alert>}
       {(archive.error ?? invite.error) && <Alert>{(archive.error ?? invite.error)?.message}</Alert>}
 
-      <nav className="flex gap-1 overflow-x-auto border-b" aria-label="Secciones del expediente">
+      <nav className="flex gap-1 overflow-x-auto border-b sm:flex-wrap sm:overflow-visible" aria-label="Secciones del expediente">
         {tabs.map((t) => (
           <button
             key={t.key}

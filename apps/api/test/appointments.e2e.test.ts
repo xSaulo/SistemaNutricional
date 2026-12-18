@@ -162,7 +162,10 @@ describe('Citas', () => {
       expect((await nutri.post(`/appointments/${anaAppointment}/status`, { action: 'complete' })).status).toBe(409);
 
       const notices = await inbox(ana.portal);
-      expect(notices.find((n) => n.title === 'Tu cita quedó confirmada')).toMatchObject({ category: 'appointments', url: '/portal/citas' });
+      const confirmed = notices.find((n) => n.title === 'Tu cita quedó confirmada');
+      expect(confirmed).toMatchObject({ category: 'appointments', url: '/portal/citas' });
+      // La hora termina en «a. m.» o «p. m.»: el aviso no lleva un segundo punto.
+      expect(confirmed!.body).not.toMatch(/\.\.$/);
     });
   });
 

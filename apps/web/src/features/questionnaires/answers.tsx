@@ -116,9 +116,9 @@ export function AnswerForm({
         const value = values[q.id];
         return (
           <fieldset key={q.id} className="space-y-2" aria-describedby={error ? `${id}-error` : undefined}>
-            <legend className="font-medium">
+            <legend id={`${id}-label`} className="font-medium">
               {i + 1}. {q.prompt}
-              {!q.isRequired && <span className="ml-1 text-sm font-normal text-muted-foreground">(opcional)</span>}
+              {!q.isRequired && <span className="text-sm font-normal text-muted-foreground"> (opcional)</span>}
             </legend>
             <QuestionInput id={id} question={q} value={value ?? null} onChange={(v) => set(q.id, v)} />
             {error && (
@@ -227,6 +227,7 @@ function QuestionInput({ id, question: q, value, onChange }: { id: string; quest
       return (
         <Input
           id={id}
+          aria-labelledby={`${id}-label`}
           inputMode="decimal"
           className="max-w-40"
           value={value == null ? '' : String(value)}
@@ -234,8 +235,8 @@ function QuestionInput({ id, question: q, value, onChange }: { id: string; quest
         />
       );
     case 'text':
-      return <Input id={id} maxLength={300} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
+      return <Input id={id} aria-labelledby={`${id}-label`} maxLength={300} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
     case 'long_text':
-      return <Textarea id={id} rows={3} maxLength={4000} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
+      return <Textarea id={id} aria-labelledby={`${id}-label`} rows={3} maxLength={4000} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
   }
 }

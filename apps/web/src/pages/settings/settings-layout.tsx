@@ -30,7 +30,7 @@ export function SettingsLayout() {
   return (
     <div className="space-y-6">
       <PageHeader title="Configuración" />
-      <nav className="flex gap-1 overflow-x-auto border-b" aria-label="Secciones de configuración">
+      <nav className="flex gap-1 overflow-x-auto border-b sm:flex-wrap sm:overflow-visible" aria-label="Secciones de configuración">
         {tabs.map((t) => (
           <NavLink
             key={t.to}
