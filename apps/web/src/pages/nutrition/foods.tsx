@@ -10,7 +10,8 @@ import {
   foodInputSchema,
   type Page,
 } from '@sn/shared';
-import { Apple, Search } from 'lucide-react';
+import { Apple } from 'lucide-react';
+import { DataPanel, PanelFooter, PanelToolbar, SearchField } from '@/components/data-panel';
 import { EmptyState } from '@/components/empty-state';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -80,98 +81,65 @@ export function FoodsPage() {
       />
       {showGroups && <ExchangeValuesCard />}
 
-      <div className="grid gap-3 rounded-xl border bg-card p-3 shadow-sm sm:grid-cols-[1fr_12rem_12rem]">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input aria-label="Buscar" placeholder="Buscar por nombre…" className="pl-10" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <Select aria-label="Grupo" value={group} onChange={(e) => setGroup(e.target.value as FoodGroupCode | '')}>
-          <option value="">Todos los grupos</option>
-          {FOOD_GROUP_CODES.map((c) => (
-            <option key={c} value={c}>
-              {FOOD_GROUP_LABELS[c]}
-            </option>
-          ))}
-        </Select>
-        <Select aria-label="Origen" value={scope} onChange={(e) => setScope(e.target.value as 'all' | 'own')}>
-          <option value="all">Todos</option>
-          <option value="own">Solo los propios</option>
-        </Select>
-      </div>
-      {manage && (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} />
-          Mostrar los archivados
-        </label>
-      )}
-
-      {list.error && <Alert>{list.error.message}</Alert>}
-      {list.isPending && <Loading />}
-      {list.data && foods.length === 0 && <EmptyState icon={Apple} title="Sin resultados" description="No hay alimentos con esos filtros. Probá con otra palabra o con todos los grupos." />}
-      {foods.length > 0 && (
-        <>
-        <ul className="space-y-3 md:hidden">
-          {foods.map((f) => (
-            <li key={f.id} className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
-              <div className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">
-                    {f.name}
-                    {f.brand && <span className="font-normal text-muted-foreground"> · {f.brand}</span>}
-                  </p>
-                  <p className="text-sm text-muted-foreground">{groupLabel(f.groupCode)}</p>
-                </div>
-                <p className="shrink-0 text-right">
-                  <span className="font-display text-2xl font-bold">{f.kcal100g != null ? formatNumber(f.kcal100g, 0) : '—'}</span>
-                  <span className="block text-xs text-muted-foreground">kcal / 100 g</span>
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full bg-secondary px-3 py-1 font-semibold text-secondary-foreground">Prot. {f.protein100g != null ? formatNumber(f.protein100g) : '—'} g</span>
-                <span className="rounded-full bg-accent-soft px-3 py-1 font-semibold">Carb. {f.carbs100g != null ? formatNumber(f.carbs100g) : '—'} g</span>
-                <span className="rounded-full bg-attention-soft px-3 py-1 font-semibold">Grasa {f.fat100g != null ? formatNumber(f.fat100g) : '—'} g</span>
-              </div>
-              {(!f.isPlatform || !f.isActive || f.allergenCodes.length > 0) && (
-                <div className="flex flex-wrap gap-1">
-                  {!f.isPlatform && <Badge tone="primary">Propio</Badge>}
-                  {!f.isActive && <Badge>Archivado</Badge>}
-                  {f.allergenCodes.map((a) => (
-                    <Badge key={a} tone="danger">
-                      {ALLERGENS[a]}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-              {f.portions.length > 0 && <p className="text-xs text-muted-foreground">{f.portions.map((p) => `${p.name} (${formatNumber(p.grams, 0)} g)`).join(', ')}</p>}
-              {manage && (
-                <Button variant="outline" size="sm" onClick={() => setForm({ food: f, copy: f.isPlatform })}>
-                  {f.isPlatform ? 'Copiar' : 'Editar'}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-sm md:block">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3 font-semibold">Alimento</th>
-                <th className="px-3 py-3 font-semibold">Grupo</th>
-                <th className="px-3 py-3 text-right font-semibold">kcal</th>
-                <th className="px-3 py-3 text-right font-semibold">Prot.</th>
-                <th className="px-3 py-3 text-right font-semibold">Carb.</th>
-                <th className="px-3 py-3 text-right font-semibold">Grasa</th>
-                <th className="px-3 py-3 font-semibold">Medidas</th>
-                {manage && <th className="px-5 py-3" />}
-              </tr>
-            </thead>
-            <tbody>
+      <DataPanel label="Alimentos">
+        <PanelToolbar>
+          <SearchField value={q} onChange={setQ} placeholder="Buscar por nombre…" label="Buscar alimentos" />
+          <Select aria-label="Grupo" className="h-10 sm:w-48" value={group} onChange={(e) => setGroup(e.target.value as FoodGroupCode | '')}>
+            <option value="">Todos los grupos</option>
+            {FOOD_GROUP_CODES.map((c) => (
+              <option key={c} value={c}>
+                {FOOD_GROUP_LABELS[c]}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Origen" className="h-10 sm:w-44" value={scope} onChange={(e) => setScope(e.target.value as 'all' | 'own')}>
+            <option value="all">Todos</option>
+            <option value="own">Solo los propios</option>
+          </Select>
+          {manage && (
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} />
+              Ver archivados
+            </label>
+          )}
+        </PanelToolbar>
+        {list.error && <Alert className="m-4">{list.error.message}</Alert>}
+        {list.isPending && <Loading className="p-5" />}
+        {list.data && foods.length === 0 && (
+          <EmptyState
+            icon={Apple}
+            title="Sin resultados"
+            description="No hay alimentos con esos filtros. Probá con otra palabra o con todos los grupos."
+            className="rounded-none border-0"
+          />
+        )}
+        {foods.length > 0 && (
+          <>
+            <ul className="divide-y md:hidden">
               {foods.map((f) => (
-                <tr key={f.id} className="border-t align-top transition-colors hover:bg-muted/40">
-                  <td className="px-5 py-3">
-                    <span className="font-semibold">{f.name}</span>
-                    {f.brand && <span className="text-muted-foreground"> · {f.brand}</span>}
-                    <div className="mt-1 flex flex-wrap gap-1">
+                <li key={f.id} className="space-y-3 p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold">
+                        {f.name}
+                        {f.brand && <span className="font-normal text-muted-foreground"> · {f.brand}</span>}
+                      </p>
+                      <p className="text-sm text-muted-foreground">{groupLabel(f.groupCode)}</p>
+                    </div>
+                    <p className="shrink-0 text-right">
+                      <span className="text-2xl font-bold">{f.kcal100g != null ? formatNumber(f.kcal100g, 0) : '—'}</span>
+                      <span className="block text-xs text-muted-foreground">kcal / 100 g</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <span className="rounded-full bg-secondary px-3 py-1 font-semibold text-secondary-foreground">
+                      Prot. {f.protein100g != null ? formatNumber(f.protein100g) : '—'} g
+                    </span>
+                    <span className="rounded-full bg-accent-soft px-3 py-1 font-semibold">Carb. {f.carbs100g != null ? formatNumber(f.carbs100g) : '—'} g</span>
+                    <span className="rounded-full bg-attention-soft px-3 py-1 font-semibold">Grasa {f.fat100g != null ? formatNumber(f.fat100g) : '—'} g</span>
+                  </div>
+                  {(!f.isPlatform || !f.isActive || f.allergenCodes.length > 0) && (
+                    <div className="flex flex-wrap gap-1">
                       {!f.isPlatform && <Badge tone="primary">Propio</Badge>}
                       {!f.isActive && <Badge>Archivado</Badge>}
                       {f.allergenCodes.map((a) => (
@@ -180,33 +148,84 @@ export function FoodsPage() {
                         </Badge>
                       ))}
                     </div>
-                  </td>
-                  <td className="px-3 py-3">{groupLabel(f.groupCode)}</td>
-                  <td className="px-3 py-3 text-right font-display text-base font-bold">{f.kcal100g != null ? formatNumber(f.kcal100g, 0) : '—'}</td>
-                  <td className="px-3 py-3 text-right">{f.protein100g != null ? formatNumber(f.protein100g) : '—'}</td>
-                  <td className="px-3 py-3 text-right">{f.carbs100g != null ? formatNumber(f.carbs100g) : '—'}</td>
-                  <td className="px-3 py-3 text-right">{f.fat100g != null ? formatNumber(f.fat100g) : '—'}</td>
-                  <td className="px-3 py-3 text-xs text-muted-foreground">{f.portions.map((p) => `${p.name} (${formatNumber(p.grams, 0)} g)`).join(', ')}</td>
-                  {manage && (
-                    <td className="px-5 py-3 text-right">
-                      <Button variant="ghost" size="sm" onClick={() => setForm({ food: f, copy: f.isPlatform })}>
-                        {f.isPlatform ? 'Copiar' : 'Editar'}
-                      </Button>
-                    </td>
                   )}
-                </tr>
+                  {f.portions.length > 0 && (
+                    <p className="text-xs text-muted-foreground">{f.portions.map((p) => `${p.name} (${formatNumber(p.grams, 0)} g)`).join(', ')}</p>
+                  )}
+                  {manage && (
+                    <Button variant="outline" size="sm" onClick={() => setForm({ food: f, copy: f.isPlatform })}>
+                      {f.isPlatform ? 'Copiar' : 'Editar'}
+                    </Button>
+                  )}
+                </li>
               ))}
-            </tbody>
-          </table>
-          <p className="border-t px-5 py-3 text-xs text-muted-foreground">Valores por cada 100 g.</p>
-        </div>
-        </>
-      )}
-      {list.hasNextPage && (
-        <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-          {list.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
-        </Button>
-      )}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
+                  <tr>
+                    <th className="px-5 py-3 font-semibold">Alimento</th>
+                    <th className="px-3 py-3 font-semibold">Grupo</th>
+                    <th className="px-3 py-3 text-right font-semibold">kcal</th>
+                    <th className="px-3 py-3 text-right font-semibold">Prot.</th>
+                    <th className="px-3 py-3 text-right font-semibold">Carb.</th>
+                    <th className="px-3 py-3 text-right font-semibold">Grasa</th>
+                    <th className="px-3 py-3 font-semibold">Medidas</th>
+                    {manage && <th className="px-5 py-3" />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {foods.map((f) => (
+                    <tr key={f.id} className="border-t align-top transition-colors hover:bg-muted/40">
+                      <td className="px-5 py-3">
+                        <span className="font-semibold">{f.name}</span>
+                        {f.brand && <span className="text-muted-foreground"> · {f.brand}</span>}
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {!f.isPlatform && <Badge tone="primary">Propio</Badge>}
+                          {!f.isActive && <Badge>Archivado</Badge>}
+                          {f.allergenCodes.map((a) => (
+                            <Badge key={a} tone="danger">
+                              {ALLERGENS[a]}
+                            </Badge>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3">{groupLabel(f.groupCode)}</td>
+                      <td className="px-3 py-3 text-right text-base font-bold tabular-nums">{f.kcal100g != null ? formatNumber(f.kcal100g, 0) : '—'}</td>
+                      <td className="px-3 py-3 text-right">{f.protein100g != null ? formatNumber(f.protein100g) : '—'}</td>
+                      <td className="px-3 py-3 text-right">{f.carbs100g != null ? formatNumber(f.carbs100g) : '—'}</td>
+                      <td className="px-3 py-3 text-right">{f.fat100g != null ? formatNumber(f.fat100g) : '—'}</td>
+                      <td className="px-3 py-3 text-xs text-muted-foreground">
+                        {f.portions.map((p) => `${p.name} (${formatNumber(p.grams, 0)} g)`).join(', ')}
+                      </td>
+                      {manage && (
+                        <td className="px-5 py-3 text-right">
+                          <Button variant="ghost" size="sm" onClick={() => setForm({ food: f, copy: f.isPlatform })}>
+                            {f.isPlatform ? 'Copiar' : 'Editar'}
+                          </Button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {foods.length > 0 && (
+          <PanelFooter>
+            <span>
+              Valores por cada 100 g · {foods.length === 1 ? '1 alimento' : `${foods.length} alimentos`}
+              {list.hasNextPage ? ' mostrados' : ''}
+            </span>
+            {list.hasNextPage && (
+              <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+                {list.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
+              </Button>
+            )}
+          </PanelFooter>
+        )}
+      </DataPanel>
     </div>
   );
 }

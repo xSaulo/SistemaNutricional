@@ -1,7 +1,7 @@
 import type { Routine, RoutineContent } from '@sn/shared';
 import { FilterPills } from '@/components/filter-pills';
 import { EmptyState } from '@/components/empty-state';
-import { MousePointerClick } from 'lucide-react';
+import { Dumbbell, MousePointerClick } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
@@ -14,6 +14,8 @@ import { RoutineView } from '@/features/training/routine-view';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { Loading } from '@/components/loading';
+import { cn } from '@/lib/cn';
+import { Badge } from '@/components/ui/badge';
 
 /** Plantillas de rutinas de entrenamiento de la organización. */
 export function RoutineTemplatesPage() {
@@ -40,7 +42,8 @@ export function RoutineTemplatesPage() {
     },
   });
   const toggle = useMutation({
-    mutationFn: ({ id, restore }: { id: string; restore: boolean }) => api<Routine>(`/routine-templates/${id}/${restore ? 'restore' : 'archive'}`, { method: 'POST' }),
+    mutationFn: ({ id, restore }: { id: string; restore: boolean }) =>
+      api<Routine>(`/routine-templates/${id}/${restore ? 'restore' : 'archive'}`, { method: 'POST' }),
     onSuccess: async (t) => {
       await refresh(t);
       setSelected(null);
@@ -80,44 +83,59 @@ export function RoutineTemplatesPage() {
       />
       {error && <Alert>{error.message}</Alert>}
       <div className="grid gap-6 lg:grid-cols-[19rem_1fr]">
-        <div className="space-y-3 rounded-xl border bg-card p-3 shadow-sm lg:self-start">
-          <FilterPills
-            options={[
-              ['active', 'En uso'],
-              ['archived', 'Archivadas'],
-            ]}
-            value={archived ? 'archived' : 'active'}
-            onChange={(v) => {
-              setArchived(v === 'archived');
-              setSelected(null);
-            }}
-            label="Qué ver"
-          />
-          {list.isPending && <Loading />}
-          {list.error && <Alert>{list.error.message}</Alert>}
+        <section aria-label="Lista" className="overflow-hidden rounded-xl border bg-card shadow-sm lg:self-start">
+          <div className="border-b p-3">
+            <FilterPills
+              options={[
+                ['active', 'En uso'],
+                ['archived', 'Archivadas'],
+              ]}
+              value={archived ? 'archived' : 'active'}
+              onChange={(v) => {
+                setArchived(v === 'archived');
+                setSelected(null);
+              }}
+              label="Qué ver"
+            />
+          </div>
+          {list.isPending && <Loading className="p-4" />}
+          {list.error && <Alert className="m-3">{list.error.message}</Alert>}
           {list.data?.length === 0 && (
-            <p className="text-sm text-muted-foreground">
+            <p className="p-4 text-sm text-muted-foreground">
               {archived ? 'No hay plantillas archivadas.' : 'Todavía no hay plantillas. Creá una o guardá la rutina de un cliente como plantilla.'}
             </p>
           )}
-          <ul className="space-y-1">
+          <ul className="divide-y lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
             {list.data?.map((p) => (
               <li key={p.id}>
                 <button
                   type="button"
                   aria-current={selected === p.id ? 'true' : undefined}
                   onClick={() => setSelected(p.id)}
-                  className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition-colors ${selected === p.id ? 'bg-secondary font-semibold text-secondary-foreground' : 'hover:bg-muted'}`}
+                  className={cn(
+                    'flex w-full items-center gap-3 border-l-2 px-4 py-3 text-left text-sm transition-colors',
+                    selected === p.id ? 'border-primary bg-secondary' : 'border-transparent hover:bg-muted/60',
+                  )}
                 >
-                  <span className="block truncate">{p.name}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {p.sessionCount === 1 ? '1 sesión' : `${p.sessionCount} sesiones`} · actualizada {formatDate(p.updatedAt)}
+                  <span
+                    className={cn(
+                      'grid size-9 shrink-0 place-items-center rounded-lg',
+                      selected === p.id ? 'bg-card text-primary' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    <Dumbbell className="size-4" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn('block truncate font-medium', selected === p.id && 'text-secondary-foreground')}>{p.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {p.sessionCount === 1 ? '1 sesión' : `${p.sessionCount} sesiones`} · actualizada {formatDate(p.updatedAt)}
+                    </span>
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
 
         <div className="min-w-0 space-y-4">
           {!selected && <EmptyState icon={MousePointerClick} title="Elegí una plantilla para verla." />}
@@ -125,8 +143,12 @@ export function RoutineTemplatesPage() {
           {shown.error && <Alert>{shown.error.message}</Alert>}
           {t && (
             <>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <h2 className="font-display text-2xl font-bold tracking-tight">{t.name}</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">Rutina base</p>
+                  <h2 className="truncate text-xl font-semibold tracking-tight">{t.name}</h2>
+                  {t.archivedAt && <Badge className="mt-1">Archivada</Badge>}
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {writable && !t.archivedAt && (
                     <Button variant="outline" onClick={() => setEditing(true)}>
