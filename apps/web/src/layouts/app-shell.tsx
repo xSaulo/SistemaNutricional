@@ -4,7 +4,6 @@ import {
   BookOpen,
   CalendarDays,
   ChartColumn,
-  CircleUser,
   ClipboardCheck,
   ClipboardList,
   Dumbbell,
@@ -14,6 +13,7 @@ import {
   type LucideIcon,
   Menu,
   MessageCircle,
+  Search,
   Settings,
   ShieldCheck,
   UserCog,
@@ -25,6 +25,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useCan } from '@/features/auth/permissions';
 import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Initials } from '@/components/ui/avatar';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
@@ -40,7 +41,15 @@ export function AppShell() {
   return <FullShell />;
 }
 
-type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; show: boolean; count?: number; countLabel?: string };
+type NavItem = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  end?: boolean;
+  show: boolean;
+  count?: number;
+  countLabel?: string;
+};
 
 /** Menú lateral agrupado (D136): lo de todos los días, la biblioteca y la clínica. */
 function useNavGroups(): Array<{ title: string; items: NavItem[] }> {
@@ -53,52 +62,127 @@ function useNavGroups(): Array<{ title: string; items: NavItem[] }> {
       title: 'Día a día',
       items: [
         { to: '/app', label: 'Inicio', icon: House, end: true, show: true },
-        { to: '/app/clientes', label: 'Clientes', icon: Users, show: can('clients.read') },
-        { to: '/app/mensajes', label: 'Mensajes', icon: MessageCircle, show: can('messages.manage'), count: unread.data, countLabel: 'sin leer' },
-        { to: '/app/agenda', label: 'Agenda', icon: CalendarDays, show: can('appointments.manage') },
-        { to: '/app/interesados', label: 'Interesados', icon: Inbox, show: can('leads.manage'), count: newLeads.data, countLabel: 'nuevas' },
+        {
+          to: '/app/clientes',
+          label: 'Clientes',
+          icon: Users,
+          show: can('clients.read'),
+        },
+        {
+          to: '/app/mensajes',
+          label: 'Mensajes',
+          icon: MessageCircle,
+          show: can('messages.manage'),
+          count: unread.data,
+          countLabel: 'sin leer',
+        },
+        {
+          to: '/app/agenda',
+          label: 'Agenda',
+          icon: CalendarDays,
+          show: can('appointments.manage'),
+        },
+        {
+          to: '/app/interesados',
+          label: 'Interesados',
+          icon: Inbox,
+          show: can('leads.manage'),
+          count: newLeads.data,
+          countLabel: 'nuevas',
+        },
       ],
     },
     {
       title: 'Biblioteca',
       items: [
-        { to: '/app/plantillas', label: 'Plantillas', icon: ClipboardList, show: can('nutrition.plans.read') },
-        { to: '/app/alimentos', label: 'Alimentos', icon: Apple, show: can('nutrition.plans.read') },
-        { to: '/app/rutinas', label: 'Rutinas', icon: Dumbbell, show: can('training.routines.read') },
-        { to: '/app/ejercicios', label: 'Ejercicios', icon: Activity, show: can('training.routines.read') },
-        { to: '/app/cuestionarios', label: 'Cuestionarios', icon: ClipboardCheck, show: can('questionnaires.read') },
+        {
+          to: '/app/plantillas',
+          label: 'Plantillas',
+          icon: ClipboardList,
+          show: can('nutrition.plans.read'),
+        },
+        {
+          to: '/app/alimentos',
+          label: 'Alimentos',
+          icon: Apple,
+          show: can('nutrition.plans.read'),
+        },
+        {
+          to: '/app/rutinas',
+          label: 'Rutinas',
+          icon: Dumbbell,
+          show: can('training.routines.read'),
+        },
+        {
+          to: '/app/ejercicios',
+          label: 'Ejercicios',
+          icon: Activity,
+          show: can('training.routines.read'),
+        },
+        {
+          to: '/app/cuestionarios',
+          label: 'Cuestionarios',
+          icon: ClipboardCheck,
+          show: can('questionnaires.read'),
+        },
         { to: '/app/guias', label: 'Guías', icon: BookOpen, show: true },
       ],
     },
     {
       title: 'Clínica',
       items: [
-        { to: '/app/reportes', label: 'Reportes', icon: ChartColumn, show: can('clients.read') && (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) },
-        { to: '/app/solicitudes', label: 'Solicitudes', icon: ShieldCheck, show: can('privacy.manage'), count: requests.data?.open, countLabel: 'abiertas' },
-        { to: '/app/equipo', label: 'Equipo', icon: UserCog, show: can('members.read') },
-        { to: '/app/configuracion', label: 'Configuración', icon: Settings, show: can('organization.manage') || can('roles.manage') },
+        {
+          to: '/app/reportes',
+          label: 'Reportes',
+          icon: ChartColumn,
+          show: can('clients.read') && (can('measurements.read') || can('adherence.read') || can('questionnaires.read')),
+        },
+        {
+          to: '/app/solicitudes',
+          label: 'Solicitudes',
+          icon: ShieldCheck,
+          show: can('privacy.manage'),
+          count: requests.data?.open,
+          countLabel: 'abiertas',
+        },
+        {
+          to: '/app/equipo',
+          label: 'Equipo',
+          icon: UserCog,
+          show: can('members.read'),
+        },
+        {
+          to: '/app/configuracion',
+          label: 'Configuración',
+          icon: Settings,
+          show: can('organization.manage') || can('roles.manage'),
+        },
       ],
     },
   ];
   return groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
 }
 
-/** Contenido del menú lateral: el mismo en la computadora y en el panel que se abre en el celular. */
+/** Contenido del menú lateral (D138): tinta, lo activo en lima y contadores en coral. Es el mismo en la computadora y en el panel del celular. */
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const session = useCurrentSession();
   const org = useOrganization();
   const groups = useNavGroups();
-  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground';
+  const name = `${session.user.firstName} ${session.user.lastName}`.trim();
+  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex items-center gap-3 px-4 py-4">
-        <OrganizationLogo className="size-10 ring-1 ring-sidebar-foreground/30" />
-        <p className="min-w-0 flex-1 truncate font-display text-lg font-bold">{org.branding.displayName ?? org.name}</p>
+      <div className="flex items-center gap-3 px-5 pb-2 pt-4">
+        <OrganizationLogo className="size-10 rounded-xl" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-lg font-extrabold leading-tight">{org.branding.displayName ?? org.name}</p>
+          <p className="truncate text-xs text-ink-subtle">Panel del equipo</p>
+        </div>
       </div>
-      <nav aria-label="Secciones" className="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
+      <nav aria-label="Secciones" className="flex-1 space-y-2.5 overflow-y-auto px-3 pb-2 pt-1">
         {groups.map((g) => (
           <div key={g.title}>
-            <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/70">{g.title}</p>
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-subtle">{g.title}</p>
             <ul className="space-y-0.5">
               {g.items.map((n) => (
                 <li key={n.to}>
@@ -108,18 +192,28 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       cn(
-                        'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors lg:min-h-9',
+                        'group flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors lg:min-h-9',
                         focusRing,
-                        isActive ? 'bg-sidebar-foreground/15 font-semibold' : 'text-sidebar-foreground/85 hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground',
+                        isActive ? 'bg-accent font-semibold text-accent-foreground' : 'text-ink-muted hover:bg-ink-2 hover:text-ink-foreground',
                       )
                     }
                   >
-                    <n.icon aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
-                    <span className="min-w-0 flex-1 truncate">{n.label}</span>
-                    {!!n.count && (
-                      <span className="rounded-full bg-sidebar-foreground px-2 text-xs font-semibold leading-5 text-sidebar" aria-label={`${n.count} ${n.countLabel}`}>
-                        {n.count > 99 ? '99+' : n.count}
-                      </span>
+                    {({ isActive }) => (
+                      <>
+                        <n.icon aria-hidden className="size-[18px] shrink-0" strokeWidth={isActive ? 2.25 : 1.9} />
+                        <span className="min-w-0 flex-1 truncate">{n.label}</span>
+                        {!!n.count && (
+                          <span
+                            className={cn(
+                              'min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-5',
+                              isActive ? 'bg-ink text-ink-foreground' : 'bg-attention text-attention-foreground',
+                            )}
+                            aria-label={`${n.count} ${n.countLabel}`}
+                          >
+                            {n.count > 99 ? '99+' : n.count}
+                          </span>
+                        )}
+                      </>
                     )}
                   </NavLink>
                 </li>
@@ -128,26 +222,19 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
       </nav>
-      <div className="border-t border-sidebar-foreground/15 px-3 py-2">
-        {/* En la computadora el nombre va en el encabezado; en el panel del celular, aquí. */}
-        {onNavigate && (
-          <>
-            <p className="truncate px-3 pt-1 text-sm font-semibold">
-              {session.user.firstName} {session.user.lastName}
-            </p>
-            <p className="truncate px-3 pb-2 text-xs text-sidebar-foreground/75">{session.membership?.roleName}</p>
-          </>
-        )}
-        <div className="flex gap-1">
+      <div className="px-3 pb-3">
+        <div className="flex items-center gap-1 rounded-2xl bg-ink-2 p-1.5">
           <NavLink
             to="/app/cuenta"
             onClick={onNavigate}
-            className={({ isActive }) =>
-              cn('flex min-h-11 flex-1 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-foreground/10 lg:min-h-10', focusRing, isActive && 'bg-sidebar-foreground/15 font-semibold')
-            }
+            aria-label={`Mi cuenta: ${name}`}
+            className={({ isActive }) => cn('flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 hover:bg-ink-3', focusRing, isActive && 'bg-ink-3')}
           >
-            <CircleUser aria-hidden className="size-5" strokeWidth={1.75} />
-            Mi cuenta
+            <Initials name={name} className="size-9 bg-accent text-sm text-accent-foreground" />
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-sm font-semibold">{name}</span>
+              <span className="block truncate text-xs text-ink-subtle">{session.membership?.roleName ?? 'Mi cuenta'}</span>
+            </span>
           </NavLink>
           <SidebarLogout className={focusRing} />
         </div>
@@ -163,11 +250,12 @@ function SidebarLogout({ className }: { className: string }) {
     <button
       type="button"
       disabled={logout.isPending}
+      aria-label="Salir"
+      title="Salir"
       onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/ingresar', { replace: true }) })}
-      className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-foreground/10 disabled:opacity-60 lg:min-h-10', className)}
+      className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-ink-3 hover:text-ink-foreground disabled:opacity-60', className)}
     >
-      <LogOut aria-hidden className="size-5" strokeWidth={1.75} />
-      Salir
+      <LogOut aria-hidden className="size-[18px]" strokeWidth={1.9} />
     </button>
   );
 }
@@ -190,7 +278,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú">
-      <div className="absolute inset-0 bg-foreground/50" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-ink/60 backdrop-blur-sm" onClick={onClose} aria-hidden />
       <div className="absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-xl">
         <Sidebar onNavigate={onClose} />
         <button
@@ -198,7 +286,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           type="button"
           onClick={onClose}
           aria-label="Cerrar el menú"
-          className="absolute right-2 top-4 inline-flex size-11 items-center justify-center rounded-md text-sidebar-foreground hover:bg-sidebar-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground"
+          className="absolute right-2 top-4 inline-flex size-11 items-center justify-center rounded-xl text-sidebar-foreground hover:bg-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <X aria-hidden className="size-5" />
         </button>
@@ -224,8 +312,10 @@ function PageCrumb() {
       {match && (
         <>
           <span className="truncate text-muted-foreground">{match.group}</span>
-          <span aria-hidden className="text-muted-foreground">›</span>
-          <Link to={match.to} className="truncate font-display font-bold hover:underline">
+          <span aria-hidden className="text-muted-foreground">
+            ›
+          </span>
+          <Link to={match.to} className="truncate font-semibold text-foreground hover:underline">
             {match.label}
           </Link>
         </>
@@ -234,34 +324,44 @@ function PageCrumb() {
   );
 }
 
-const todayFmt = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });
+const todayFmt = new Intl.DateTimeFormat('es-CR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
 
 function TodayLabel() {
   const text = todayFmt.format(new Date());
   return <p className="hidden px-2 text-sm text-muted-foreground first-letter:uppercase xl:block">{text}</p>;
 }
 
-/** Nombre y rol de quien usa el panel, con acceso a «Mi cuenta». */
-function UserChip() {
-  const session = useCurrentSession();
-  const name = `${session.user.firstName} ${session.user.lastName}`.trim();
+/** Busca clientes desde cualquier pantalla: abre la lista con lo escrito. */
+function ClientSearch() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [q, setQ] = useState('');
+  // La lista de clientes ya tiene su propia búsqueda.
+  if (pathname === '/app/clientes') return null;
   return (
-    <NavLink
-      to="/app/cuenta"
-      aria-label={`Mi cuenta: ${name}`}
-      className={({ isActive }) =>
-        cn(
-          'ml-1 flex min-h-11 items-center gap-2 rounded-full p-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-10 lg:pr-3',
-          isActive && 'bg-muted',
-        )
-      }
+    <form
+      role="search"
+      className="relative hidden w-full max-w-xs md:block"
+      onSubmit={(e) => {
+        e.preventDefault();
+        navigate(q.trim() ? `/app/clientes?q=${encodeURIComponent(q.trim())}` : '/app/clientes');
+        setQ('');
+      }}
     >
-      <Initials name={name} className="size-9 text-sm" />
-      <span className="hidden min-w-0 max-w-44 text-left leading-tight lg:block">
-        <span className="block truncate text-sm font-semibold">{name}</span>
-        {session.membership?.roleName && <span className="block truncate text-xs text-muted-foreground">{session.membership.roleName}</span>}
-      </span>
-    </NavLink>
+      <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Buscar clientes"
+        aria-label="Buscar clientes"
+        className="h-10 rounded-full pl-10"
+      />
+    </form>
   );
 }
 
@@ -276,14 +376,14 @@ function FullShell() {
         <Sidebar />
       </aside>
       <MobileMenu open={menuOpen} onClose={closeMenu} />
-      <header className="sticky top-0 z-40 border-b bg-card/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 lg:px-8">
+      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 lg:px-8">
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
             aria-label="Abrir el menú"
             aria-expanded={menuOpen}
-            className="-ml-2 inline-flex size-11 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+            className="-ml-2 inline-flex size-11 items-center justify-center rounded-xl hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
           >
             <Menu aria-hidden className="size-6" />
           </button>
@@ -292,13 +392,13 @@ function FullShell() {
             <p className="truncate font-display font-bold">{org.branding.displayName ?? org.name}</p>
           </div>
           <PageCrumb />
+          <ClientSearch />
           <TodayLabel />
           <ProfileSwitcher />
           <NotificationBell to="/app/avisos" />
-          <UserChip />
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 lg:px-8">
+      <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
         <Outlet />
       </main>
     </div>

@@ -4,7 +4,10 @@ import { cn } from '@/lib/cn';
 const TONES = {
   neutral: 'bg-muted text-muted-foreground',
   primary: 'bg-secondary text-secondary-foreground',
-  accent: 'bg-accent-soft text-accent-soft-foreground',
+  /** Pendiente o a medio camino (borrador, por confirmar). */
+  accent: 'bg-warning-soft text-warning-soft-foreground',
+  /** Logro: lima suave. */
+  success: 'bg-accent-soft text-accent-soft-foreground',
   attention: 'bg-attention-soft text-attention-soft-foreground',
   warning: 'bg-warning-soft text-warning-soft-foreground',
   danger: 'bg-destructive/10 text-destructive',
