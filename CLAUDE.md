@@ -33,14 +33,16 @@ Fase 2 completa, en ocho entregas (un PR cada una):
 7. Datos del titular: exportación de los datos de un cliente en ZIP (la arma el trabajador), solicitudes del cliente sobre sus datos con plazo de respuesta, «Mis datos» en el portal y «Solicitudes» para el equipo. **Unida a `main`.**
 8. Segundo factor: app autenticadora (TOTP) con códigos de recuperación, ingreso en dos pasos, «Mi cuenta» para activarlo y opción del dueño para exigirlo al equipo. **Unida a `main`.**
 
-Fase 3 en curso, un PR por parte:
+Fase 3 completa (sin dominios propios), un PR por parte:
 
 1. Chat entre el cliente y su equipo: un chat por cliente, mensajes de texto, leído y no leído, avisos y bandeja «Mensajes». **Unida a `main`.**
 2. Fotos de progreso: con consentimiento, subir desde la ficha o el portal, ver por pose y comparar dos fechas; se quitan la ubicación y los datos del teléfono. **Unida a `main`.**
 3. Reportes de InBody: subir el PDF o el CSV de LookinBody, revisar lo leído y guardarlo como medición. **Unida a `main`.**
 4. Sitio público y solicitudes de contacto: página de la organización en su dirección, formulario con aviso al equipo, bandeja «Interesados» y paso a prospecto. **Unida a `main`.**
-5. IA de apoyo: resumen de avance del cliente como borrador que el profesional corrige, revisa o descarta; solo con consentimiento, sin nombre ni fechas, con tope de pedidos al mes. Proveedor por configuración, apagado por defecto. **Unida a `main`.**
-6. Cobro de mensualidades: facturas por período, elegir y cambiar de plan, reportar pagos (SINPE o transferencia) que el proveedor confirma, ciclo cada hora (renovación, vencida, suspensión) y acceso del dueño solo a «Plan y pagos» cuando se detiene. Pasarela por configuración, solo la manual por ahora. **En revisión.**
+5. IA de apoyo: resumen de avance del cliente como borrador que el profesional corrige, revisa o descarta; solo con consentimiento, sin nombre ni fechas, con tope de pedidos al mes. Proveedor por configuración, apagado por defecto. **Unida a `main`.** Queda apagada (`AI_PROVIDER=off`): el 18 dic Saul dijo que no la quiere con Claude y no hay otro proveedor elegido.
+6. Cobro de mensualidades: facturas por período, elegir y cambiar de plan, reportar pagos (SINPE o transferencia) que el proveedor confirma, ciclo cada hora (renovación, vencida, suspensión) y acceso del dueño solo a «Plan y pagos» cuando se detiene. Pasarela por configuración, solo la manual. **Unida a `main`.** El 18 dic Saul eligió seguir con SINPE o transferencia confirmados a mano.
+
+Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.
 
 ## Stack
 
@@ -152,6 +154,6 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 
 1. **Base:** organizaciones, prueba y suspensión, cuentas y roles, marca, expediente con campos configurables, consentimiento, consultas, mediciones y cálculos, alimentos, planes alimenticios con PDF, checklist diario y adherencia, bitácora.
 2. **Seguimiento:** entrenamiento, cuestionario semanal, recordatorios y push, citas, reportes, tutorial de porciones, exportación de datos, segundo factor.
-3. **Crecimiento:** chat, fotos de progreso, InBody, sitio público, IA de apoyo, cobro de mensualidades, dominios propios.
+3. **Crecimiento:** chat, fotos de progreso, InBody, sitio público, IA de apoyo, cobro de mensualidades. Dominios propios quedan a futuro.
 
 Cada tabla de `db/schema.sql` dice su fase en `COMMENT ON TABLE`.
