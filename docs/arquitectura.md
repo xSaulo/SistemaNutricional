@@ -65,7 +65,7 @@ En modo `standalone` la aplicación crea una organización al instalarse, oculta
 │   │       ├── common/      contexto de organización, guards, interceptores, errores
 │   │       ├── database/    conexión, transacción con RLS, esquema Drizzle
 │   │       └── modules/     un módulo por dominio (ver sección 5)
-│   └── web/                 React: panel del profesional, portal del cliente y panel del proveedor
+│   └── web/                 React: panel del profesional, portal del cliente y sitio público
 ├── packages/
 │   └── shared/              tipos, esquemas Zod, catálogo de permisos y fórmulas nutricionales
 ├── db/
@@ -113,7 +113,7 @@ Un solo proceso de API y un proceso trabajador, con el mismo código. Cada domin
 
 ### 5.1 Una petición, de principio a fin
 
-1. **Organización:** se resuelve por el dominio (`clinica-x.tuapp.com` o un dominio propio) con `app.resolve_organization()`. El panel del proveedor vive en `admin.tuapp.com`.
+1. **Organización:** se resuelve por el dominio (`clinica-x.tuapp.com` o un dominio propio) con `app.resolve_organization()`. El proveedor no tiene panel web: maneja las organizaciones con la herramienta `plataforma` en el servidor (D140).
 2. **Autenticación:** token de acceso JWT de 15 minutos en cookie `httpOnly` y token de renovación rotativo (guardado como hash en `user_sessions`). Contraseñas con argon2id.
 3. **Autorización:** un guard revisa el permiso que pide la ruta (`@RequirePermission('nutrition.plans.write')`) contra el rol del miembro. Para profesionales con permiso "solo mis clientes", el servicio filtra por `client_care_team`.
 4. **Transacción con contexto:** un interceptor abre una transacción y fija `app.org_id`, `app.user_id` y, si quien navega es un cliente, `app.client_id`. Desde ahí Postgres filtra solo, por RLS.
@@ -125,7 +125,7 @@ Un solo proceso de API y un proceso trabajador, con el mismo código. Cada domin
 |---|---|---|
 | `sn_owner` | Migraciones; dueño de las tablas | No aplica |
 | `sn_app` | Toda petición web | Sí. No puede leer contraseñas ni sesiones, ni modificar la bitácora, ni cambiar suscripciones |
-| `sn_system` | Autenticación, panel del proveedor y trabajador (recordatorios de todas las organizaciones) | No; el código fija el contexto por cada trabajo |
+| `sn_system` | Autenticación, herramienta del proveedor y trabajador (recordatorios de todas las organizaciones) | No; el código fija el contexto por cada trabajo |
 
 `sn_app` tiene `statement_timeout = 5s`: una consulta que se pasa falla en lugar de frenar a los demás, y se corrige.
 
@@ -147,7 +147,7 @@ Una sola aplicación React con tres áreas, cada una cargada por separado para q
 
 - **Panel del profesional** (`/app`): clientes, expediente, mediciones, planes, rutinas, reportes, configuración.
 - **Portal del cliente** (`/portal`): plan vigente, checklist del día, rutina vigente, cuestionario, progreso, mensajes. Pensado primero para teléfono.
-- **Panel del proveedor** (`admin.` subdominio): organizaciones, planes, pruebas, suspensiones.
+- **Herramienta del proveedor** (`pnpm --filter @sn/api plataforma`, en el servidor, sin pantalla): montar una clínica e invitar a su dueño, listar, suspender y reactivar (D140).
 
 **Marca por organización.** Cada organización pone su nombre visible y su logo (Configuración › Marca). Los colores y las letras son los del tema de la plataforma, iguales para todas (D137): están en `apps/web/src/index.css` como variables CSS que usan shadcn/ui y los componentes, que nunca llevan colores fijos. Sin logo se muestran las iniciales del nombre.
 
@@ -339,6 +339,7 @@ El esquema ya contiene las tablas de las tres fases para que ninguna fase obligu
 | D137 | **Tema fijo para todas las organizaciones:** el 18 dic Saul pidió quitar la opción de configurar colores, porque los colores propios de una organización tapaban el diseño. La marca queda en el nombre visible y el logo; Configuración › Marca ya no tiene colores ni fuente. La migración 0020 quita `primary_color`, `secondary_color`, `accent_color` y `font_family` de `organization_branding`, y la API ignora esos campos si llegan. El tema vive en `apps/web/src/index.css` | Aprobada |
 | D138 | **Diseño «Pulso»:** el 18 dic a Saul no le gustó cómo quedó «Hoja y mango» y pidió un diseño nuevo desde cero, moderno y llamativo para atraer clientes. Violeta (`--primary` #5b3df5) para las acciones; lima (`--accent` #c6f24e, siempre con texto tinta) solo para logros, lo activo del menú y acciones sobre fondo oscuro; coral (`--attention`) para lo que pide atención; tinta (`--ink` #12101f) para el menú lateral, la barra del portal y las tarjetas oscuras. Títulos y números grandes en Bricolage Grotesque, texto en Inter, ambas de Fontsource dentro de la app. Tarjetas de 24 px de radio, controles de 44 px. Contraste AA en todo el texto: blanco sobre violeta 6,1:1, tinta sobre lima 14,5:1, gris sobre fondo 5,9:1. Se aplica por partes, un PR por parte, sin cambiar la lógica: base del tema, panel, portal y sitio público | Aprobada |
 | D139 | **Sin prueba gratis ni cobro dentro del sistema:** el 18 dic Saul aclaró que la prueba de 15 días y la elección de planes no van en el sistema: él consigue cada clínica y se la monta, y los planes se mostrarán más adelante en su propia página de negocio. Una organización nueva queda activa, sin fecha de fin de prueba y sin suscripción; sin plan, `app.plan_limit` no pone topes de profesionales, clientes ni archivos (la IA sigue con `AI_MONTHLY_LIMIT`). Se quitaron el aviso de días de prueba, «Configuración › Plan y pagos», el acceso restringido del dueño (D132), el permiso `billing.manage`, el módulo `platform/billing`, la herramienta `billing` y la cola `cada-hora` del trabajador. Solo el proveedor suspende una organización, y la suspensión deja fuera a todos. La migración 0021 pasa a activas las organizaciones en prueba, morosas o suspendidas por falta de pago, cancela las suscripciones vigentes, anula las facturas abiertas y quita el permiso; `plans`, `subscriptions`, `invoices` y `payments` se conservan sin uso. Reemplaza D129 a D134 | Aprobada |
+| D140 | **El proveedor monta cada clínica con una herramienta de consola:** `pnpm --filter @sn/api plataforma crear` deja la organización activa, sin prueba ni plan (D139), con sus roles base, y manda a la persona dueña un correo para elegir su contraseña (invitación de 7 días; correrlo de nuevo la reenvía). `listar` muestra cada organización con su estado y cuántos profesionales y clientes activos tiene; `suspender` (con motivo) deja fuera a todos sin borrar nada y `reactivar` la abre de nuevo. Todo queda en la bitácora como acción de la plataforma. No hay panel web del proveedor ni rutas HTTP para esto: lo corre quien tiene acceso al servidor. El registro público (`/registro` en la dirección de la plataforma) sigue abierto hasta que Saul decida si se cierra | Propuesta |
 
 ## 12. Pendientes del documento de requerimientos
 

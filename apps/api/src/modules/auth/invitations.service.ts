@@ -112,6 +112,23 @@ export class InvitationsService {
     return { membershipId: result.membershipId };
   }
 
+  /**
+   * Invita a la persona dueña de una organización que montó el proveedor
+   * (D140). Si ya tiene la invitación pendiente, la reenvía. Corre en la
+   * transacción de sistema de quien llama; devuelve el correo para mandarlo
+   * después de confirmar la transacción.
+   */
+  async ownerInvitation(orgId: string, person: { email: string; firstName: string; lastName: string }): Promise<{ membershipId: string; mail: OutgoingMail }> {
+    const account = await this.users.findAccountByEmail(person.email);
+    if (account?.status === 'disabled') throw new Error('Esa cuenta está desactivada en la plataforma.');
+    const userId = account?.id ?? (await this.users.create({ email: person.email, firstName: person.firstName, lastName: person.lastName }));
+    const existing = await this.iam.findMembershipByUser(orgId, userId);
+    if (existing && existing.status !== 'invited') throw new Error('Esa persona ya es parte del equipo de esta organización.');
+    const membershipId = existing?.id ?? (await this.iam.addMember({ orgId, userId, roleKey: 'owner', status: 'invited' }));
+    const mail = await this.memberInvitationMail(orgId, userId, membershipId, person.email, account?.firstName ?? person.firstName, 'Dueño', true);
+    return { membershipId, mail };
+  }
+
   /** Reenvía la invitación de un miembro que todavía no la aceptó. */
   async resendMemberInvitation(actor: Actor, membershipId: string): Promise<void> {
     const mail = await this.db.asSystem(
@@ -128,7 +145,15 @@ export class InvitationsService {
     await this.mail.send(mail);
   }
 
-  private async memberInvitationMail(orgId: string, userId: string, membershipId: string, email: string, firstName: string, roleName: string): Promise<OutgoingMail> {
+  private async memberInvitationMail(
+    orgId: string,
+    userId: string,
+    membershipId: string,
+    email: string,
+    firstName: string,
+    roleName: string,
+    newOrganization = false,
+  ): Promise<OutgoingMail> {
     const org = await this.orgName(orgId);
     const token = await this.authTokens.issue({
       userId,
@@ -137,6 +162,23 @@ export class InvitationsService {
       ttlMinutes: INVITATION_DAYS * 24 * 60,
       payload: { kind: 'member', membershipId },
     });
+    const url = this.acceptUrl(org.slug, token);
+    if (newOrganization) {
+      const home = this.env.WEB_URL_TEMPLATE.replace('{slug}', org.slug);
+      return {
+        to: email,
+        subject: `${org.name} ya tiene su espacio`,
+        ...layout({
+          orgName: org.name,
+          title: `Hola, ${firstName}`,
+          paragraphs: [
+            `El espacio de ${org.name} ya está listo en ${home}. Por ahí entran tu equipo y tus clientes.`,
+            `Elegí tu contraseña con el botón de abajo para entrar como dueño. El enlace vence en ${INVITATION_DAYS} días.`,
+          ],
+          action: { label: 'Elegir mi contraseña', url },
+        }),
+      };
+    }
     return {
       to: email,
       subject: `Te invitaron al equipo de ${org.name}`,
@@ -147,7 +189,7 @@ export class InvitationsService {
           `Te invitaron a unirte al equipo de ${org.name} con el rol de ${roleName}.`,
           `Aceptá la invitación con el botón de abajo. El enlace vence en ${INVITATION_DAYS} días.`,
         ],
-        action: { label: 'Aceptar la invitación', url: this.acceptUrl(org.slug, token) },
+        action: { label: 'Aceptar la invitación', url },
       }),
     };
   }

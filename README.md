@@ -43,6 +43,16 @@ Cuentas de la demostración (contraseña `Demo12345!`):
 
 Para probar el registro de una organización nueva (queda activa, sin prueba ni plan), abrí <http://localhost:5173> (la dirección de la plataforma, sin subdominio). La organización nueva queda en `http://<dirección>.localhost:5173`.
 
+Para montar una clínica como proveedor, sin pasar por el registro:
+
+```bash
+pnpm --filter @sn/api plataforma crear --direccion clinica-x --nombre "Clínica X" \
+  --correo duena@clinica-x.com --nombre-duena Ana --apellidos-duena Duarte
+pnpm --filter @sn/api plataforma listar
+pnpm --filter @sn/api plataforma suspender --direccion clinica-x --motivo "Pidió pausar"
+pnpm --filter @sn/api plataforma reactivar --direccion clinica-x
+```
+
 Los correos (bienvenida, invitaciones, recuperar contraseña) llegan a Mailpit: <http://localhost:8025>. Los logos subidos se guardan en `apps/api/storage/` (no va al repositorio).
 
 ## Pruebas
