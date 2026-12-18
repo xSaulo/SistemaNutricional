@@ -1,18 +1,20 @@
 import { type DataRequest, DATA_REQUEST_STATUS_LABELS, DATA_REQUEST_TYPE_TEAM_LABELS, dataRequestUpdateSchema } from '@sn/shared';
 import { type FormEvent, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router';
+import { EmptyState } from '@/components/empty-state';
+import { FilterPills } from '@/components/filter-pills';
 import { FormField } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Initials } from '@/components/ui/avatar';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { requestTone } from '@/features/privacy/privacy-parts';
 import { useDataRequests, useUpdateDataRequest } from '@/features/privacy/queries';
 import { fieldErrorsOf } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 
@@ -32,10 +34,11 @@ function RequestRow({ r }: { r: DataRequest }) {
   }
 
   return (
-    <li className="space-y-2 py-4 text-sm">
-      <div className="flex flex-wrap items-start gap-2">
+    <li className="space-y-3 rounded-3xl border bg-card p-4 text-sm shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start gap-3">
+        <Initials name={r.clientName ?? 'Cliente'} className={r.overdue ? 'bg-attention text-attention-foreground' : undefined} />
         <div className="min-w-0 flex-1">
-          <p className="font-medium">
+          <p className="font-semibold">
             <Link className="underline-offset-2 hover:underline" to={`/app/clientes/${r.clientId}?seccion=privacidad`}>
               {r.clientName ?? 'Cliente'}
             </Link>
@@ -50,7 +53,7 @@ function RequestRow({ r }: { r: DataRequest }) {
         <Badge tone={requestTone(r)}>{r.overdue ? 'Atrasada' : DATA_REQUEST_STATUS_LABELS[r.status]}</Badge>
       </div>
       {r.details && <p className="whitespace-pre-line">{r.details}</p>}
-      {r.resolutionNotes && <p className="whitespace-pre-line rounded-md bg-muted px-3 py-2">{r.resolutionNotes}</p>}
+      {r.resolutionNotes && <p className="whitespace-pre-line rounded-2xl bg-muted px-4 py-3">{r.resolutionNotes}</p>}
       {update.error && !closing && <Alert>{update.error.message}</Alert>}
       {open && !closing && (
         <div className="flex flex-wrap gap-2">
@@ -65,7 +68,7 @@ function RequestRow({ r }: { r: DataRequest }) {
         </div>
       )}
       {closing && (
-        <form className="space-y-3 rounded-md border p-3" onSubmit={close} noValidate>
+        <form className="space-y-3 rounded-2xl border bg-muted/40 p-4" onSubmit={close} noValidate>
           <FormField id={`st-${r.id}`} label="Resultado">
             <Select id={`st-${r.id}`} value={status} onChange={(e) => setStatus(e.target.value as 'resolved' | 'rejected')}>
               <option value="resolved">Resuelta</option>
@@ -97,46 +100,41 @@ export function DataRequestsPage() {
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader
         title="Solicitudes de datos"
         description="Lo que piden los clientes sobre sus datos personales. Las abiertas van por fecha límite."
       />
-      <div className="flex gap-1 border-b" role="tablist">
-        {(['open', 'closed'] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="tab"
-            aria-selected={state === s}
-            onClick={() => setState(s)}
-            className={cn('border-b-2 px-3 py-2 text-sm', state === s ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')}
-          >
-            {s === 'open' ? 'Abiertas' : 'Cerradas'}
-          </button>
-        ))}
-      </div>
+      <FilterPills
+        options={[
+          ['open', 'Abiertas'],
+          ['closed', 'Cerradas'],
+        ]}
+        value={state}
+        onChange={setState}
+        label="Qué solicitudes ver"
+      />
       {list.error && <Alert>{list.error.message}</Alert>}
-      <Card>
-        <CardContent>
-          {list.isPending ? (
-            <p className="py-4 text-sm text-muted-foreground">Cargando…</p>
-          ) : items.length === 0 ? (
-            <p className="py-4 text-sm text-muted-foreground">{state === 'open' ? 'No hay solicitudes abiertas.' : 'Todavía no hay solicitudes cerradas.'}</p>
-          ) : (
-            <ul className="divide-y">
-              {items.map((r) => (
-                <RequestRow key={r.id} r={r} />
-              ))}
-            </ul>
-          )}
-          {list.hasNextPage && (
-            <Button variant="outline" size="sm" className="mb-4" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-              Ver más
-            </Button>
-          )}
-        </CardContent>
-      </Card>
+      {list.isPending ? (
+        <p className="text-sm text-muted-foreground">Cargando…</p>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={ShieldCheck}
+          title={state === 'open' ? 'Sin solicitudes abiertas' : 'Sin solicitudes cerradas'}
+          description="Aquí llegan los pedidos de tus clientes sobre sus datos: verlos, corregirlos o borrarlos."
+        />
+      ) : (
+        <ul className="space-y-3">
+          {items.map((r) => (
+            <RequestRow key={r.id} r={r} />
+          ))}
+        </ul>
+      )}
+      {list.hasNextPage && (
+        <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+          Ver más
+        </Button>
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useSaveService, useServices } from '@/features/appointments/queries';
 import { fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { CalendarClock } from 'lucide-react';
 
 function ServiceForm({ service, onDone }: { service: Service | null; onDone: () => void }) {
   const save = useSaveService();
@@ -125,14 +126,17 @@ export function ServicesSettingsPage() {
                     <ServiceForm service={s} onDone={() => setEditing(null)} />
                   </li>
                 ) : (
-                  <li key={s.id} className="flex flex-wrap items-start gap-3 py-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium">{s.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {s.durationMin ?? 60} min
-                        {s.price !== null ? ` · ${formatMoney(Number(s.price), s.currency ?? 'CRC')}` : ''}
-                      </p>
-                      {s.description && <p className="text-sm">{s.description}</p>}
+                  <li key={s.id} className="flex flex-wrap items-start gap-4 py-4">
+                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-secondary text-primary">
+                      <CalendarClock className="size-6" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="font-display text-lg font-extrabold">{s.name}</p>
+                      <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                        <span className="rounded-full bg-muted px-3 py-1">{s.durationMin ?? 60} min</span>
+                        {s.price !== null && <span className="rounded-full bg-accent-soft px-3 py-1 text-accent-soft-foreground">{formatMoney(Number(s.price), s.currency ?? 'CRC')}</span>}
+                      </div>
+                      {s.description && <p className="text-sm text-muted-foreground">{s.description}</p>}
                     </div>
                     {!s.isVisible && <Badge>Oculto</Badge>}
                     <Button size="sm" variant="outline" onClick={() => setEditing(s)}>

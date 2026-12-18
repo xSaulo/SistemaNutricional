@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
+import { Initials } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,6 +14,7 @@ import { useCan } from '@/features/auth/permissions';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { memberName } from '@/features/clients/queries';
 import { api, fieldErrorsOf } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { zodFieldErrors } from '@/lib/zod-errors';
 
 const STATUS_LABEL: Record<MemberStatus, string> = { invited: 'Invitación enviada', active: 'Activo', disabled: 'Desactivado' };
@@ -65,13 +67,15 @@ export function TeamPage() {
         />
       )}
       {members.error && <Alert>{members.error.message}</Alert>}
-      <Card className="divide-y">
+      <ul className="grid gap-3 md:grid-cols-2">
         {members.data?.map((m) => {
           const isMe = m.id === session.membership?.id;
           return (
-            <div key={m.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+            <li key={m.id} className="flex flex-col gap-4 rounded-3xl border bg-card p-4 shadow-sm sm:p-5">
+              <div className="flex items-start gap-3">
+              <Initials name={memberName(m)} className={cn('size-12 text-lg', m.status === 'active' ? 'bg-primary text-primary-foreground' : undefined)} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">
+                <p className="truncate font-display text-lg font-extrabold">
                   {memberName(m)} {isMe && <span className="text-sm text-muted-foreground">(vos)</span>}
                 </p>
                 <p className="truncate text-sm text-muted-foreground">
@@ -79,14 +83,15 @@ export function TeamPage() {
                   {m.professionalTitle ? ` · ${m.professionalTitle}` : ''}
                 </p>
               </div>
-              <Badge tone={m.status === 'active' ? 'primary' : m.status === 'invited' ? 'accent' : 'danger'} className="self-start sm:self-center">
+              <Badge tone={m.status === 'active' ? 'success' : m.status === 'invited' ? 'accent' : 'danger'} className="shrink-0">
                 {STATUS_LABEL[m.status]}
               </Badge>
+              </div>
               {manage && !isMe && roles.data ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <Select
                     aria-label={`Rol de ${memberName(m)}`}
-                    className="h-9 w-44"
+                    className="h-9 w-full sm:w-44"
                     value={m.role.id}
                     disabled={update.isPending}
                     onChange={(e) => update.mutate({ id: m.id, roleId: e.target.value })}
@@ -117,12 +122,12 @@ export function TeamPage() {
                   </Button>
                 </div>
               ) : (
-                <span className="text-sm text-muted-foreground">{m.role.name}</span>
+                <span className="self-start rounded-full bg-secondary px-3 py-1 text-sm font-semibold text-secondary-foreground">{m.role.name}</span>
               )}
-            </div>
+            </li>
           );
         })}
-      </Card>
+      </ul>
     </div>
   );
 }
