@@ -9,7 +9,6 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Initials } from '@/components/ui/avatar';
-import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/auth/permissions';
 import { StatusBadge, weekLabel } from '@/features/questionnaires/answers';
@@ -19,6 +18,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatNumber } from '@/lib/format';
 import { statusTone } from '../clients/clients-list';
 import { Loading } from '@/components/loading';
+import { DataPanel, PanelFooter, PanelToolbar, SearchField } from '@/components/data-panel';
 
 const STATUS: Array<[string, string]> = [
   ['current', 'En seguimiento'],
@@ -101,92 +101,105 @@ export function ReportsPage() {
             : 'Cómo van tus clientes en el período.'
         }
       />
-      <FilterPills
-        options={CLIENTS_REPORT_PERIODS.map((d) => [String(d), PERIOD_LABELS[d] ?? `${d} días`] as const)}
-        value={String(days)}
-        onChange={(v) => setDays(Number(v))}
-        label="Período"
-      />
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm lg:flex-row lg:items-center">
-        <Input type="search" placeholder="Buscar por nombre, número o correo" aria-label="Buscar clientes" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Select aria-label="Estado" className="lg:w-48" value={status} onChange={(e) => setStatus(e.target.value)}>
-          {STATUS.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
-        {can('clients.all') && (
-          <label className="flex shrink-0 items-center gap-2 px-2 text-sm">
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-            Solo mis clientes
-          </label>
-        )}
-      </div>
+      <DataPanel label="Avance de los clientes">
+        <PanelToolbar>
+          <SearchField value={search} onChange={setSearch} placeholder="Buscar por nombre, número o correo" label="Buscar clientes" />
+          <Select aria-label="Estado" className="h-10 sm:w-44" value={status} onChange={(e) => setStatus(e.target.value)}>
+            {STATUS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+          {can('clients.all') && (
+            <label className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+              <input type="checkbox" className="size-4 accent-primary" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+              Solo mis clientes
+            </label>
+          )}
+          <FilterPills
+            options={CLIENTS_REPORT_PERIODS.map((d) => [String(d), PERIOD_LABELS[d] ?? `${d} días`] as const)}
+            value={String(days)}
+            onChange={(v) => setDays(Number(v))}
+            label="Período"
+          />
+        </PanelToolbar>
 
-      {report.error && <Alert>{report.error.message}</Alert>}
-      {report.isPending ? (
-        <Loading />
-      ) : items.length === 0 ? (
-        <EmptyState icon={BarChart3} title={q ? 'Sin resultados' : 'Sin clientes aquí'} description={q ? 'No hay clientes que coincidan con la búsqueda.' : 'Cuando tengas clientes en seguimiento, su avance aparece aquí.'} />
-      ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
-          <table className="w-full min-w-[40rem] text-sm">
-            <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="px-5 py-3 font-semibold">Cliente</th>
-                {s?.adherence && <th className="px-4 py-3 font-semibold">Cumplimiento</th>}
-                {s?.measurements && <th className="px-4 py-3 font-semibold">Peso</th>}
-                {s?.questionnaire && <th className="px-4 py-3 font-semibold">Cuestionario</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <tr key={row.client.id} className="border-t align-top transition-colors hover:bg-muted/40">
-                  <td className="px-5 py-3">
-                    <div className="flex items-start gap-3">
-                      <Initials name={`${row.client.firstName} ${row.client.lastName}`} />
-                      <div className="min-w-0">
-                        <Link to={`/app/clientes/${row.client.id}?seccion=avance`} className="font-semibold hover:text-primary">
-                          {row.client.lastName}, {row.client.firstName}
-                        </Link>
-                        <span className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                          N.º {row.client.code}
-                          <Badge tone={statusTone(row.client.status as ClientStatus)}>{CLIENT_STATUS_LABELS[row.client.status]}</Badge>
-                        </span>
-                      </div>
-                    </div>
-                  </td>
-                  {s?.adherence && <td className="px-4 py-3">{row.adherence && <AdherenceCell a={row.adherence} />}</td>}
-                  {s?.measurements && <td className="px-4 py-3">{row.measurements && <MeasurementCell m={row.measurements} />}</td>}
-                  {s?.questionnaire && (
-                    <td className="px-4 py-3">
-                      {row.questionnaire ? (
-                        <>
-                          <span className="flex flex-wrap items-center gap-2">
-                            <StatusBadge status={row.questionnaire.status} />
-                            {row.questionnaire.toReview && <Badge tone="accent">Por revisar</Badge>}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">{weekLabel(row.questionnaire.periodStart)}</span>
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground">Sin cuestionario</span>
-                      )}
-                    </td>
-                  )}
+        {report.error && <Alert className="m-3">{report.error.message}</Alert>}
+        {report.isPending ? (
+          <Loading className="p-4" />
+        ) : items.length === 0 ? (
+          <EmptyState
+            className="border-0 shadow-none"
+            icon={BarChart3}
+            title={q ? 'Sin resultados' : 'Sin clientes aquí'}
+            description={q ? 'No hay clientes que coincidan con la búsqueda.' : 'Cuando tengas clientes en seguimiento, su avance aparece aquí.'}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[40rem] text-sm">
+              <thead className="border-b bg-muted/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">Cliente</th>
+                  {s?.adherence && <th className="px-4 py-3 font-semibold">Cumplimiento</th>}
+                  {s?.measurements && <th className="px-4 py-3 font-semibold">Peso</th>}
+                  {s?.questionnaire && <th className="px-4 py-3 font-semibold">Cuestionario</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {report.hasNextPage && (
-        <div className="text-center">
-          <Button variant="outline" disabled={report.isFetchingNextPage} onClick={() => report.fetchNextPage()}>
-            {report.isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
-          </Button>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {items.map((row) => (
+                  <tr key={row.client.id} className="border-t align-top transition-colors hover:bg-muted/40">
+                    <td className="px-5 py-3">
+                      <div className="flex items-start gap-3">
+                        <Initials name={`${row.client.firstName} ${row.client.lastName}`} />
+                        <div className="min-w-0">
+                          <Link to={`/app/clientes/${row.client.id}?seccion=avance`} className="font-semibold hover:text-primary">
+                            {row.client.lastName}, {row.client.firstName}
+                          </Link>
+                          <span className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                            N.º {row.client.code}
+                            <Badge tone={statusTone(row.client.status as ClientStatus)}>{CLIENT_STATUS_LABELS[row.client.status]}</Badge>
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    {s?.adherence && <td className="px-4 py-3">{row.adherence && <AdherenceCell a={row.adherence} />}</td>}
+                    {s?.measurements && <td className="px-4 py-3">{row.measurements && <MeasurementCell m={row.measurements} />}</td>}
+                    {s?.questionnaire && (
+                      <td className="px-4 py-3">
+                        {row.questionnaire ? (
+                          <>
+                            <span className="flex flex-wrap items-center gap-2">
+                              <StatusBadge status={row.questionnaire.status} />
+                              {row.questionnaire.toReview && <Badge tone="warning">Por revisar</Badge>}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">{weekLabel(row.questionnaire.periodStart)}</span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">Sin cuestionario</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {items.length > 0 && (
+          <PanelFooter>
+            <span>
+              {items.length === 1 ? '1 cliente' : `${items.length} clientes`}
+              {report.hasNextPage ? ' mostrados' : ''}
+            </span>
+            {report.hasNextPage && (
+              <Button variant="outline" size="sm" disabled={report.isFetchingNextPage} onClick={() => report.fetchNextPage()}>
+                {report.isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
+              </Button>
+            )}
+          </PanelFooter>
+        )}
+      </DataPanel>
     </div>
   );
 }
