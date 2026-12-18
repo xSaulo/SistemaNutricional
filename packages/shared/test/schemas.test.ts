@@ -64,9 +64,8 @@ describe('clientes y marca', () => {
     expect(clientListQuerySchema.safeParse({ limit: '500' }).success).toBe(false);
   });
 
-  it('los colores son hexadecimales y la fuente no admite CSS', () => {
-    expect(brandingInputSchema.safeParse({ primaryColor: '#0a7d5b' }).success).toBe(true);
-    expect(brandingInputSchema.safeParse({ primaryColor: 'red' }).success).toBe(false);
-    expect(brandingInputSchema.safeParse({ fontFamily: 'Inter;}body{x' }).success).toBe(false);
+  it('la marca solo guarda el nombre visible; colores y fuente se ignoran (D137)', () => {
+    expect(brandingInputSchema.parse({ displayName: ' Vida Sana ', primaryColor: '#0a7d5b' })).toEqual({ displayName: 'Vida Sana' });
+    expect(brandingInputSchema.safeParse({ displayName: 'x'.repeat(121) }).success).toBe(false);
   });
 });

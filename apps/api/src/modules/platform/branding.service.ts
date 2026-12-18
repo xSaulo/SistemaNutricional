@@ -9,7 +9,7 @@ import { FilesService } from '../storage/files.service';
 import { sniffImage } from '../storage/sniff';
 import { logoUrl, OrganizationsService } from './organizations.service';
 
-/** Marca de la organización: nombre visible, colores, fuente y logo. */
+/** Marca de la organización: nombre visible y logo. Colores y fuente son fijos (D137). */
 @Injectable()
 export class BrandingService {
   constructor(
@@ -23,16 +23,12 @@ export class BrandingService {
     return {
       displayName: b?.displayName ?? null,
       logoUrl: logoUrl(b?.logoFileId ?? null),
-      primaryColor: b?.primaryColor ?? null,
-      secondaryColor: b?.secondaryColor ?? null,
-      accentColor: b?.accentColor ?? null,
-      fontFamily: b?.fontFamily ?? null,
     };
   }
 
   async update(orgId: string, input: BrandingInput): Promise<PublicBranding> {
     const set: Partial<typeof organizationBranding.$inferInsert> = {};
-    for (const key of ['displayName', 'primaryColor', 'secondaryColor', 'accentColor', 'fontFamily'] as const) {
+    for (const key of ['displayName'] as const) {
       if (input[key] !== undefined) set[key] = input[key];
     }
     await this.db

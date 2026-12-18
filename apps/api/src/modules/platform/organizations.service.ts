@@ -65,10 +65,6 @@ export class OrganizationsService {
       timezone: organizations.timezone,
       requireMemberMfa: organizations.requireMemberMfa,
       displayName: organizationBranding.displayName,
-      primaryColor: organizationBranding.primaryColor,
-      secondaryColor: organizationBranding.secondaryColor,
-      accentColor: organizationBranding.accentColor,
-      fontFamily: organizationBranding.fontFamily,
       logoFileId: organizationBranding.logoFileId,
     };
     const base = tx
@@ -100,10 +96,6 @@ export class OrganizationsService {
       branding: {
         displayName: r.displayName,
         logoUrl: logoUrl(r.logoFileId),
-        primaryColor: r.primaryColor,
-        secondaryColor: r.secondaryColor,
-        accentColor: r.accentColor,
-        fontFamily: r.fontFamily,
       },
     };
   }
@@ -112,20 +104,12 @@ export class OrganizationsService {
   async getBranding(orgId: string): Promise<{
     displayName: string | null;
     logoFileId: string | null;
-    primaryColor: string | null;
-    secondaryColor: string | null;
-    accentColor: string | null;
-    fontFamily: string | null;
   } | null> {
     const [row] = await this.db
       .tx()
       .select({
         displayName: organizationBranding.displayName,
         logoFileId: organizationBranding.logoFileId,
-        primaryColor: organizationBranding.primaryColor,
-        secondaryColor: organizationBranding.secondaryColor,
-        accentColor: organizationBranding.accentColor,
-        fontFamily: organizationBranding.fontFamily,
       })
       .from(organizationBranding)
       .where(eq(organizationBranding.organizationId, orgId))

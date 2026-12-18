@@ -3,8 +3,8 @@
 @import '@fontsource-variable/manrope';
 
 /*
- * Colores del tema. La marca de cada organización cambia estas variables
- * (ver src/lib/branding.ts); los componentes nunca usan colores fijos.
+ * Colores del tema, iguales para todas las organizaciones (D137): la marca
+ * solo es el nombre y el logo. Los componentes nunca usan colores fijos.
  */
 :root {
   /* Diseño «Hoja y mango» (D136): verde hoja para confiar, mango solo para los logros. */
@@ -25,7 +25,7 @@
   --accent-foreground: #14201b;
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
-  /* Menú lateral del panel: el color de la marca oscurecido, para que el texto blanco siempre se lea. */
+  /* Menú lateral del panel: el color principal oscurecido, para que el texto blanco se lea. */
   --sidebar: color-mix(in oklab, var(--primary) 45%, #0b1512);
   --sidebar-foreground: #ffffff;
   --radius: 0.875rem;

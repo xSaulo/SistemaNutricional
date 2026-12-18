@@ -441,14 +441,12 @@ describe('Marca de la organización', () => {
     await app?.close();
   });
 
-  it('guarda colores y nombre visible, y los muestra en la pantalla pública', async () => {
+  it('guarda el nombre visible y lo muestra en la pantalla pública; los colores ya no se guardan (D137)', async () => {
     const res = await owner.put('/branding', { displayName: 'Vida Sana', primaryColor: '#123456', fontFamily: 'Inter' });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ displayName: 'Vida Sana', primaryColor: '#123456', fontFamily: 'Inter', logoUrl: null });
-    expect((await owner.put('/branding', { primaryColor: 'rojo' })).status).toBe(400);
-    expect((await owner.put('/branding', { fontFamily: 'x;}body{color:red' })).status).toBe(400);
+    expect(res.body).toEqual({ displayName: 'Vida Sana', logoUrl: null });
     const pub = await browser(app, slug).get('/public/organization');
-    expect(pub.body.branding).toMatchObject({ displayName: 'Vida Sana', primaryColor: '#123456' });
+    expect(pub.body.branding).toEqual({ displayName: 'Vida Sana', logoUrl: null });
   });
 
   it('sube el logo, lo sirve en la pantalla pública y rechaza lo que no es imagen', async () => {
@@ -474,7 +472,7 @@ describe('Marca de la organización', () => {
     const email = `${slug}-nutri@prueba.test`;
     const { b } = await inviteAndAccept(app, owner, slug, 'nutritionist', email);
     expect((await b.get('/branding')).status).toBe(200);
-    expect((await b.put('/branding', { primaryColor: '#000000' })).status).toBe(403);
+    expect((await b.put('/branding', { displayName: 'Otra' })).status).toBe(403);
     expect((await b.putRaw('/branding/logo', PNG, 'image/png')).status).toBe(403);
   });
 });
