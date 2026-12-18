@@ -9,7 +9,7 @@ describe('marca de la organización', () => {
 
   it('elige el texto que mejor se lee sobre cada color', () => {
     expect(readableForeground('#0f766e')).toBe('#ffffff');
-    expect(readableForeground('#fde047')).toBe('#0f172a');
+    expect(readableForeground('#fde047')).toBe('#14201b');
   });
 
   it('solo aplica colores válidos y limpia el nombre de la fuente', () => {
@@ -25,5 +25,6 @@ describe('marca de la organización', () => {
     expect(vars['--primary-foreground']).toBe('#ffffff');
     expect(vars['--secondary']).toBeUndefined();
     expect(vars['--font-brand']).toBe("'Inter color red', ui-sans-serif, system-ui, sans-serif");
+    expect(vars['--font-heading']).toBe(vars['--font-brand']);
   });
 });
