@@ -20,4 +20,7 @@ export const TEST_ENV: Record<string, string> = {
   PLATFORM_WEB_URL: 'http://localhost:5173',
   AI_PROVIDER: 'memory',
   AI_MONTHLY_LIMIT: '50',
+  BILLING_NOTIFY_EMAIL: 'cobros@plataforma.test',
+  BILLING_SINPE_PHONE: '8888-0000',
+  BILLING_SINPE_NAME: 'Plataforma de prueba',
 };

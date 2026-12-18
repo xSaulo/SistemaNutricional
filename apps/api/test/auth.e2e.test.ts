@@ -208,18 +208,36 @@ describe('Ingreso y sesiones', () => {
   it('bloquea una organización suspendida o con la prueba vencida', async () => {
     const s = uniq('susp');
     const email = `${s}@prueba.test`;
-    const created = await provisionOrganization(app, { slug: s, name: 'Suspendida', owner: { email, firstName: 'S', lastName: 'S', password: PASSWORD } });
+    const nutri = { email: `nutri-${s}@prueba.test`, firstName: 'N', lastName: 'N', password: PASSWORD };
+    const created = await provisionOrganization(app, {
+      slug: s,
+      name: 'Suspendida',
+      owner: { email, firstName: 'S', lastName: 'S', password: PASSWORD },
+      nutritionist: nutri,
+    });
     const b = browser(app, s);
     expect((await b.post('/auth/login', { email, password: PASSWORD })).status).toBe(200);
+    const nb = browser(app, s);
+    expect((await nb.post('/auth/login', { email: nutri.email, password: PASSWORD })).status).toBe(200);
 
     await db(app).asSystem((tx) => tx.update(organizations).set({ trialEndsAt: sql`now() - interval '1 day'` }).where(eq(organizations.id, created.orgId)));
-    const expired = await b.get('/auth/me');
+    // La dueña sigue entrando, pero solo a «Plan y pagos» (D132).
+    const me = await b.get('/auth/me');
+    expect(me.status).toBe(200);
+    expect(me.body.organization.restricted).toBe('trial_expired');
+    const clients = await b.get('/clients');
+    expect(clients.status).toBe(403);
+    expect(clients.body.error.code).toBe('trial_expired');
+    // El resto del equipo no entra.
+    const expired = await nb.get('/auth/me');
     expect(expired.status).toBe(403);
     expect(expired.body.error.code).toBe('trial_expired');
 
+    // Una suspensión del proveedor (no por falta de pago) no deja entrar a nadie.
     await db(app).asSystem((tx) => tx.update(organizations).set({ status: 'suspended' }).where(eq(organizations.id, created.orgId)));
     const login = await browser(app, s).post('/auth/login', { email, password: PASSWORD });
     expect(login.status).toBe(403);
     expect(login.body.error.code).toBe('organization_suspended');
   });
+
 });

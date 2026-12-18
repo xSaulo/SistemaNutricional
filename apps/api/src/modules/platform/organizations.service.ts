@@ -21,6 +21,8 @@ export interface OrganizationAccessInfo {
   timezone: string;
   /** El dueño exige el segundo factor a todo el equipo (D103). */
   requireMemberMfa: boolean;
+  /** Por qué está suspendida; 'non_payment' deja entrar al dueño a pagar (D132). */
+  suspensionReason?: string | null;
 }
 
 /** Dirección pública del logo; el id del archivo en la dirección evita que el navegador muestre uno viejo. */
@@ -142,6 +144,7 @@ export class OrganizationsService {
         trialEndsAt: organizations.trialEndsAt,
         timezone: organizations.timezone,
         requireMemberMfa: organizations.requireMemberMfa,
+        suspensionReason: organizations.suspensionReason,
       })
       .from(organizations)
       .where(eq(organizations.id, orgId))

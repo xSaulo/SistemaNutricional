@@ -5,7 +5,7 @@ import type { Request } from 'express';
 import { from, lastValueFrom, Observable } from 'rxjs';
 import { DatabaseService } from '../../database/database.service';
 import { AccessService } from '../../modules/auth/access.service';
-import { ALLOWED_KINDS, IS_PUBLIC, NO_TENANT_TX, REQUIRED_PERMISSIONS } from '../auth/decorators';
+import { ALLOW_RESTRICTED, ALLOWED_KINDS, IS_PUBLIC, NO_TENANT_TX, REQUIRED_PERMISSIONS } from '../auth/decorators';
 import { ApiError } from '../http/api-error';
 import type { Actor } from './request-context';
 
@@ -36,6 +36,7 @@ export class TenantInterceptor implements NestInterceptor {
     const allowedKinds =
       this.reflector.getAllAndOverride<SessionKind[] | undefined>(ALLOWED_KINDS, targets) ??
       (required.length ? (['member'] as SessionKind[]) : undefined);
+    const allowRestricted = this.reflector.getAllAndOverride<boolean>(ALLOW_RESTRICTED, targets) ?? false;
 
     const ctx = {
       orgId: claims.orgId,
@@ -50,10 +51,12 @@ export class TenantInterceptor implements NestInterceptor {
           membershipId: claims.membershipId,
           clientId: claims.clientId,
         });
-        if (grant === 'suspended') {
+        // Organización detenida: solo «Plan y pagos» (y la sesión misma) para quien puede pagar (D132).
+        const stopped = typeof grant === 'string' ? grant : allowRestricted ? null : (grant.restricted ?? null);
+        if (stopped === 'suspended') {
           throw new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.ORGANIZATION_SUSPENDED, 'El acceso a esta organización está suspendido.');
         }
-        if (grant === 'trial_expired') {
+        if (stopped === 'trial_expired') {
           throw new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.TRIAL_EXPIRED, 'La prueba gratis de esta organización terminó.');
         }
         if (typeof grant === 'string' || !grant.availableKinds.includes(claims.kind)) {

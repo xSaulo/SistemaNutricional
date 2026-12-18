@@ -92,8 +92,53 @@ export const subscriptions = pgTable(
     trialEndsAt: ts('trial_ends_at'),
     currentPeriodStart: ts('current_period_start'),
     currentPeriodEnd: ts('current_period_end'),
+    nextPlanId: uuid('next_plan_id'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
+);
+
+export const invoices = pgTable(
+  'invoices',
+  {
+    organizationId: uuid('organization_id').notNull(),
+    id: uuid('id').notNull().default(newId),
+    subscriptionId: uuid('subscription_id').notNull(),
+    planId: uuid('plan_id').notNull(),
+    number: text('number').notNull(),
+    periodStart: date('period_start').notNull(),
+    periodEnd: date('period_end').notNull(),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    currency: char('currency', { length: 3 }).notNull(),
+    status: text('status').$type<'open' | 'paid' | 'overdue' | 'void'>().notNull(),
+    dueDate: date('due_date').notNull(),
+    issuedAt: ts('issued_at').notNull().defaultNow(),
+    paidAt: ts('paid_at'),
+    voidedAt: ts('voided_at'),
+    externalRef: text('external_ref'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
+);
+
+export const payments = pgTable(
+  'payments',
+  {
+    organizationId: uuid('organization_id').notNull(),
+    id: uuid('id').notNull().default(newId),
+    invoiceId: uuid('invoice_id').notNull(),
+    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+    currency: char('currency', { length: 3 }).notNull(),
+    method: text('method').$type<'sinpe' | 'bank_transfer' | 'card' | 'cash' | 'other'>().notNull(),
+    gateway: text('gateway').notNull(),
+    paidOn: date('paid_on').notNull(),
+    reference: text('reference').notNull(),
+    status: text('status').$type<'reported' | 'confirmed' | 'rejected'>().notNull(),
+    reportedBy: uuid('reported_by'),
+    reviewedAt: ts('reviewed_at'),
+    rejectionReason: text('rejection_reason'),
+    createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
 );
