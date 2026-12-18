@@ -25,6 +25,7 @@ import {
   useRequestAppointment,
 } from '@/features/appointments/queries';
 import { cn } from '@/lib/cn';
+import { Loading } from '@/components/loading';
 
 /** Una cita del cliente, con «Cancelar» cuando las reglas lo permiten. */
 function PortalAppointmentItem({ a, options }: { a: Appointment; options: PortalAppointmentOptions }) {
@@ -216,7 +217,7 @@ export function PortalAppointmentsPage() {
     return (
       <div className="space-y-4">
         {header}
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       </div>
     );
   }

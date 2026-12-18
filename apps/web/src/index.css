@@ -132,3 +132,96 @@
     letter-spacing: -0.015em;
   }
 }
+
+/*
+ * Movimiento (D143): entradas suaves de páginas y tarjetas, el tablero de
+ * arrastrar y soltar y los esqueletos de carga. Todo se apaga si la persona
+ * pidió menos movimiento en su sistema.
+ */
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lift {
+  to {
+    transform: rotate(-1.5deg) scale(1.03);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@layer utilities {
+  .animate-enter {
+    animation: enter 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .animate-pop {
+    animation: pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  /* Hijos que entran uno tras otro. */
+  .stagger > * {
+    animation: enter 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .stagger > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .stagger > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .stagger > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .stagger > :nth-child(5) {
+    animation-delay: 160ms;
+  }
+  .stagger > :nth-child(n + 6) {
+    animation-delay: 200ms;
+  }
+  .board-card-in {
+    animation: pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .board-lift {
+    cursor: grabbing;
+    animation: lift 0.18s ease-out forwards;
+  }
+  .board-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, var(--muted) 25%, color-mix(in srgb, var(--muted) 40%, var(--card)) 50%, var(--muted) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

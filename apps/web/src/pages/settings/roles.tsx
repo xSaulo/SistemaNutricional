@@ -11,13 +11,14 @@ import { useCurrentSession } from '@/features/auth/require-session';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { KeyRound } from 'lucide-react';
+import { Loading } from '@/components/loading';
 
 /** Roles de la organización: los base y los propios, con sus permisos. */
 export function RolesSettingsPage() {
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<RoleSummary[]>('/roles') });
   const [editing, setEditing] = useState<RoleSummary | 'new' | null>(null);
 
-  if (roles.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (roles.isPending) return <Loading />;
   if (roles.error) return <Alert>{roles.error.message}</Alert>;
   if (editing) return <RoleEditor role={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />;
 

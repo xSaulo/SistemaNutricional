@@ -16,6 +16,7 @@ import { useConvertLead, useLeads, useSetLeadStatus } from '@/features/site/quer
 import { fieldErrorsOf } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { Loading } from '@/components/loading';
 
 const TONE: Record<LeadStatus, 'primary' | 'neutral' | 'accent' | 'danger'> = {
   new: 'primary',
@@ -159,7 +160,7 @@ export function LeadsPage() {
       <FilterPills options={TABS} value={status} onChange={setStatus} label="Qué solicitudes ver" />
       {list.error && <Alert>{list.error.message}</Alert>}
       {list.isPending ? (
-        <p className="text-sm text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : items.length === 0 ? (
         <EmptyState
           icon={Inbox}

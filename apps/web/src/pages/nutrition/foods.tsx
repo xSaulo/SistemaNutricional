@@ -27,6 +27,7 @@ import { nutritionKeys, useDebounced, useFoodGroups } from '@/features/nutrition
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { Loading } from '@/components/loading';
 
 const str = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
 const groupLabel = (code: string | null) => (code ? (FOOD_GROUP_LABELS[code as FoodGroupCode] ?? code) : 'Sin grupo');
@@ -105,7 +106,7 @@ export function FoodsPage() {
       )}
 
       {list.error && <Alert>{list.error.message}</Alert>}
-      {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
+      {list.isPending && <Loading />}
       {list.data && foods.length === 0 && <EmptyState icon={Apple} title="Sin resultados" description="No hay alimentos con esos filtros. Probá con otra palabra o con todos los grupos." />}
       {foods.length > 0 && (
         <>

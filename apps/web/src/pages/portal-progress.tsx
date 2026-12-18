@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { ProgressReportView, RangePicker, rangeLabel } from '@/features/reports/progress-report';
 import { type ReportRange, usePortalProgressReport } from '@/features/reports/queries';
+import { Loading } from '@/components/loading';
 
 /** «Mi avance» en el portal: el mismo reporte que ve el profesional, completo. */
 export function PortalProgressPage() {
@@ -17,7 +18,7 @@ export function PortalProgressPage() {
       <RangePicker range={range} shown={r} onChange={setRange} />
       {report.error && <Alert>{report.error.message}</Alert>}
       {report.isPending && !r ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : (
         r && (
           <>

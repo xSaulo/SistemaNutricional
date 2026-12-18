@@ -6,7 +6,7 @@ export function Alert({ className, tone = 'error', ...props }: HTMLAttributes<HT
     <div
       role={tone === 'error' ? 'alert' : 'status'}
       className={cn(
-        'rounded-xl border px-4 py-3 text-sm',
+        'animate-enter rounded-xl border px-4 py-3 text-sm',
         tone === 'error'
           ? 'border-destructive/25 bg-destructive/8 text-destructive'
           : tone === 'warning'

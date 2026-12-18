@@ -11,6 +11,7 @@ import { useInbox, useMarkRead } from '@/features/notifications/queries';
 import { RemindersCard } from '@/features/reminders/reminders-card';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
+import { Loading } from '@/components/loading';
 
 const MEMBER_CATEGORIES: NotificationCategory[] = ['questionnaires', 'messages', 'system'];
 const CLIENT_CATEGORIES: NotificationCategory[] = ['reminders', 'questionnaires', 'plans', 'messages', 'system'];
@@ -33,7 +34,7 @@ function Inbox() {
     if (!n.readAt) mark.mutate(n.id);
     if (n.url?.startsWith('/')) navigate(n.url);
   };
-  if (inbox.isLoading) return <p className="text-sm text-muted-foreground">Cargando…</p>;
+  if (inbox.isLoading) return <Loading />;
   if (inbox.error) return <Alert>{inbox.error.message}</Alert>;
   if (items.length === 0) return <EmptyState icon={BellOff} title="Todo al día" description="Aquí te avisamos de mensajes, cuestionarios y citas nuevas." />;
   return (

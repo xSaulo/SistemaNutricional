@@ -10,6 +10,7 @@ import { ClientChat } from '@/features/messaging/client-chat';
 import { useConversations } from '@/features/messaging/queries';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
+import { Loading } from '@/components/loading';
 
 const SCOPES = [
   ['mine', 'Mis clientes'],
@@ -53,7 +54,7 @@ export function MessagesPage() {
           </div>
           <FilterPills options={SCOPES} value={mine ? 'mine' : 'all'} onChange={(v) => set({ todos: v === 'all' })} label="Qué chats ver" />
           {list.isPending ? (
-            <p className="px-2 text-sm text-muted-foreground">Cargando…</p>
+            <Loading className="px-2" />
           ) : list.error ? (
             <Alert>{list.error.message}</Alert>
           ) : items.length === 0 ? (

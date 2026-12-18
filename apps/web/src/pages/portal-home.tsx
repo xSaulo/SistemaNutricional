@@ -20,7 +20,7 @@ export function PortalHomePage() {
   const week = usePortalAdherence(today ? addDaysIso(today, -6) : '', today, !!today);
 
   return (
-    <div className="space-y-4">
+    <div className="stagger space-y-4">
       <div>
         <p className="text-sm font-medium text-muted-foreground first-letter:uppercase">{todayText}</p>
         <h1 className="text-2xl font-bold tracking-tight">Hola, {session.user.firstName}</h1>

@@ -11,6 +11,7 @@ import { fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { type ReminderAction, useReminderActions, useReminders } from '@/features/notifications/queries';
+import { Loading } from '@/components/loading';
 
 const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const GRACE_OPTIONS = [
@@ -185,7 +186,7 @@ export function RemindersCard({ clientId, editable }: { clientId: string | null;
         )}
         {actions.error && !Object.keys(fieldErrorsOf(actions.error)).length && <Alert>{actions.error.message}</Alert>}
         {list.isLoading ? (
-          <p className="text-sm text-muted-foreground">Cargando…</p>
+          <Loading />
         ) : rules.length === 0 ? (
           <p className="text-sm text-muted-foreground">Todavía no hay recordatorios. Aparecen solos cuando el plan o la rutina tienen comidas o sesiones con hora.</p>
         ) : (

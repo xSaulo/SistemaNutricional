@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AppointmentForm } from './appointment-form';
 import { AppointmentItem } from './appointment-item';
 import { useAgendaOptions, useClientAppointments } from './queries';
+import { Loading } from '@/components/loading';
 
 /** Pestaña «Citas» de la ficha: próximas y pasadas del cliente, y una cita nueva con el cliente fijo. */
 export function ClientAppointmentsSection({ client, editable }: { client: { id: string; name: string }; editable: boolean }) {
@@ -13,7 +14,7 @@ export function ClientAppointmentsSection({ client, editable }: { client: { id: 
   const list = useClientAppointments(client.id);
   const [form, setForm] = useState<Appointment | 'new' | null>(null);
 
-  if (options.isPending || list.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (options.isPending || list.isPending) return <Loading />;
   const error = options.error ?? list.error;
   if (error || !options.data || !list.data) return <Alert>{error?.message ?? 'No se pudieron cargar las citas.'}</Alert>;
 

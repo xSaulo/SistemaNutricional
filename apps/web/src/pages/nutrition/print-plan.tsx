@@ -8,6 +8,7 @@ import { PlanTargets, PlanView } from '@/features/nutrition/plan-view';
 import { useMealPlan, useTemplate } from '@/features/nutrition/queries';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
 import { formatDate } from '@/lib/format';
+import { Loading } from '@/components/loading';
 
 /**
  * Hoja del plan para imprimir o guardar como PDF desde el navegador.
@@ -18,7 +19,7 @@ function PrintSheet({ plan, clientName, error, pending }: { plan: MealPlan | und
   useEffect(() => {
     if (plan) document.title = `${plan.title}${clientName ? ` · ${clientName}` : ''}`;
   }, [plan, clientName]);
-  if (pending) return <p className="p-8 text-muted-foreground">Cargando…</p>;
+  if (pending) return <Loading className="p-8" />;
   if (error || !plan) return <Alert className="m-8">{error?.message ?? 'No encontramos el plan.'}</Alert>;
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-6 print:max-w-none print:p-0">

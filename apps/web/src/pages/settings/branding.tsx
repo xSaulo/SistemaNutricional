@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { OrganizationLogo } from '@/features/organization/organization';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { Loading } from '@/components/loading';
 
 /** Logo y nombre visible de la organización. Los colores y las letras son los del sistema (D137). */
 export function BrandingSettingsPage() {
@@ -60,7 +61,7 @@ export function BrandingSettingsPage() {
     upload.mutate(file);
   }
 
-  if (branding.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (branding.isPending) return <Loading />;
   if (branding.error) return <Alert>{branding.error.message}</Alert>;
   const logoError = fileError ?? upload.error?.message ?? removeLogo.error?.message;
 

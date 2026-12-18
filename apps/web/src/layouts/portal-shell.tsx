@@ -36,7 +36,9 @@ export function PortalShell() {
         </div>
       </header>
       <main className="mx-auto max-w-xl px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-4">
-        <Outlet />
+        <div key={pathname} className="animate-enter">
+          <Outlet />
+        </div>
       </main>
       {/* Barra blanca abajo (D141): lo activo en verde, al alcance del pulgar. */}
       <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">

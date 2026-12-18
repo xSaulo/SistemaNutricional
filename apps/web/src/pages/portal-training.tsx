@@ -24,6 +24,7 @@ import { prescription, SessionExercises, sessionDays } from '@/features/training
 import { WorkoutLogCard, workoutStatusTone } from '@/features/training/routines-section';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { Loading } from '@/components/loading';
 
 /** Entrenamiento en el portal: la rutina del día y el registro de lo hecho. */
 export function PortalTrainingPage() {
@@ -39,7 +40,7 @@ export function PortalTrainingPage() {
         <p className="text-sm text-muted-foreground">Tu rutina y lo que vas haciendo.</p>
       </div>
       {day.error && !day.data && <Alert>No pudimos cargar tu entrenamiento. Probá de nuevo en un momento.</Alert>}
-      {day.isPending && <p className="text-sm text-muted-foreground">Cargando…</p>}
+      {day.isPending && <Loading />}
       {day.data && (
         <>
           <DayNav date={day.data.date} today={day.data.today} onChange={(d) => setDate(d === day.data!.today ? '' : d)} />
@@ -418,7 +419,7 @@ function PortalHistory() {
     <Card>
       <CardContent className="pt-4">
         {logs.error && <Alert>{logs.error.message}</Alert>}
-        {logs.isPending && <p className="text-sm text-muted-foreground">Cargando…</p>}
+        {logs.isPending && <Loading />}
         {logs.data && items.length === 0 && <p className="text-sm text-muted-foreground">Todavía no has registrado entrenamientos.</p>}
         {items.length > 0 && (
           <ul className="divide-y">

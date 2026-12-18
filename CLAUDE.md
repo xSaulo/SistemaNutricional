@@ -46,6 +46,8 @@ Revisión de punta a punta (18 dic): se levantó el sistema completo y se recorr
 
 Diseño «Brote» (D141), pedido por Saul el 18 dic en lugar de «Pulso» (D138): todo blanco, verde como color principal, menú lateral blanco con buscador y grupos plegables. Se pasa al código por partes: tema y marco del panel, pantallas del panel, portal y sitio público. Desde el 18 dic los colores no se configuran por organización (D137, PR #31).
 
+Interfaz final (D143), pedida por Saul el 18 dic: editores de rutinas y planes como tablero de arrastrar y soltar (biblioteca a la izquierda, una columna por sesión o tiempo de comida) y movimiento en todo el sistema (entradas suaves, esqueletos de carga). Sin cambios de API.
+
 Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.
 
 ## Stack
@@ -109,6 +111,7 @@ Sin Docker (por ejemplo, en una sesión en la nube): un Postgres 16 local con el
 - **Herramienta del proveedor (D140):** `ProvisioningService` (módulo `auth`, rol `sn_system`, sin rutas HTTP) y el script `apps/api/src/database/scripts/plataforma.ts`: `crear` (organización activa, roles base e invitación a la dueña con `InvitationsService.ownerInvitation`; repetirlo la reenvía), `listar`, `suspender --motivo` y `reactivar`. Cada cambio queda en `audit_log` con `actor_type = 'platform'`.
 - **Trabajador:** `apps/api/src/worker.ts`, pg-boss con su propio pool en `sn_system` y esquema `pgboss` (migración 0009). Cola `cada-minuto`: `sendDue` (cuestionarios), `fireDue` (recordatorios), `remindDue` (citas), `processExports` (exportaciones) y `dispatchDue` (envío). Cola `cada-dia`: particiones, `expireExports` y `purgeStale` (solicitudes del sitio). Se compila antes de correr.
 - **Diseño:** «Brote» (D141), blanco y verde. Variables en `apps/web/src/index.css`: `--primary` verde para acciones, enlaces y lo activo, `--accent` verde vivo solo para logros y lo marcado (siempre con `text-accent-foreground`), `--attention` rojo para alertas y contadores, `--ink` (superficie verde clara para tarjetas destacadas y lo elegido), etiquetas suaves `info-soft` y `violet-soft`, y sus versiones `-soft`. Una sola letra, Inter (Fontsource, dentro de la app). El marco del panel (`layouts/app-shell.tsx`) tiene menú blanco con buscador y grupos plegables, y el encabezado con migas, título, fecha y hora; `PageHeader` no repite el título de la sección en la computadora (`layouts/shell-title.ts`).
+- **Tablero (D143):** `components/board/board.tsx` (`Board`, `BoardColumn`, `BoardBox`, `BoardCard`, `LibraryItem`, con `@dnd-kit`) y `editor-toolbar.tsx` (`EditorToolbar`, `DaysPicker`). Lo usan `RoutineEditor` y `PlanEditor`. Las tarjetas solo se toman por su agarradera para que los campos se puedan usar. Animaciones y `skeleton` en `index.css`; `Loading` (`components/loading.tsx`) en lugar de «Cargando…».
 - **Web push:** `apps/web/public/sw.js` y `manifest.webmanifest`; `src/lib/push.ts` registra el service worker y la suscripción. En iPhone el push solo funciona con la app agregada a la pantalla de inicio.
 - **Errores de la base:** `apiErrorFromDb` traduce `plan_limit` y llaves únicas a respuestas 409.
 - **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.

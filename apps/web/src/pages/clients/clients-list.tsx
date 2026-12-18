@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { useCan } from '@/features/auth/permissions';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { Loading } from '@/components/loading';
 
 type StatusFilter = 'current' | 'all' | ClientStatus;
 const FILTERS: Array<[StatusFilter, string]> = [
@@ -109,7 +110,7 @@ export function ClientsListPage() {
 
       {list.error && <Alert>{list.error.message}</Alert>}
       {list.isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : items.length === 0 ? (
         <Card className="p-10 text-center text-muted-foreground">{q ? 'No hay clientes que coincidan con la búsqueda.' : 'Todavía no hay clientes aquí.'}</Card>
       ) : (

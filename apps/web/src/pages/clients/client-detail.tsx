@@ -33,6 +33,7 @@ import { PhotoGallery } from '@/features/photos/photo-gallery';
 import { ClientChat } from '@/features/messaging/client-chat';
 import { AiSection } from '@/features/ai/ai-section';
 import { statusTone } from './clients-list';
+import { Loading } from '@/components/loading';
 
 function age(birthDate: string | null): string | null {
   if (!birthDate) return null;
@@ -81,7 +82,7 @@ export function ClientDetailPage() {
     onSuccess: () => setNotice('Le enviamos la invitación a su correo. El enlace vence en 7 días.'),
   });
 
-  if (client.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (client.isPending) return <Loading />;
   if (client.error) {
     return (
       <div className="space-y-4">

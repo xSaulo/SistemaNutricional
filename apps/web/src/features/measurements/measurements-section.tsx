@@ -30,6 +30,7 @@ import { formatDate, formatDateTime, formatNumber, fromLocalInput, toLocalInput 
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { DeviceReportsCard } from './device-reports';
 import { measurementKeys, useLatestMeasurements, useMeasurements, useMetricDefinitions, useMetricSeries } from './queries';
+import { Loading } from '@/components/loading';
 
 const MetricChart = lazy(() => import('./metric-chart'));
 
@@ -88,7 +89,7 @@ export function MeasurementsSection({ clientId, editable, profile }: { clientId:
       )}
       {saved && <SavedNotice saved={saved} byCode={byCode} onClose={() => setSaved(null)} />}
       {(defs.error || latest.error) && <Alert>{(defs.error ?? latest.error)!.message}</Alert>}
-      {latest.isPending && <p className="text-muted-foreground">Cargando…</p>}
+      {latest.isPending && <Loading />}
       {latest.isSuccess && latest.data.length === 0 && !creating && <p className="text-muted-foreground">Todavía no hay mediciones anotadas.</p>}
       {latest.isSuccess && latest.data.length > 0 && (
         <>
@@ -208,7 +209,7 @@ function EvolutionCard({ clientId, latest, byCode }: { clientId: string; latest:
       </CardHeader>
       <CardContent>
         {series.error && <Alert>{series.error.message}</Alert>}
-        {series.isPending && <p className="text-muted-foreground">Cargando…</p>}
+        {series.isPending && <Loading />}
         {series.data && metric && series.data.points.length === 0 && <p className="text-muted-foreground">No hay valores en este periodo.</p>}
         {series.data && metric && series.data.points.length > 0 && (
           <>
@@ -438,7 +439,7 @@ function MeasurementForm({ clientId, session, onDone }: { clientId: string; sess
         <CardContent className="space-y-4">
           {save.error && <Alert>{save.error.message}</Alert>}
           {all.values && <Alert>{all.values}</Alert>}
-          {defs.isPending && <p className="text-muted-foreground">Cargando…</p>}
+          {defs.isPending && <Loading />}
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField id="med-measuredAt" label="Fecha y hora" error={all.measuredAt}>
               <Input

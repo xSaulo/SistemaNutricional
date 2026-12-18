@@ -13,6 +13,7 @@ import { AppointmentForm } from '@/features/appointments/appointment-form';
 import { AppointmentItem } from '@/features/appointments/appointment-item';
 import { formatDay, groupByDay } from '@/features/appointments/format';
 import { useAgenda, useAgendaOptions, useAppointmentRequests } from '@/features/appointments/queries';
+import { Loading } from '@/components/loading';
 
 const ALL = 'todos';
 
@@ -34,7 +35,7 @@ export function AgendaPage() {
   const agenda = useAgenda(from, to, ids, !!options.data && ids.length > 0);
   const several = ids.length > 1;
 
-  if (options.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (options.isPending) return <Loading />;
   if (options.error) return <Alert>{options.error.message}</Alert>;
   const opts = options.data;
 
@@ -133,7 +134,7 @@ export function AgendaPage() {
 
       {agenda.error && <Alert>{agenda.error.message}</Alert>}
       {agenda.isLoading ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : days.length === 0 ? (
         <EmptyState icon={CalendarDays} title="Semana libre" description="No hay citas esta semana. Podés crear una o revisar otra semana." />
       ) : (

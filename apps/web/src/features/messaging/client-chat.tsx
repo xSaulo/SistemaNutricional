@@ -5,11 +5,12 @@ import { Initials } from '@/components/ui/avatar';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useClient } from '@/features/clients/queries';
 import { ChatThread } from './chat-thread';
+import { Loading } from '@/components/loading';
 
 /** El chat con un cliente desde el equipo: dice por qué no se puede escribir, si es el caso. */
 export function ClientChat({ clientId, className, withHeader, onBack }: { clientId: string; className?: string; withHeader?: boolean; onBack?: () => void }) {
   const client = useClient(clientId);
-  if (client.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (client.isPending) return <Loading />;
   if (client.error) return <Alert>{client.error.message}</Alert>;
   const c = client.data;
   const disabledReason = c.archivedAt

@@ -16,6 +16,7 @@ import { useDataRequestCount } from '@/features/privacy/queries';
 import { useQuestionnaireReviews } from '@/features/questionnaires/queries';
 import { useConsentDocuments } from '@/features/records/queries';
 import { useNewLeadCount, useSiteSettings } from '@/features/site/queries';
+import { Loading } from '@/components/loading';
 
 interface Pending {
   key: string;
@@ -85,7 +86,7 @@ export function DashboardPage() {
 
       <ClientStats />
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="stagger grid items-start gap-6 lg:grid-cols-2">
         <TodayAgenda />
         {pending.items.length > 0 && (
           <Card>
@@ -190,7 +191,7 @@ function ClientStats() {
   const toReview = rows.filter((r) => r.questionnaire?.toReview).length;
   const loading = report.isPending;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <div className="stagger grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <Stat label="Clientes en seguimiento" value={loading ? '…' : `${rows.length}${more ? '+' : ''}`} icon={Users} to="/app/clientes" />
       <AdherenceStat value={loading ? null : avg} />
       {first?.sections.questionnaire && (
@@ -329,7 +330,7 @@ function TodayAgenda() {
       </CardHeader>
       <CardContent>
         {agenda.isPending ? (
-          <p className="text-sm text-muted-foreground">Cargando…</p>
+          <Loading />
         ) : items.length === 0 ? (
           <div className="rounded-xl bg-muted/70 px-4 py-6 text-center text-sm text-muted-foreground">No tenés citas hoy.</div>
         ) : (
