@@ -11,7 +11,7 @@ export function PortalProgressPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Mi avance</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Mi avance</h1>
         <p className="text-sm text-muted-foreground">Cómo vas con tus medidas, tu plan y tus cuestionarios.</p>
       </div>
       <RangePicker range={range} shown={r} onChange={setRange} />

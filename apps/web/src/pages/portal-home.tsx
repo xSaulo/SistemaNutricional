@@ -23,7 +23,7 @@ export function PortalHomePage() {
     <div className="space-y-4">
       <div>
         <p className="text-sm font-medium text-muted-foreground first-letter:uppercase">{todayText}</p>
-        <h1 className="text-3xl font-bold tracking-tight">Hola, {session.user.firstName}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Hola, {session.user.firstName}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Marcá lo que vas cumpliendo de tu plan.{' '}
           <Link to="/portal/guias" className="font-semibold text-primary hover:underline">
@@ -34,25 +34,27 @@ export function PortalHomePage() {
       <PendingQuestionnaireNotice />
 
       {week.data && week.data.averagePct !== null && (
-        <Link to="/portal/avance" className="flex items-center gap-4 rounded-2xl bg-ink p-4 text-ink-foreground transition-colors hover:bg-ink-2">
-          <Flame aria-hidden className="size-6 shrink-0 text-accent" />
+        <Link to="/portal/avance" className="flex items-center gap-4 rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:border-primary/40">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning-soft-foreground">
+            <Flame aria-hidden className="size-5" />
+          </span>
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex items-baseline justify-between gap-2 text-sm">
               <p className="font-semibold">Tus últimos 7 días</p>
-              <p className="font-display text-lg font-bold tabular-nums text-accent">{formatNumber(week.data.averagePct, 0)} %</p>
+              <p className="text-lg font-bold tabular-nums text-primary">{formatNumber(week.data.averagePct, 0)} %</p>
             </div>
             <div
-              className="h-2 overflow-hidden rounded-full bg-ink-3"
+              className="h-2 overflow-hidden rounded-full bg-secondary"
               role="progressbar"
               aria-label="Cumplimiento de los últimos días"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={week.data.averagePct}
             >
-              <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, week.data.averagePct)}%` }} />
+              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, week.data.averagePct)}%` }} />
             </div>
           </div>
-          <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-muted" />
+          <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
         </Link>
       )}
 
