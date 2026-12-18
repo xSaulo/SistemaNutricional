@@ -19,7 +19,7 @@ import { UsersService } from './users.service';
 const VERIFY_TOKEN_MINUTES = 7 * 24 * 60;
 
 /**
- * Registro de una organización nueva desde la web: organización en prueba,
+ * Registro de una organización nueva desde la web: organización activa (D139),
  * roles base y la persona que se registra como dueña. Corre en una
  * transacción de sistema (todavía no hay organización ni sesión).
  */
@@ -112,7 +112,7 @@ export class SignupService {
         userId = await this.users.create({ email: input.email, firstName: input.firstName, lastName: input.lastName, passwordHash: newHash });
       }
 
-      const org = await this.organizations.createTrialOrganization({ slug: input.slug, name: input.organizationName, actorUserId: userId });
+      const org = await this.organizations.createOrganization({ slug: input.slug, name: input.organizationName });
       await this.iam.createBaseRoles(org.id);
       await this.iam.addMember({ orgId: org.id, userId, roleKey: 'owner', status: 'active' });
       await this.audit.record({
@@ -129,7 +129,7 @@ export class SignupService {
 
       const loginUrl = this.loginUrl(org.slug);
       const paragraphs = [
-        `Tu organización ${org.name} ya está lista, con 15 días de prueba gratis.`,
+        `Tu organización ${org.name} ya está lista.`,
         `Tu dirección de ingreso es ${loginUrl}. Guardala: tu equipo y tus clientes entran por ahí.`,
       ];
       let action: { label: string; url: string } = { label: 'Ingresar', url: `${loginUrl}/ingresar` };
@@ -157,7 +157,6 @@ export class SignupService {
         id: outcome.org.id,
         slug: outcome.org.slug,
         name: outcome.org.name,
-        trialEndsAt: outcome.org.trialEndsAt?.toISOString() ?? null,
       },
       loginUrl: outcome.loginUrl,
     };

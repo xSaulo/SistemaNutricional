@@ -35,7 +35,7 @@ describe('Ingreso y sesiones', () => {
   it('muestra los datos públicos de la organización del subdominio', async () => {
     const res = await browser(app, slug).get('/public/organization');
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ slug, name: 'Clínica Prueba', status: 'trial' });
+    expect(res.body).toMatchObject({ slug, name: 'Clínica Prueba', status: 'active' });
     const missing = await browser(app, 'no-existe').get('/public/organization');
     expect(missing.status).toBe(404);
   });
@@ -205,7 +205,7 @@ describe('Ingreso y sesiones', () => {
     expect((await b.get('/auth/me')).status).toBe(401);
   });
 
-  it('bloquea una organización suspendida o con la prueba vencida', async () => {
+  it('no tiene prueba que venza y bloquea a todos cuando el proveedor suspende', async () => {
     const s = uniq('susp');
     const email = `${s}@prueba.test`;
     const nutri = { email: `nutri-${s}@prueba.test`, firstName: 'N', lastName: 'N', password: PASSWORD };
@@ -220,21 +220,26 @@ describe('Ingreso y sesiones', () => {
     const nb = browser(app, s);
     expect((await nb.post('/auth/login', { email: nutri.email, password: PASSWORD })).status).toBe(200);
 
-    await db(app).asSystem((tx) => tx.update(organizations).set({ trialEndsAt: sql`now() - interval '1 day'` }).where(eq(organizations.id, created.orgId)));
-    // La dueña sigue entrando, pero solo a «Plan y pagos» (D132).
+    // Sin prueba (D139): una fecha vieja de fin de prueba no detiene nada.
+    await db(app).asSystem((tx) =>
+      tx.update(organizations).set({ status: 'trial', trialEndsAt: sql`now() - interval '1 day'` }).where(eq(organizations.id, created.orgId)),
+    );
     const me = await b.get('/auth/me');
     expect(me.status).toBe(200);
-    expect(me.body.organization.restricted).toBe('trial_expired');
-    const clients = await b.get('/clients');
-    expect(clients.status).toBe(403);
-    expect(clients.body.error.code).toBe('trial_expired');
-    // El resto del equipo no entra.
-    const expired = await nb.get('/auth/me');
-    expect(expired.status).toBe(403);
-    expect(expired.body.error.code).toBe('trial_expired');
+    expect(me.body.organization).not.toHaveProperty('restricted');
+    expect(me.body.organization).not.toHaveProperty('trialEndsAt');
+    expect((await b.get('/clients')).status).toBe(200);
+    expect(me.body.permissions).not.toContain('billing.manage');
 
-    // Una suspensión del proveedor (no por falta de pago) no deja entrar a nadie.
-    await db(app).asSystem((tx) => tx.update(organizations).set({ status: 'suspended' }).where(eq(organizations.id, created.orgId)));
+    // Una suspensión del proveedor, por el motivo que sea, deja fuera a todos.
+    await db(app).asSystem((tx) =>
+      tx.update(organizations).set({ status: 'suspended', suspensionReason: 'non_payment' }).where(eq(organizations.id, created.orgId)),
+    );
+    for (const who of [b, nb]) {
+      const res = await who.get('/auth/me');
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('organization_suspended');
+    }
     const login = await browser(app, s).post('/auth/login', { email, password: PASSWORD });
     expect(login.status).toBe(403);
     expect(login.body.error.code).toBe('organization_suspended');

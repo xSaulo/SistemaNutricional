@@ -7,7 +7,7 @@ import { SignupPage } from '@/pages/signup';
 
 /**
  * Dirección sin organización: en la dirección de la plataforma se muestra el
- * registro con la prueba gratis; en cualquier otra, el aviso de que no existe.
+ * registro; en cualquier otra, el aviso de que no existe.
  */
 export function PlatformGate() {
   const info = useQuery({ queryKey: ['platform-info'], queryFn: () => api<PlatformInfo>('/public/platform'), staleTime: Infinity });

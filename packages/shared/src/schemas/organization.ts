@@ -19,23 +19,15 @@ export interface PublicOrganization {
   branding: PublicBranding;
 }
 
-/** Estados en los que la organización puede usar el sistema. */
-export const ORGANIZATION_ACCESS_STATUSES: readonly OrganizationStatus[] = ['trial', 'active', 'past_due'];
+/**
+ * Estados en los que la organización puede usar el sistema. Desde D139 una
+ * organización nueva queda activa y solo el proveedor la suspende; `trial` y
+ * `past_due` ya no se asignan, pero una fila vieja con esos estados sigue
+ * entrando (la prueba ya no vence).
+ */
+export const ORGANIZATION_ACCESS_STATUSES: readonly OrganizationStatus[] = ['active', 'trial', 'past_due'];
 
-/** ¿Puede la organización usar el sistema ahora? Una prueba vencida no puede. */
-export function organizationAccess(
-  status: OrganizationStatus,
-  trialEndsAt: Date | string | null,
-  now: Date = new Date(),
-): 'ok' | 'suspended' | 'trial_expired' {
-  if (!ORGANIZATION_ACCESS_STATUSES.includes(status)) return 'suspended';
-  if (status === 'trial' && trialEndsAt && new Date(trialEndsAt).getTime() <= now.getTime()) return 'trial_expired';
-  return 'ok';
-}
-
-/** Días que le quedan a la prueba (redondeado hacia arriba; 0 si ya venció). */
-export function trialDaysLeft(trialEndsAt: Date | string | null, now: Date = new Date()): number | null {
-  if (!trialEndsAt) return null;
-  const ms = new Date(trialEndsAt).getTime() - now.getTime();
-  return ms <= 0 ? 0 : Math.ceil(ms / 86_400_000);
+/** ¿Puede la organización usar el sistema ahora? */
+export function organizationAccess(status: OrganizationStatus): 'ok' | 'suspended' {
+  return ORGANIZATION_ACCESS_STATUSES.includes(status) ? 'ok' : 'suspended';
 }

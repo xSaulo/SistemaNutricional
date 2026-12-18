@@ -47,7 +47,7 @@ export const signupSchema = z.object({
 export type SignupInput = z.infer<typeof signupSchema>;
 
 export interface SignupResult {
-  organization: { id: string; slug: string; name: string; trialEndsAt: string | null };
+  organization: { id: string; slug: string; name: string };
   /** Dirección de ingreso de la organización nueva. */
   loginUrl: string;
 }

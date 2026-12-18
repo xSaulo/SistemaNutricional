@@ -1,4 +1,4 @@
--- Catálogos de la plataforma: especialidades y planes comerciales.
+-- Catálogos de la plataforma: especialidades y planes de referencia.
 -- Se puede correr varias veces: actualiza lo que existe y agrega lo que falta.
 
 INSERT INTO specialties (code, name) VALUES
@@ -6,27 +6,9 @@ INSERT INTO specialties (code, name) VALUES
   ('training', 'Entrenamiento')
 ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name;
 
--- Plan de prueba de 15 días.
-INSERT INTO plans (code, name, description, price_monthly, currency, trial_days, limits, features, is_public)
-VALUES (
-  'trial',
-  'Prueba gratis',
-  'Todo el sistema durante 15 días, sin tarjeta.',
-  0, 'USD', 15,
-  '{"max_professionals": 3, "max_active_clients": 30, "storage_mb": 1024, "ai_requests_month": 20}',
-  '{"training": true, "chat": false, "ai": false}',
-  false
-)
-ON CONFLICT (code) DO UPDATE SET
-  name = EXCLUDED.name,
-  description = EXCLUDED.description,
-  trial_days = EXCLUDED.trial_days,
-  limits = EXCLUDED.limits,
-  features = EXCLUDED.features;
-
--- Planes pagos (D130). Precios de ejemplo en colones, con IVA incluido, hasta
--- que se fije la lista de precios: cambiarlos aquí y volver a correr los
--- catálogos solo afecta las facturas nuevas.
+-- Planes de referencia (D130). Desde D139 el sistema no cobra ni asigna planes:
+-- una organización no tiene suscripción y por eso no tiene límites. Quedan como
+-- catálogo para cuando el proveedor quiera fijar límites por clínica.
 INSERT INTO plans (code, name, description, price_monthly, currency, trial_days, limits, features, is_public)
 VALUES
   ('solo', 'Independiente', 'Para quien atiende solo: una cuenta profesional.',

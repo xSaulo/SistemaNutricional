@@ -176,9 +176,9 @@ CREATE TABLE organizations (
   timezone           text NOT NULL DEFAULT 'America/Costa_Rica',
   locale             text NOT NULL DEFAULT 'es-CR',
   currency           char(3) NOT NULL DEFAULT 'CRC',
-  status             text NOT NULL DEFAULT 'trial'
+  status             text NOT NULL DEFAULT 'active'  -- D139: nace activa; 'trial' y 'past_due' ya no se asignan
                      CHECK (status IN ('trial','active','past_due','suspended','cancelled','archived')),
-  trial_ends_at      timestamptz,
+  trial_ends_at      timestamptz,                    -- sin uso desde D139
   suspended_at       timestamptz,
   suspension_reason  text,
   require_member_mfa boolean NOT NULL DEFAULT false, -- el dueño exige el segundo factor al equipo (D103)
@@ -252,7 +252,7 @@ CREATE TABLE subscriptions (
   updated_at            timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id)
 );
-COMMENT ON TABLE subscriptions IS 'Fase 1. Suscripción de la organización: prueba de 15 días, activa, morosa, suspendida. En fase 1 el proveedor la gestiona a mano; el cobro automático es fase 3.';
+COMMENT ON TABLE subscriptions IS 'Fase 1. Sin uso desde D139: el sistema no tiene prueba ni cobro y una organización sin suscripción no tiene límites de plan. Se conserva la historia.';
 CREATE UNIQUE INDEX subscriptions_one_current_uq ON subscriptions (organization_id)
   WHERE status IN ('trialing','active','past_due','suspended');
 CREATE INDEX subscriptions_due_idx ON subscriptions (status, current_period_end);
@@ -1743,7 +1743,7 @@ CREATE TABLE invoices (
   CHECK (status <> 'paid' OR paid_at IS NOT NULL),
   CHECK (status <> 'void' OR voided_at IS NOT NULL)
 );
-COMMENT ON TABLE invoices IS 'Fase 3. Cobros de la mensualidad a la organización. La suscripción toma el plan de la factura al quedar pagada.';
+COMMENT ON TABLE invoices IS 'Fase 3. Sin uso desde D139 (el cobro se lleva fuera del sistema). Se conserva la historia.';
 -- El trabajador busca las que vencen y las que llevan días vencidas sin recorrer las pagadas.
 CREATE INDEX invoices_due_idx ON invoices (due_date) WHERE status IN ('open','overdue');
 -- Lista del dueño: las más recientes primero.
@@ -1773,7 +1773,7 @@ CREATE TABLE payments (
   CHECK (status = 'reported' OR reviewed_at IS NOT NULL),
   CHECK (status <> 'rejected' OR rejection_reason IS NOT NULL)
 );
-COMMENT ON TABLE payments IS 'Fase 3. Pagos de las facturas: reportados por el dueño (SINPE, transferencia) y confirmados por el proveedor, o confirmados por la pasarela.';
+COMMENT ON TABLE payments IS 'Fase 3. Sin uso desde D139 (el cobro se lleva fuera del sistema). Se conserva la historia.';
 CREATE INDEX payments_invoice_idx ON payments (organization_id, invoice_id, created_at);
 -- Lista del proveedor: pagos por revisar, del más viejo al más nuevo.
 CREATE INDEX payments_reported_idx ON payments (created_at) WHERE status = 'reported';

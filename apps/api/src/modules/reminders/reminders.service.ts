@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
   ERROR_CODES,
   nextReminderFire,
+  organizationAccess,
   ReminderCreate,
   ReminderItemType,
   ReminderList,
@@ -31,7 +32,6 @@ export const MAX_MANUAL_REMINDERS = 30;
 const STALE_MS = 2 * 3600_000;
 const BATCH = 200;
 /** Organizaciones cuyos clientes reciben recordatorios. */
-const ORG_ACTIVE = new Set(['trial', 'active', 'past_due']);
 
 const conflict = (message: string) => new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, message);
 const invalid = (fields: Record<string, string>) => new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
@@ -348,7 +348,7 @@ export class RemindersService implements OnModuleInit {
         for (const [orgId, orgRules] of byOrg) {
           const org = await this.organizations.getAccessInfo(orgId);
           const tz = org?.timezone ?? 'America/Costa_Rica';
-          const orgOk = !!org && ORG_ACTIVE.has(org.status) && !(org.status === 'trial' && org.trialEndsAt && org.trialEndsAt.getTime() < now.getTime());
+          const orgOk = !!org && organizationAccess(org.status) === 'ok';
           const targets = await this.clients.portalTargets(
             orgId,
             orgRules.map((r) => r.clientId),

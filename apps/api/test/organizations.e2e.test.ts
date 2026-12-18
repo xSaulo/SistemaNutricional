@@ -51,6 +51,26 @@ async function usage(app: INestApplication, slug: string) {
   });
 }
 
+/**
+ * Sin prueba ni cobro (D139) una organización no tiene plan ni límites. Los
+ * topes siguen en la base para cuando el proveedor asigne un plan: estas
+ * pruebas le dan el plan «solo» (1 profesional, 60 clientes activos) un rato.
+ */
+async function withPlan<T>(app: INestApplication, orgId: string, code: string, run: () => Promise<T>): Promise<T> {
+  await db(app).asSystem((tx) =>
+    tx.execute(sql`
+      INSERT INTO subscriptions (organization_id, plan_id, status, price, currency)
+      SELECT ${orgId}, id, 'active', price_monthly, currency FROM plans WHERE code = ${code}`),
+  );
+  try {
+    return await run();
+  } finally {
+    await db(app).asSystem((tx) =>
+      tx.execute(sql`UPDATE subscriptions SET status = 'cancelled', cancelled_at = now() WHERE organization_id = ${orgId} AND status = 'active'`),
+    );
+  }
+}
+
 describe('Registro de organizaciones', () => {
   let app: INestApplication;
   beforeAll(async () => {
@@ -60,20 +80,29 @@ describe('Registro de organizaciones', () => {
     await app?.close();
   });
 
-  it('crea la organización en prueba con su dueña y envía el correo de bienvenida', async () => {
+  it('crea la organización activa, sin prueba ni plan, con su dueña y envía el correo de bienvenida', async () => {
     const slug = uniq('reg');
     const email = `${slug}@prueba.test`;
     const res = await signup(app, slug, email);
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     expect(res.body.organization).toMatchObject({ slug, name: `Clínica ${slug}` });
     expect(res.body.loginUrl).toBe(`http://${slug}.localhost:5173`);
-    const days = (new Date(res.body.organization.trialEndsAt).getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(14.9);
+    expect(res.body.organization).not.toHaveProperty('trialEndsAt');
 
     const b = await login(app, slug, email);
     const me = await b.get('/auth/me');
     expect(me.body).toMatchObject({ kind: 'member', membership: { roleKey: 'owner' } });
     expect((await usage(app, slug)).professionals).toBe(1);
+    const state = await db(app).asSystem(
+      async (tx) =>
+        (
+          await tx.execute<{ status: string; trialEndsAt: string | null; subs: number }>(sql`
+            SELECT o.status, o.trial_ends_at AS "trialEndsAt",
+                   (SELECT count(*)::int FROM subscriptions s WHERE s.organization_id = o.id) AS subs
+              FROM organizations o WHERE o.slug = ${slug}`)
+        ).rows[0]!,
+    );
+    expect(state).toEqual({ status: 'active', trialEndsAt: null, subs: 0 });
 
     const mail = lastMailTo(app, email);
     expect(mail.text).toContain('/verificar-correo?token=');
@@ -242,16 +271,18 @@ describe('Equipo, invitaciones y roles', () => {
 
   it('respeta el máximo de profesionales del plan con los contadores', async () => {
     const before = await usage(app, slug);
-    // Lleva el contador al límite de la prueba (3) sin crear filas.
-    await db(app).asSystem((tx) => tx.update(organizationUsage).set({ professionals: 3 }).where(eq(organizationUsage.organizationId, before.orgId)));
     const roles = await owner.get('/roles');
     const trainer = roles.body.find((r: { key: string }) => r.key === 'trainer');
-    const res = await owner.post('/members/invitations', { email: `${slug}-tope@prueba.test`, firstName: 'Tope', lastName: 'Plan', roleId: trainer.id });
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('plan_limit_reached');
-    // El intento fallido no dejó la cuenta creada a medias.
-    const again = await db(app).asSystem((tx) => tx.execute(sql`SELECT 1 FROM users WHERE email = ${`${slug}-tope@prueba.test`}`));
-    expect(again.rows.length).toBe(0);
+    await withPlan(app, before.orgId, 'solo', async () => {
+      // Con el plan «solo» (1 profesional) y el contador ya en 1, no entra nadie más.
+      await db(app).asSystem((tx) => tx.update(organizationUsage).set({ professionals: 1 }).where(eq(organizationUsage.organizationId, before.orgId)));
+      const res = await owner.post('/members/invitations', { email: `${slug}-tope@prueba.test`, firstName: 'Tope', lastName: 'Plan', roleId: trainer.id });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('plan_limit_reached');
+      // El intento fallido no dejó la cuenta creada a medias.
+      const again = await db(app).asSystem((tx) => tx.execute(sql`SELECT 1 FROM users WHERE email = ${`${slug}-tope@prueba.test`}`));
+      expect(again.rows.length).toBe(0);
+    });
     await db(app).asSystem((tx) => tx.update(organizationUsage).set({ professionals: before.professionals }).where(eq(organizationUsage.organizationId, before.orgId)));
   });
 });
@@ -355,13 +386,18 @@ describe('Clientes', () => {
 
   it('respeta el máximo de clientes activos del plan', async () => {
     const u = await usage(app, slug);
-    await db(app).asSystem((tx) => tx.update(organizationUsage).set({ activeClients: 30 }).where(eq(organizationUsage.organizationId, u.orgId)));
-    const res = await owner.post('/clients', { firstName: 'Uno', lastName: 'Demás' });
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('plan_limit_reached');
-    // Un prospecto también cuenta; uno "de alta" no.
-    const discharged = await owner.post('/clients', { firstName: 'Ya', lastName: 'Terminó', status: 'discharged' });
-    expect(discharged.status).toBe(201);
+    await db(app).asSystem((tx) => tx.update(organizationUsage).set({ activeClients: 60 }).where(eq(organizationUsage.organizationId, u.orgId)));
+    await withPlan(app, u.orgId, 'solo', async () => {
+      const res = await owner.post('/clients', { firstName: 'Uno', lastName: 'Demás' });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('plan_limit_reached');
+      // Un prospecto también cuenta; uno "de alta" no.
+      const discharged = await owner.post('/clients', { firstName: 'Ya', lastName: 'Terminó', status: 'discharged' });
+      expect(discharged.status).toBe(201);
+    });
+    // Sin plan no hay tope: el mismo contador ya no detiene a nadie.
+    const free = await owner.post('/clients', { firstName: 'Sin', lastName: 'Tope' });
+    expect(free.status, JSON.stringify(free.body)).toBe(201);
     await db(app).asSystem((tx) => tx.update(organizationUsage).set({ activeClients: u.activeClients }).where(eq(organizationUsage.organizationId, u.orgId)));
   });
 

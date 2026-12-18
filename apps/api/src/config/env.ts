@@ -50,18 +50,6 @@ const envSchema = z.object({
   // Precio por millón de tokens para estimar el costo de cada pedido (USD).
   AI_PRICE_INPUT_PER_MTOK: z.coerce.number().min(0).default(4),
   AI_PRICE_OUTPUT_PER_MTOK: z.coerce.number().min(0).default(20),
-  // Cobro de mensualidades (D129 a D134). manual = el dueño paga por SINPE Móvil
-  // o transferencia y reporta el pago; el proveedor lo confirma. La pasarela
-  // de tarjeta se agrega aquí cuando se elija una.
-  BILLING_GATEWAY: z.enum(['manual']).default('manual'),
-  // Días después del vencimiento antes de suspender por falta de pago.
-  BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(60).default(10),
-  // Datos que ve el dueño para pagar. Vacíos = la pantalla pide escribir a soporte.
-  BILLING_SINPE_PHONE: z.string().optional(),
-  BILLING_SINPE_NAME: z.string().optional(),
-  BILLING_BANK_DETAILS: z.string().optional(),
-  // Correo del proveedor que recibe el aviso de cada pago reportado.
-  BILLING_NOTIFY_EMAIL: z.string().email().optional(),
 });
 
 export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean };

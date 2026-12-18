@@ -38,8 +38,6 @@ function denialError(denial: AccessDenial): ApiError {
   switch (denial) {
     case 'suspended':
       return new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.ORGANIZATION_SUSPENDED, 'El acceso a esta organización está suspendido. Escribinos para reactivarlo.');
-    case 'trial_expired':
-      return new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.TRIAL_EXPIRED, 'La prueba gratis de esta organización terminó. Quien la administra puede elegir un plan al ingresar.');
     case 'user_inactive':
       return new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.ACCOUNT_DISABLED, 'Tu cuenta está desactivada.');
     case 'organization_missing':
@@ -389,7 +387,7 @@ export class AuthService {
       const userId = await this.users.findIdByEmail(email);
       if (!userId) return null;
       const grant = await this.access.evaluate(userId, org.id);
-      if (typeof grant === 'string' && grant !== 'suspended' && grant !== 'trial_expired') return null;
+      if (typeof grant === 'string' && grant !== 'suspended') return null;
       const token = await this.authTokens.issue({ userId, orgId: org.id, purpose: 'password_reset', ttlMinutes: RESET_TOKEN_MINUTES });
       const url = `${this.env.WEB_URL_TEMPLATE.replace('{slug}', org.slug)}/restablecer?token=${encodeURIComponent(token)}`;
       const content = layout({

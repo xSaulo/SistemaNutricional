@@ -1,27 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { OrganizationStatus, PublicOrganization } from '@sn/shared';
 import { ENV, Env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
-import {
-  organizationBranding,
-  organizations,
-  organizationUsage,
-  plans,
-  subscriptionEvents,
-  subscriptions,
-} from '../../database/schema';
+import { organizationBranding, organizations, organizationUsage } from '../../database/schema';
 
 export interface OrganizationAccessInfo {
   id: string;
   slug: string;
   name: string;
   status: OrganizationStatus;
-  trialEndsAt: Date | null;
   timezone: string;
   /** El dueño exige el segundo factor a todo el equipo (D103). */
   requireMemberMfa: boolean;
-  /** Por qué está suspendida; 'non_payment' deja entrar al dueño a pagar (D132). */
+  /** Por qué la suspendió el proveedor. */
   suspensionReason?: string | null;
 }
 
@@ -40,7 +32,7 @@ export function hostLabel(hostname: string | undefined): string | null {
 
 /**
  * Organizaciones (inquilinos): resolverlas por dominio, leer su estado y
- * crearlas con su prueba de 15 días. Corre dentro de la transacción activa.
+ * crearlas activas, sin prueba ni plan (D139). Corre dentro de la transacción activa.
  */
 @Injectable()
 export class OrganizationsService {
@@ -61,7 +53,6 @@ export class OrganizationsService {
       slug: organizations.slug,
       name: organizations.name,
       status: organizations.status,
-      trialEndsAt: organizations.trialEndsAt,
       timezone: organizations.timezone,
       requireMemberMfa: organizations.requireMemberMfa,
       displayName: organizationBranding.displayName,
@@ -90,7 +81,6 @@ export class OrganizationsService {
       slug: r.slug,
       name: r.name,
       status: r.status,
-      trialEndsAt: r.trialEndsAt,
       timezone: r.timezone,
       requireMemberMfa: r.requireMemberMfa,
       branding: {
@@ -125,8 +115,7 @@ export class OrganizationsService {
         slug: organizations.slug,
         name: organizations.name,
         status: organizations.status,
-        trialEndsAt: organizations.trialEndsAt,
-        timezone: organizations.timezone,
+          timezone: organizations.timezone,
         requireMemberMfa: organizations.requireMemberMfa,
         suspensionReason: organizations.suspensionReason,
       })
@@ -137,49 +126,25 @@ export class OrganizationsService {
   }
 
   /**
-   * Crea una organización en prueba gratis: organización, suscripción en
-   * prueba con su evento y contadores. Los roles y el dueño los agrega el
-   * módulo de equipo (iam). Requiere transacción de sistema.
+   * Crea una organización activa, sin prueba ni plan (D139): sin plan no hay
+   * límites de profesionales ni de clientes. Deja sus contadores en cero. Los
+   * roles y el dueño los agrega el módulo de equipo (iam). Requiere
+   * transacción de sistema.
    */
-  async createTrialOrganization(input: { slug: string; name: string; actorUserId?: string | null }): Promise<OrganizationAccessInfo> {
+  async createOrganization(input: { slug: string; name: string }): Promise<OrganizationAccessInfo> {
     const tx = this.db.tx();
-    const [plan] = await tx.select().from(plans).where(and(eq(plans.code, 'trial'), eq(plans.isActive, true))).limit(1);
-    if (!plan) throw new Error('Falta el plan "trial": corré los catálogos (pnpm db:seed).');
-
-    const trialEndsAt = sql<Date>`now() + make_interval(days => ${plan.trialDays})`;
     const [org] = await tx
       .insert(organizations)
-      .values({ slug: input.slug, name: input.name, status: 'trial', trialEndsAt })
+      .values({ slug: input.slug, name: input.name, status: 'active' })
       .returning({
         id: organizations.id,
         slug: organizations.slug,
         name: organizations.name,
         status: organizations.status,
-        trialEndsAt: organizations.trialEndsAt,
         timezone: organizations.timezone,
         requireMemberMfa: organizations.requireMemberMfa,
       });
     if (!org) throw new Error('No se pudo crear la organización.');
-
-    const [sub] = await tx
-      .insert(subscriptions)
-      .values({
-        organizationId: org.id,
-        planId: plan.id,
-        status: 'trialing',
-        price: plan.priceMonthly,
-        currency: plan.currency,
-        trialStartsAt: sql`now()`,
-        trialEndsAt: org.trialEndsAt,
-      })
-      .returning({ id: subscriptions.id });
-    await tx.insert(subscriptionEvents).values({
-      organizationId: org.id,
-      subscriptionId: sub!.id,
-      eventType: 'trial_started',
-      actorUserId: input.actorUserId ?? null,
-      details: { plan: plan.code, days: plan.trialDays },
-    });
     await tx.insert(organizationUsage).values({ organizationId: org.id, usageMonth: sql`date_trunc('month', now())::date` });
     return org;
   }

@@ -37,7 +37,6 @@ export const PERMISSIONS = {
   'photos.manage': 'Subir y retirar fotos de progreso',
   'leads.manage': 'Atender las solicitudes de contacto que llegan desde el sitio público',
   'ai.use': 'Pedir borradores de apoyo a la IA (con el consentimiento del cliente)',
-  'billing.manage': 'Elegir el plan, ver las facturas y reportar pagos de la mensualidad',
   'audit.read': 'Ver la bitácora de accesos y cambios',
 } as const;
 
