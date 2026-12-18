@@ -26,3 +26,4 @@ export * from './schemas/messaging';
 export * from './schemas/photos';
 export * from './schemas/device-reports';
 export * from './schemas/site';
+export * from './schemas/ai';

@@ -18,4 +18,6 @@ export const TEST_ENV: Record<string, string> = {
   COOKIE_SECURE: 'false',
   STORAGE_DRIVER: 'memory',
   PLATFORM_WEB_URL: 'http://localhost:5173',
+  AI_PROVIDER: 'memory',
+  AI_MONTHLY_LIMIT: '50',
 };

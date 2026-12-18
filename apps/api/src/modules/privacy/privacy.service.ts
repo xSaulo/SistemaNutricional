@@ -32,6 +32,7 @@ import { QuestionnairesService } from '../questionnaires/questionnaires.service'
 import { RecordsService } from '../records/records.service';
 import { RemindersService } from '../reminders/reminders.service';
 import { FilesService } from '../storage/files.service';
+import { AiService } from '../ai/ai.service';
 import { DeviceReportsService } from '../device-reports/device-reports.service';
 import { SiteService } from '../site/site.service';
 import { PhotosService } from '../photos/photos.service';
@@ -59,8 +60,8 @@ Este archivo tiene los datos que la organización guarda sobre vos:
 - datos.json: todos tus datos en un formato que otro sistema puede leer
   (perfil, expediente, mediciones, planes, cumplimiento, entrenamiento,
   cuestionarios, recordatorios, citas, mensajes, fotos de progreso,
-  reportes de InBody y la solicitud que dejaste en el sitio, si llegaste
-  por ahí).
+  reportes de InBody, la solicitud que dejaste en el sitio, si llegaste
+  por ahí, y los resúmenes que tu equipo preparó con apoyo de IA).
   Las fechas van en UTC.
 - documentos/: los documentos de tu expediente.
 - fotos/: tus fotos de progreso.
@@ -133,6 +134,7 @@ export class PrivacyService {
     private readonly messaging: MessagingService,
     private readonly photos: PhotosService,
     private readonly deviceReports: DeviceReportsService,
+    private readonly ai: AiService,
     private readonly site: SiteService,
     private readonly files: FilesService,
     private readonly audit: AuditService,
@@ -257,6 +259,7 @@ export class PrivacyService {
       fotos_de_progreso: photos.rows,
       reportes_de_equipos: devices.rows,
       solicitud_desde_el_sitio: await this.site.exportData(orgId, clientId),
+      borradores_de_ia: await this.ai.exportData(orgId, clientId),
     };
     const entries: ZipEntry[] = [
       { name: 'LEEME.txt', body: Buffer.from(LEEME, 'utf8') },

@@ -29,6 +29,7 @@ import { ClientAppointmentsSection } from '@/features/appointments/client-appoin
 import { ExportsCard, RequestsCard } from '@/features/privacy/privacy-parts';
 import { PhotoGallery } from '@/features/photos/photo-gallery';
 import { ClientChat } from '@/features/messaging/client-chat';
+import { AiSection } from '@/features/ai/ai-section';
 import { statusTone } from './clients-list';
 
 function age(birthDate: string | null): string | null {
@@ -103,6 +104,7 @@ export function ClientDetailPage() {
     can('questionnaires.read') && { key: 'cuestionario', label: 'Cuestionario' },
     (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) && { key: 'avance', label: 'Avance' },
     can('photos.read') && { key: 'fotos', label: 'Fotos' },
+    can('ai.use') && { key: 'ia', label: 'Apoyo IA' },
     can('reminders.manage') && { key: 'recordatorios', label: 'Recordatorios' },
     can('appointments.manage') && { key: 'citas', label: 'Citas' },
     can('messages.manage') && { key: 'mensajes', label: 'Mensajes' },
@@ -225,6 +227,7 @@ export function ClientDetailPage() {
       )}
       {tab === 'mensajes' && <ClientChat clientId={id} />}
       {tab === 'fotos' && <PhotoGallery owner={{ kind: 'client', clientId: id }} canUpload={can('photos.manage')} archived={archived} />}
+      {tab === 'ia' && <AiSection clientId={id} editable={!archived} />}
       {tab === 'consentimientos' && <ConsentsSection clientId={id} editable={!archived} />}
       {tab === 'privacidad' && (
         <div className="space-y-4">

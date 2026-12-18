@@ -14,6 +14,7 @@ import { MailModule } from './modules/mail/mail.module';
 import { MessagingModule } from './modules/messaging/messaging.module';
 import { DeviceReportsModule } from './modules/device-reports/device-reports.module';
 import { SiteModule } from './modules/site/site.module';
+import { AiModule } from './modules/ai/ai.module';
 import { PhotosModule } from './modules/photos/photos.module';
 import { MeasurementsModule } from './modules/measurements/measurements.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -60,6 +61,7 @@ import { TrainingModule } from './modules/training/training.module';
     PhotosModule,
     DeviceReportsModule,
     SiteModule,
+    AiModule,
     PrivacyModule,
     AuthModule,
   ],
