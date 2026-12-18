@@ -1,8 +1,31 @@
 import { trialDaysLeft } from '@sn/shared';
+import {
+  Activity,
+  Apple,
+  BookOpen,
+  CalendarDays,
+  ChartColumn,
+  CircleUser,
+  ClipboardCheck,
+  ClipboardList,
+  Dumbbell,
+  House,
+  Inbox,
+  LogOut,
+  type LucideIcon,
+  Menu,
+  MessageCircle,
+  Settings,
+  ShieldCheck,
+  UserCog,
+  Users,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useCan } from '@/features/auth/permissions';
 import { cn } from '@/lib/cn';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { useLogout } from '@/features/auth/session';
 import { NotificationBell } from '@/features/notifications/bell';
@@ -64,35 +87,183 @@ function RestrictedShell() {
   );
 }
 
-function FullShell() {
-  const session = useCurrentSession();
-  const org = useOrganization();
+type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; show: boolean; count?: number; countLabel?: string };
+
+/** Menú lateral agrupado (D136): lo de todos los días, la biblioteca y la clínica. */
+function useNavGroups(): Array<{ title: string; items: NavItem[] }> {
   const can = useCan();
   const requests = useDataRequestCount(can('privacy.manage'));
   const unread = useUnreadMessages(false, can('messages.manage'));
   const newLeads = useNewLeadCount(can('leads.manage'));
-  const nav = [
-    { to: '/app', label: 'Inicio', end: true, show: true },
-    { to: '/app/clientes', label: 'Clientes', show: can('clients.read') },
-    { to: '/app/mensajes', label: 'Mensajes', show: can('messages.manage'), count: unread.data },
-    { to: '/app/plantillas', label: 'Plantillas', show: can('nutrition.plans.read') },
-    { to: '/app/alimentos', label: 'Alimentos', show: can('nutrition.plans.read') },
-    { to: '/app/rutinas', label: 'Rutinas', show: can('training.routines.read') },
-    { to: '/app/ejercicios', label: 'Ejercicios', show: can('training.routines.read') },
-    { to: '/app/cuestionarios', label: 'Cuestionarios', show: can('questionnaires.read') },
-    { to: '/app/agenda', label: 'Agenda', show: can('appointments.manage') },
-    { to: '/app/interesados', label: 'Interesados', show: can('leads.manage'), count: newLeads.data },
-    { to: '/app/guias', label: 'Guías', show: true },
-    { to: '/app/reportes', label: 'Reportes', show: can('clients.read') && (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) },
-    { to: '/app/solicitudes', label: 'Solicitudes', show: can('privacy.manage'), count: requests.data?.open },
-    { to: '/app/equipo', label: 'Equipo', show: can('members.read') },
-    { to: '/app/configuracion', label: 'Configuración', show: can('organization.manage') || can('roles.manage') || can('billing.manage') },
-  ].filter((n) => n.show);
+  const groups: Array<{ title: string; items: NavItem[] }> = [
+    {
+      title: 'Día a día',
+      items: [
+        { to: '/app', label: 'Inicio', icon: House, end: true, show: true },
+        { to: '/app/clientes', label: 'Clientes', icon: Users, show: can('clients.read') },
+        { to: '/app/mensajes', label: 'Mensajes', icon: MessageCircle, show: can('messages.manage'), count: unread.data, countLabel: 'sin leer' },
+        { to: '/app/agenda', label: 'Agenda', icon: CalendarDays, show: can('appointments.manage') },
+        { to: '/app/interesados', label: 'Interesados', icon: Inbox, show: can('leads.manage'), count: newLeads.data, countLabel: 'nuevas' },
+      ],
+    },
+    {
+      title: 'Biblioteca',
+      items: [
+        { to: '/app/plantillas', label: 'Plantillas', icon: ClipboardList, show: can('nutrition.plans.read') },
+        { to: '/app/alimentos', label: 'Alimentos', icon: Apple, show: can('nutrition.plans.read') },
+        { to: '/app/rutinas', label: 'Rutinas', icon: Dumbbell, show: can('training.routines.read') },
+        { to: '/app/ejercicios', label: 'Ejercicios', icon: Activity, show: can('training.routines.read') },
+        { to: '/app/cuestionarios', label: 'Cuestionarios', icon: ClipboardCheck, show: can('questionnaires.read') },
+        { to: '/app/guias', label: 'Guías', icon: BookOpen, show: true },
+      ],
+    },
+    {
+      title: 'Clínica',
+      items: [
+        { to: '/app/reportes', label: 'Reportes', icon: ChartColumn, show: can('clients.read') && (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) },
+        { to: '/app/solicitudes', label: 'Solicitudes', icon: ShieldCheck, show: can('privacy.manage'), count: requests.data?.open, countLabel: 'abiertas' },
+        { to: '/app/equipo', label: 'Equipo', icon: UserCog, show: can('members.read') },
+        { to: '/app/configuracion', label: 'Configuración', icon: Settings, show: can('organization.manage') || can('roles.manage') || can('billing.manage') },
+      ],
+    },
+  ];
+  return groups.map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0);
+}
+
+/** Contenido del menú lateral: el mismo en la computadora y en el panel que se abre en el celular. */
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const session = useCurrentSession();
+  const org = useOrganization();
+  const groups = useNavGroups();
+  const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground';
+  return (
+    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+      <div className="flex items-center gap-3 px-4 py-5">
+        <OrganizationLogo className="size-10 ring-1 ring-sidebar-foreground/30" />
+        <p className="min-w-0 flex-1 truncate font-display text-lg font-bold">{org.branding.displayName ?? org.name}</p>
+      </div>
+      <nav aria-label="Secciones" className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+        {groups.map((g) => (
+          <div key={g.title}>
+            <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/70">{g.title}</p>
+            <ul className="space-y-0.5">
+              {g.items.map((n) => (
+                <li key={n.to}>
+                  <NavLink
+                    to={n.to}
+                    end={n.end}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors lg:min-h-10',
+                        focusRing,
+                        isActive ? 'bg-sidebar-foreground/15 font-semibold' : 'text-sidebar-foreground/85 hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground',
+                      )
+                    }
+                  >
+                    <n.icon aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
+                    <span className="min-w-0 flex-1 truncate">{n.label}</span>
+                    {!!n.count && (
+                      <span className="rounded-full bg-sidebar-foreground px-2 text-xs font-semibold leading-5 text-sidebar" aria-label={`${n.count} ${n.countLabel}`}>
+                        {n.count > 99 ? '99+' : n.count}
+                      </span>
+                    )}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+      <div className="border-t border-sidebar-foreground/15 px-3 py-3">
+        <p className="truncate px-3 text-sm font-semibold">
+          {session.user.firstName} {session.user.lastName}
+        </p>
+        <p className="truncate px-3 pb-2 text-xs text-sidebar-foreground/75">{session.membership?.roleName}</p>
+        <div className="flex gap-1">
+          <NavLink
+            to="/app/cuenta"
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              cn('flex min-h-11 flex-1 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-foreground/10', focusRing, isActive && 'bg-sidebar-foreground/15 font-semibold')
+            }
+          >
+            <CircleUser aria-hidden className="size-5" strokeWidth={1.75} />
+            Mi cuenta
+          </NavLink>
+          <SidebarLogout className={focusRing} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SidebarLogout({ className }: { className: string }) {
+  const logout = useLogout();
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      disabled={logout.isPending}
+      onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/ingresar', { replace: true }) })}
+      className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-foreground/10 disabled:opacity-60', className)}
+    >
+      <LogOut aria-hidden className="size-5" strokeWidth={1.75} />
+      Salir
+    </button>
+  );
+}
+
+/** En el celular el menú se abre como un panel sobre la pantalla. */
+function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menú">
+      <div className="absolute inset-0 bg-foreground/50" onClick={onClose} aria-hidden />
+      <div className="absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-xl">
+        <Sidebar onNavigate={onClose} />
+        <button
+          ref={closeRef}
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar el menú"
+          className="absolute right-2 top-4 inline-flex size-11 items-center justify-center rounded-md text-sidebar-foreground hover:bg-sidebar-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground"
+        >
+          <X aria-hidden className="size-5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FullShell() {
+  const session = useCurrentSession();
+  const org = useOrganization();
+  const can = useCan();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
   const daysLeft = session.organization.status === 'trial' ? trialDaysLeft(session.organization.trialEndsAt) : null;
   const pastDue = session.organization.status === 'past_due';
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh lg:pl-64">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 lg:block">
+        <Sidebar />
+      </aside>
+      <MobileMenu open={menuOpen} onClose={closeMenu} />
       {daysLeft !== null && (
         <div className="bg-accent px-4 py-2 text-center text-sm text-accent-foreground">
           {daysLeft === 1 ? 'Te queda 1 día de prueba gratis.' : `Te quedan ${daysLeft} días de prueba gratis.`}
@@ -113,46 +284,27 @@ function FullShell() {
           )}
         </div>
       )}
-      <header className="border-b bg-card">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
-          <OrganizationLogo className="size-9" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">{org.branding.displayName ?? org.name}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {session.user.firstName} {session.user.lastName} · {session.membership?.roleName}
-            </p>
+      <header className="sticky top-0 z-40 border-b bg-card/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Abrir el menú"
+            aria-expanded={menuOpen}
+            className="-ml-2 inline-flex size-11 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+          >
+            <Menu aria-hidden className="size-6" />
+          </button>
+          <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
+            <OrganizationLogo className="size-8" />
+            <p className="truncate font-display font-bold">{org.branding.displayName ?? org.name}</p>
           </div>
-          <NotificationBell to="/app/avisos" />
+          <div className="hidden flex-1 lg:block" />
           <ProfileSwitcher />
-          <Link to="/app/cuenta" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-            Mi cuenta
-          </Link>
-          <LogoutButton />
+          <NotificationBell to="/app/avisos" />
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:flex-wrap sm:overflow-visible" aria-label="Secciones">
-          {nav.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.end}
-              className={({ isActive }) =>
-                cn(
-                  'whitespace-nowrap border-b-2 px-3 py-2 text-sm',
-                  isActive ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground',
-                )
-              }
-            >
-              {n.label}
-              {'count' in n && !!n.count && (
-                <span className="ml-1.5 rounded-full bg-primary px-1.5 text-xs text-primary-foreground" aria-label={n.to === '/app/mensajes' ? `${n.count} sin leer` : n.to === '/app/interesados' ? `${n.count} nuevas` : `${n.count} abiertas`}>
-                  {n.count > 99 ? '99+' : n.count}
-                </span>
-              )}
-            </NavLink>
-          ))}
-        </nav>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 lg:px-8">
         <Outlet />
       </main>
     </div>
