@@ -19,6 +19,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { Loading } from '@/components/loading';
+import { DataPanel, PanelFooter } from '@/components/data-panel';
 
 /** Cuestionario semanal: lo que hay por revisar y las plantillas. */
 export function QuestionnairesPage() {
@@ -59,30 +60,38 @@ function ReviewInbox() {
         <EmptyState icon={ClipboardCheck} title="Nada por revisar" description="Los cuestionarios que contesten tus clientes van a aparecer aquí." />
       )}
       {items.length > 0 && (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
-          {items.map((r) => (
-            <li key={r.id}>
-              <Link
-                to={`/app/clientes/${r.clientId}?seccion=cuestionario&respuesta=${r.id}`}
-                className="flex flex-wrap items-center gap-3 px-4 py-4 transition-colors hover:bg-muted/60 sm:px-5"
-              >
-                <Initials name={r.clientName} />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{r.clientName}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {weekLabel(r.periodStart)} · {r.templateName}
-                  </p>
-                </div>
-                <span className="text-sm text-muted-foreground">Contestado el {formatDateTime(r.submittedAt)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      {list.hasNextPage && (
-        <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-          {list.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
-        </Button>
+        <DataPanel label="Por revisar">
+          <ul className="divide-y">
+            {items.map((r) => (
+              <li key={r.id}>
+                <Link
+                  to={`/app/clientes/${r.clientId}?seccion=cuestionario&respuesta=${r.id}`}
+                  className="flex flex-wrap items-center gap-3 px-4 py-4 transition-colors hover:bg-muted/60 sm:px-5"
+                >
+                  <Initials name={r.clientName} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{r.clientName}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {weekLabel(r.periodStart)} · {r.templateName}
+                    </p>
+                  </div>
+                  <Badge tone="warning">Contestado el {formatDateTime(r.submittedAt)}</Badge>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <PanelFooter>
+            <span>
+              {items.length === 1 ? '1 respuesta' : `${items.length} respuestas`}
+              {list.hasNextPage ? ' mostradas' : ''}
+            </span>
+            {list.hasNextPage && (
+              <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+                {list.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
+              </Button>
+            )}
+          </PanelFooter>
+        </DataPanel>
       )}
     </div>
   );
@@ -105,8 +114,10 @@ function TemplatesManager() {
   };
   const act = useMutation({
     mutationFn: async ({ action, id }: { action: 'copy' | 'new-version' | 'publish' | 'retire' | 'restore'; id: string }) => {
-      if (action === 'copy') return { template: await api<QuestionnaireTemplate>('/questionnaire-templates', { method: 'POST', body: { fromId: id } }), deleted: false };
-      if (action === 'retire') return api<{ deleted: boolean; template: QuestionnaireTemplate | null }>(`/questionnaire-templates/${id}/retire`, { method: 'POST' });
+      if (action === 'copy')
+        return { template: await api<QuestionnaireTemplate>('/questionnaire-templates', { method: 'POST', body: { fromId: id } }), deleted: false };
+      if (action === 'retire')
+        return api<{ deleted: boolean; template: QuestionnaireTemplate | null }>(`/questionnaire-templates/${id}/retire`, { method: 'POST' });
       return { template: await api<QuestionnaireTemplate>(`/questionnaire-templates/${id}/${action}`, { method: 'POST' }), deleted: false };
     },
     onSuccess: async (res, { action }) => {
@@ -150,23 +161,27 @@ function TemplatesManager() {
       {act.error && <Alert>{act.error.message}</Alert>}
       {notice && <Alert tone="info">{notice}</Alert>}
       <div className="grid gap-6 lg:grid-cols-[19rem_1fr]">
-        <div className="space-y-3 rounded-xl border bg-card p-3 shadow-sm lg:self-start">
-          <FilterPills
-            options={[
-              ['active', 'En uso'],
-              ['archived', 'Archivados'],
-            ]}
-            value={archived ? 'archived' : 'active'}
-            onChange={(v) => {
-              setArchived(v === 'archived');
-              setSelected(null);
-            }}
-            label="Qué ver"
-          />
-          {list.isPending && <Loading />}
-          {list.error && <Alert>{list.error.message}</Alert>}
-          {list.data?.length === 0 && <p className="text-sm text-muted-foreground">{archived ? 'No hay cuestionarios archivados.' : 'No hay cuestionarios.'}</p>}
-          <ul className="space-y-1">
+        <section aria-label="Lista" className="overflow-hidden rounded-xl border bg-card shadow-sm lg:self-start">
+          <div className="border-b p-3">
+            <FilterPills
+              options={[
+                ['active', 'En uso'],
+                ['archived', 'Archivados'],
+              ]}
+              value={archived ? 'archived' : 'active'}
+              onChange={(v) => {
+                setArchived(v === 'archived');
+                setSelected(null);
+              }}
+              label="Qué ver"
+            />
+          </div>
+          {list.isPending && <Loading className="p-4" />}
+          {list.error && <Alert className="m-3">{list.error.message}</Alert>}
+          {list.data?.length === 0 && (
+            <p className="p-4 text-sm text-muted-foreground">{archived ? 'No hay cuestionarios archivados.' : 'No hay cuestionarios.'}</p>
+          )}
+          <ul className="divide-y lg:max-h-[calc(100dvh-18rem)] lg:overflow-y-auto">
             {list.data?.map((p) => (
               <li key={p.id}>
                 <button
@@ -176,18 +191,31 @@ function TemplatesManager() {
                     setSelected(p.id);
                     setNotice(null);
                   }}
-                  className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition-colors ${selected === p.id ? 'bg-secondary font-semibold text-secondary-foreground' : 'hover:bg-muted'}`}
+                  className={cn(
+                    'flex w-full items-center gap-3 border-l-2 px-4 py-3 text-left text-sm transition-colors',
+                    selected === p.id ? 'border-primary bg-secondary' : 'border-transparent hover:bg-muted/60',
+                  )}
                 >
-                  <span className="block truncate">{p.name}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {p.isPlatform ? 'De la plataforma' : `Versión ${p.version} · ${QUESTIONNAIRE_STATUS_LABELS[p.status].toLowerCase()}`} ·{' '}
-                    {p.clientCount === 1 ? '1 cliente' : `${p.clientCount} clientes`}
+                  <span
+                    className={cn(
+                      'grid size-9 shrink-0 place-items-center rounded-lg',
+                      selected === p.id ? 'bg-card text-primary' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    <ClipboardCheck className="size-4" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn('block truncate font-medium', selected === p.id && 'text-secondary-foreground')}>{p.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {p.isPlatform ? 'De la plataforma' : `Versión ${p.version} · ${QUESTIONNAIRE_STATUS_LABELS[p.status].toLowerCase()}`} ·{' '}
+                      {p.clientCount === 1 ? '1 cliente' : `${p.clientCount} clientes`}
+                    </span>
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
 
         <div className="min-w-0 space-y-4">
           {!selected && (
@@ -201,9 +229,10 @@ function TemplatesManager() {
           {shown.error && <Alert>{shown.error.message}</Alert>}
           {t && (
             <>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-2xl font-bold tracking-tight">{t.name}</h2>
+              <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">Cuestionario</p>
+                  <h2 className="text-xl font-semibold tracking-tight">{t.name}</h2>
                   <p className="text-sm text-muted-foreground">
                     {t.isPlatform ? 'Cuestionario de la plataforma' : `Versión ${t.version}`}
                     {t.publishedAt && ` · publicado el ${formatDate(t.publishedAt)}`}
@@ -262,19 +291,20 @@ function TemplatesManager() {
                   </div>
                 )}
               </div>
-              {t.status === 'draft' && <Badge tone="accent">Borrador: tus clientes todavía no lo reciben</Badge>}
-              <ol className="space-y-2">
+              {t.status === 'draft' && <Badge tone="warning">Borrador: tus clientes todavía no lo reciben</Badge>}
+              <ol className="divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
                 {t.questions.map((q, i) => (
-                  <li key={q.id} className="rounded-md border bg-card px-3 py-2">
-                    <p>
-                      {i + 1}. {q.prompt}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {QUESTION_TYPE_LABELS[q.questionType]}
-                      {q.questionType === 'scale' && ` del ${q.scaleMin} al ${q.scaleMax}`}
-                      {q.options && `: ${q.options.join(', ')}`}
-                      {q.isRequired ? ' · obligatoria' : ' · opcional'}
-                    </p>
+                  <li key={q.id} className="flex gap-3 px-4 py-3">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-primary">{i + 1}</span>
+                    <div className="min-w-0">
+                      <p className="font-medium">{q.prompt}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {QUESTION_TYPE_LABELS[q.questionType]}
+                        {q.questionType === 'scale' && ` del ${q.scaleMin} al ${q.scaleMax}`}
+                        {q.options && `: ${q.options.join(', ')}`}
+                        {q.isRequired ? ' · obligatoria' : ' · opcional'}
+                      </p>
+                    </div>
                   </li>
                 ))}
               </ol>

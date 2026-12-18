@@ -31,6 +31,7 @@ import { zodFieldErrors } from '@/lib/zod-errors';
 import { ArrowLeft, Dumbbell, ImageIcon, PlayCircle, Search } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { Loading } from '@/components/loading';
+import { DataPanel, PanelFooter, PanelToolbar, SearchField } from '@/components/data-panel';
 
 export function muscleLine(e: Pick<Exercise, 'primaryMuscleGroup' | 'secondaryMuscleGroups'>): string {
   return [e.primaryMuscleGroup?.name, ...e.secondaryMuscleGroups.map((m) => m.name)].filter(Boolean).join(', ');
@@ -72,83 +73,101 @@ export function ExercisesPage() {
         description="La biblioteca de la plataforma y los ejercicios propios de tu equipo, con imágenes y videos."
         actions={manage && <Button onClick={() => setView({ kind: 'form', exercise: null })}>Nuevo ejercicio</Button>}
       />
-      <div className="grid gap-3 rounded-xl border bg-card p-3 shadow-sm sm:grid-cols-[1fr_12rem_12rem]">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input aria-label="Buscar" placeholder="Buscar por nombre…" className="pl-10" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <Select aria-label="Músculo" value={muscle} onChange={(e) => setMuscle(e.target.value)}>
-          <option value="">Todos los músculos</option>
-          {(muscles.data ?? []).map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </Select>
-        <Select aria-label="Origen" value={scope} onChange={(e) => setScope(e.target.value as 'all' | 'own')}>
-          <option value="all">Todos</option>
-          <option value="own">Solo los propios</option>
-        </Select>
-      </div>
-      {manage && (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} />
-          Mostrar los archivados
-        </label>
-      )}
+      <DataPanel label="Ejercicios">
+        <PanelToolbar>
+          <SearchField value={q} onChange={setQ} placeholder="Buscar por nombre…" label="Buscar ejercicios" />
+          <Select aria-label="Músculo" className="h-10 sm:w-48" value={muscle} onChange={(e) => setMuscle(e.target.value)}>
+            <option value="">Todos los músculos</option>
+            {(muscles.data ?? []).map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Origen" className="h-10 sm:w-44" value={scope} onChange={(e) => setScope(e.target.value as 'all' | 'own')}>
+            <option value="all">Todos</option>
+            <option value="own">Solo los propios</option>
+          </Select>
+          {manage && (
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <input type="checkbox" className="size-4 accent-primary" checked={inactive} onChange={(e) => setInactive(e.target.checked)} />
+              Ver archivados
+            </label>
+          )}
+        </PanelToolbar>
 
-      {list.error && <Alert>{list.error.message}</Alert>}
-      {list.isPending && <Loading />}
-      {list.data && items.length === 0 && <EmptyState icon={Dumbbell} title="Sin resultados" description="No hay ejercicios con esos filtros. Probá con otra palabra o con todos los músculos." />}
-      {items.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {items.map((e) => {
-            const video = e.media.some((m) => m.kind === 'video');
-            const image = e.media.some((m) => m.kind === 'image');
-            return (
-              <li key={e.id}>
-                <button
-                  type="button"
-                  className="flex h-full w-full flex-col gap-3 rounded-xl border bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
-                  onClick={() => setView({ kind: 'detail', id: e.id })}
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-secondary text-primary">
-                      <Dumbbell className="size-6" aria-hidden />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-display text-lg font-bold leading-snug">{e.name}</p>
-                      <p className="text-sm text-muted-foreground">{[muscleLine(e), e.equipment].filter(Boolean).join(' · ') || 'Sin músculos indicados'}</p>
-                    </div>
-                  </div>
-                  <div className="mt-auto flex flex-wrap items-center gap-1">
-                    {e.difficulty && <Badge>{EXERCISE_DIFFICULTIES[e.difficulty]}</Badge>}
-                    {!e.isPlatform && <Badge tone="primary">Propio</Badge>}
-                    {!e.isActive && <Badge>Archivado</Badge>}
-                    {video && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-attention-soft px-2 py-0.5 text-xs font-semibold">
-                        <PlayCircle className="size-3.5" aria-hidden />
-                        Video
-                      </span>
-                    )}
-                    {image && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-soft-foreground">
-                        <ImageIcon className="size-3.5" aria-hidden />
-                        Imagen
-                      </span>
-                    )}
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {list.hasNextPage && (
-        <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
-          {list.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
-        </Button>
-      )}
+        <div className="p-3 sm:p-4">
+          {list.error && <Alert>{list.error.message}</Alert>}
+          {list.isPending && <Loading />}
+          {list.data && items.length === 0 && (
+            <EmptyState
+              className="border-0 shadow-none"
+              icon={Dumbbell}
+              title="Sin resultados"
+              description="No hay ejercicios con esos filtros. Probá con otra palabra o con todos los músculos."
+            />
+          )}
+          {items.length > 0 && (
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {items.map((e) => {
+                const video = e.media.some((m) => m.kind === 'video');
+                const image = e.media.some((m) => m.kind === 'image');
+                return (
+                  <li key={e.id}>
+                    <button
+                      type="button"
+                      className="flex h-full w-full flex-col gap-3 rounded-xl border bg-card p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+                      onClick={() => setView({ kind: 'detail', id: e.id })}
+                    >
+                      <div className="flex items-start gap-3">
+                        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
+                          <Dumbbell className="size-5" aria-hidden />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold leading-snug">{e.name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {[muscleLine(e), e.equipment].filter(Boolean).join(' · ') || 'Sin músculos indicados'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-auto flex flex-wrap items-center gap-1">
+                        {e.difficulty && <Badge>{EXERCISE_DIFFICULTIES[e.difficulty]}</Badge>}
+                        {!e.isPlatform && <Badge tone="primary">Propio</Badge>}
+                        {!e.isActive && <Badge>Archivado</Badge>}
+                        {video && (
+                          <Badge tone="danger">
+                            <PlayCircle className="size-3.5" aria-hidden />
+                            Video
+                          </Badge>
+                        )}
+                        {image && (
+                          <Badge tone="info">
+                            <ImageIcon className="size-3.5" aria-hidden />
+                            Imagen
+                          </Badge>
+                        )}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        {items.length > 0 && (
+          <PanelFooter>
+            <span>
+              {items.length === 1 ? '1 ejercicio' : `${items.length} ejercicios`}
+              {list.hasNextPage ? ' mostrados' : ''}
+            </span>
+            {list.hasNextPage && (
+              <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
+                {list.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
+              </Button>
+            )}
+          </PanelFooter>
+        )}
+      </DataPanel>
     </div>
   );
 }
@@ -249,7 +268,11 @@ function ExerciseDetail({
             <CardTitle>Instrucciones</CardTitle>
           </CardHeader>
           <CardContent>
-            {e.instructions ? <p className="whitespace-pre-line text-sm">{e.instructions}</p> : <p className="text-sm text-muted-foreground">Sin instrucciones.</p>}
+            {e.instructions ? (
+              <p className="whitespace-pre-line text-sm">{e.instructions}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">Sin instrucciones.</p>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -323,7 +346,14 @@ function AddMedia({ exercise, onSaved }: { exercise: Exercise; onSaved: (e: Exer
       </FormField>
       <FormField id="media-url" label="Enlace de YouTube" error={errors.url}>
         <div className="flex gap-2">
-          <Input id="media-url" inputMode="url" placeholder="https://youtu.be/…" value={url} onChange={(e) => setUrl(e.target.value)} aria-invalid={!!errors.url} />
+          <Input
+            id="media-url"
+            inputMode="url"
+            placeholder="https://youtu.be/…"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            aria-invalid={!!errors.url}
+          />
           <Button
             variant="outline"
             disabled={video.isPending || !url.trim()}
@@ -393,7 +423,10 @@ function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone:
   const groups: MuscleGroup[] = muscles.data ?? [];
   return (
     <div className="space-y-6">
-      <PageHeader title={exercise ? `Editar ${exercise.name}` : 'Nuevo ejercicio'} description="Solo lo ve tu equipo. Las imágenes y videos se agregan después de guardarlo." />
+      <PageHeader
+        title={exercise ? `Editar ${exercise.name}` : 'Nuevo ejercicio'}
+        description="Solo lo ve tu equipo. Las imágenes y videos se agregan después de guardarlo."
+      />
       {save.error && Object.keys(errors).length === 0 && <Alert>{save.error.message}</Alert>}
       <Card>
         <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
@@ -401,7 +434,12 @@ function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone:
             <Input id="ex-name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} aria-invalid={!!errors.name} />
           </FormField>
           <FormField id="ex-equipment" label="Equipo (opcional)" error={errors.equipment}>
-            <Input id="ex-equipment" placeholder="Mancuernas, banda, peso corporal…" value={v.equipment} onChange={(e) => setV({ ...v, equipment: e.target.value })} />
+            <Input
+              id="ex-equipment"
+              placeholder="Mancuernas, banda, peso corporal…"
+              value={v.equipment}
+              onChange={(e) => setV({ ...v, equipment: e.target.value })}
+            />
           </FormField>
           <FormField id="ex-primary" label="Músculo principal" error={errors.primaryMuscleGroupId}>
             <Select id="ex-primary" value={v.primaryMuscleGroupId} onChange={(e) => setV({ ...v, primaryMuscleGroupId: e.target.value })}>
