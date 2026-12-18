@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Activity, Check } from 'lucide-react';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -63,12 +64,12 @@ export function SignupPage() {
     const url = signup.data.loginUrl;
     return (
       <PlatformLayout>
-        <h1 className="text-xl font-bold">Tu organización está lista</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <h1 className="font-display text-3xl font-extrabold tracking-tight">Tu organización está lista</h1>
+        <p className="mt-2 text-muted-foreground">
           Te enviamos un correo para confirmar tu dirección.
         </p>
         <p className="mt-4 text-sm">Tu equipo y tus clientes entran por esta dirección. Guardala:</p>
-        <p className="mt-1 break-all rounded-md bg-muted px-3 py-2 font-mono text-sm">{url}</p>
+        <p className="mt-1 break-all rounded-xl bg-secondary px-3 py-2.5 font-mono font-semibold text-secondary-foreground text-sm">{url}</p>
         <Button className="mt-6 w-full" onClick={() => window.location.assign(`${url}/ingresar`)}>
           Ir a ingresar
         </Button>
@@ -78,9 +79,9 @@ export function SignupPage() {
 
   return (
     <PlatformLayout>
-      <h1 className="text-xl font-bold">Creá el espacio de tu consulta</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Con estos datos queda lista la dirección para tu equipo y tus clientes.</p>
-      <form className="mt-6 space-y-4" noValidate onSubmit={form.handleSubmit((v) => signup.mutate(v))}>
+      <h1 className="font-display text-3xl font-extrabold tracking-tight">Creá el espacio de tu consulta</h1>
+      <p className="mt-2 text-muted-foreground">Con estos datos queda lista la dirección para tu equipo y tus clientes.</p>
+      <form className="mt-7 space-y-4" noValidate onSubmit={form.handleSubmit((v) => signup.mutate(v))}>
         {signup.error && !Object.keys(fieldErrorsOf(signup.error)).length && <Alert>{signup.error.message}</Alert>}
         <FormField id="organizationName" label="Nombre de la consulta o clínica" error={errors.organizationName?.message}>
           <Input id="organizationName" autoComplete="organization" aria-invalid={!!errors.organizationName} {...form.register('organizationName')} />
@@ -126,13 +127,41 @@ export function SignupPage() {
   );
 }
 
+const SELLING_POINTS = [
+  'Expediente, mediciones y cálculos de cada cliente',
+  'Planes alimenticios y rutinas con versiones',
+  'App del cliente para marcar su día y ver su avance',
+  'Citas, recordatorios, cuestionario semanal y chat',
+];
+
+/** Marco del registro: lo que ofrece la plataforma a la izquierda y el formulario al lado (D138). */
 function PlatformLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-muted px-4 py-10">
-      <div className="w-full max-w-md space-y-6">
-        <p className="text-center text-lg font-semibold">Sistema Nutricional</p>
-        <div className="rounded-lg border bg-card p-6 shadow-sm">{children}</div>
-      </div>
-    </main>
+    <div className="flex min-h-dvh flex-col bg-background lg:flex-row">
+      <aside className="relative overflow-hidden bg-ink px-6 py-6 text-ink-foreground lg:flex lg:w-[46%] lg:flex-col lg:gap-10 lg:p-12">
+        <div className="flex items-center gap-3">
+          <div className="grid size-10 place-items-center rounded-xl bg-accent text-accent-foreground">
+            <Activity className="size-5" strokeWidth={2.6} aria-hidden />
+          </div>
+          <p className="font-display text-lg font-extrabold">Sistema Nutricional</p>
+        </div>
+        <div className="hidden space-y-8 lg:block">
+          <p className="max-w-md font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-balance">Tu consulta completa, en una sola app.</p>
+          <ul className="space-y-3">
+            {SELLING_POINTS.map((point) => (
+              <li key={point} className="flex items-start gap-3 text-ink-muted">
+                <span className="mt-0.5 grid size-6 flex-none place-items-center rounded-full bg-accent text-accent-foreground">
+                  <Check className="size-3.5" strokeWidth={3} aria-hidden />
+                </span>
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+      <main className="flex flex-1 items-start justify-center px-4 py-8 sm:py-12 lg:items-center lg:px-8">
+        <div className="w-full max-w-md">{children}</div>
+      </main>
+    </div>
   );
 }
