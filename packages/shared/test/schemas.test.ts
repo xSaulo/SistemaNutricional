@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { brandingInputSchema } from '../src/schemas/branding';
 import { clientCreateSchema, clientListQuerySchema } from '../src/schemas/clients';
 import { customFieldInputSchema, validateCustomFields } from '../src/schemas/custom-fields';
-import { slugSchema, suggestSlug } from '../src/schemas/signup';
+import { slugSchema, suggestSlug } from '../src/schemas/slug';
 
 describe('dirección de la organización', () => {
   it('sugiere una dirección limpia a partir del nombre', () => {

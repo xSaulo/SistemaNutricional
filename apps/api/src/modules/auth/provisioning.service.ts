@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { organizationAccess, slugSchema } from '@sn/shared';
 import { z } from 'zod';
 import { isUniqueViolation } from '../../common/http/db-errors';
+import { ENV, Env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
 import { AuditService } from '../audit/audit.service';
 import { IamService } from '../iam/iam.service';
@@ -29,6 +30,7 @@ export type ProvisionInput = z.input<typeof provisionInputSchema>;
 @Injectable()
 export class ProvisioningService {
   constructor(
+    @Inject(ENV) private readonly env: Env,
     private readonly db: DatabaseService,
     private readonly organizations: OrganizationsService,
     private readonly iam: IamService,
@@ -48,6 +50,10 @@ export class ProvisioningService {
       .asSystem(async () => {
         const existing = await this.organizations.findBySlug(input.slug);
         if (existing && existing.name !== input.name) throw new Error(`La dirección ${input.slug} ya es de ${existing.name}.`);
+        // Una instalación independiente (opción B) tiene una sola organización.
+        if (!existing && this.env.DEPLOYMENT_MODE === 'standalone' && (await this.organizations.listForProvider()).length > 0) {
+          throw new Error('Esta instalación ya tiene su organización.');
+        }
         const org = existing ?? (await this.organizations.createOrganization({ slug: input.slug, name: input.name }));
         if (!existing) {
           await this.iam.createBaseRoles(org.id);

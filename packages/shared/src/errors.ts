@@ -14,7 +14,6 @@ export const ERROR_CODES = {
   NOT_FOUND: 'not_found',
   CONFLICT: 'conflict',
   PLAN_LIMIT_REACHED: 'plan_limit_reached',
-  SIGNUP_CLOSED: 'signup_closed',
   AI_UNAVAILABLE: 'ai_unavailable',
   AI_FAILED: 'ai_failed',
   INTERNAL: 'internal_error',

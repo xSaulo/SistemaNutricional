@@ -41,9 +41,7 @@ Cuentas de la demostración (contraseña `Demo12345!`):
 | `nutri@demo.test` | Nutricionista |
 | `cliente@demo.test` | Cliente (portal) |
 
-Para probar el registro de una organización nueva (queda activa, sin prueba ni plan), abrí <http://localhost:5173> (la dirección de la plataforma, sin subdominio). La organización nueva queda en `http://<dirección>.localhost:5173`.
-
-Para montar una clínica como proveedor, sin pasar por el registro:
+No hay registro público (D142): <http://localhost:5173>, la dirección de la plataforma, solo muestra un mensaje. Cada clínica la monta el proveedor; queda activa, sin prueba ni plan, en `http://<dirección>.localhost:5173`:
 
 ```bash
 pnpm --filter @sn/api plataforma crear --direccion clinica-x --nombre "Clínica X" \
@@ -53,7 +51,7 @@ pnpm --filter @sn/api plataforma suspender --direccion clinica-x --motivo "Pidi�
 pnpm --filter @sn/api plataforma reactivar --direccion clinica-x
 ```
 
-Los correos (bienvenida, invitaciones, recuperar contraseña) llegan a Mailpit: <http://localhost:8025>. Los logos subidos se guardan en `apps/api/storage/` (no va al repositorio).
+Los correos (invitaciones, recuperar contraseña) llegan a Mailpit: <http://localhost:8025>. Los logos subidos se guardan en `apps/api/storage/` (no va al repositorio).
 
 ## Pruebas
 

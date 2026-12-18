@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { newPasswordSchema } from './auth';
 
 /** Subdominios que no puede usar una organización. */
 export const RESERVED_SLUGS = [
@@ -29,39 +28,11 @@ export function suggestSlug(name: string): string {
     .replace(/-+$/g, '');
 }
 
-const personName = (label: string) =>
-  z.string({ error: `Escribí ${label}.` }).trim().min(1, { error: `Escribí ${label}.` }).max(80, { error: 'Es demasiado largo.' });
-
-export const signupSchema = z.object({
-  organizationName: z
-    .string({ error: 'Escribí el nombre de tu consultorio o empresa.' })
-    .trim()
-    .min(2, { error: 'Escribí el nombre de tu consultorio o empresa.' })
-    .max(120, { error: 'El nombre es demasiado largo.' }),
-  slug: slugSchema,
-  firstName: personName('tu nombre'),
-  lastName: personName('tus apellidos'),
-  email: z.string({ error: 'Escribí tu correo.' }).trim().toLowerCase().pipe(z.email({ error: 'El correo no es válido.' })),
-  password: newPasswordSchema,
-});
-export type SignupInput = z.infer<typeof signupSchema>;
-
-export interface SignupResult {
-  organization: { id: string; slug: string; name: string };
-  /** Dirección de ingreso de la organización nueva. */
-  loginUrl: string;
-}
-
-export interface SlugAvailability {
-  slug: string;
-  available: boolean;
-  reason?: string;
-}
-
-/** Qué mostrar en una dirección sin organización: el registro de la plataforma o un aviso. */
+/**
+ * Qué mostrar en una dirección sin organización. No hay registro público
+ * (D142): cada organización la monta el proveedor.
+ */
 export interface PlatformInfo {
   /** La dirección es la de la plataforma (no la de una organización). */
   isPlatformHost: boolean;
-  /** Se pueden registrar organizaciones nuevas desde aquí. */
-  signupOpen: boolean;
 }
