@@ -39,8 +39,9 @@ export interface ClientsReportFilters {
   days: number;
 }
 
-export function useClientsReport(f: ClientsReportFilters) {
+export function useClientsReport(f: ClientsReportFilters, enabled = true) {
   return useInfiniteQuery({
+    enabled,
     queryKey: ['reports', 'clients', f],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => {

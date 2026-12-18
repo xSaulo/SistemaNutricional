@@ -20,7 +20,7 @@ export function PortalMorePage() {
   const navigate = useNavigate();
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Más</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">Más</h1>
       <Card className="overflow-hidden">
         <ul className="divide-y">
           {LINKS.map((l) => (
