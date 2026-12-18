@@ -83,7 +83,7 @@ export function ProgressRing({ value, size = 96, className }: { value: number | 
           strokeDashoffset={c - (c * pct) / 100}
         />
       </svg>
-      <span className="absolute inset-0 grid place-items-center font-display text-2xl font-extrabold tabular-nums">
+      <span className="absolute inset-0 grid place-items-center font-display text-2xl font-bold tabular-nums">
         {value === null ? '—' : `${formatNumber(value, 0)}%`}
       </span>
     </div>
@@ -101,7 +101,7 @@ function DaySummary({ day }: { day: ChecklistDay }) {
       `${formatNumber(s.waterMl / 1000, 2)} ${s.waterGoalMl > 0 ? `de ${formatNumber(s.waterGoalMl / 1000, 1)} ` : ''}litros de agua`,
   ].filter(Boolean) as string[];
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-primary p-5 text-primary-foreground" aria-label="Cumplimiento del día">
+    <section className="relative overflow-hidden rounded-xl bg-primary p-5 text-primary-foreground" aria-label="Cumplimiento del día">
       <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-accent/25 blur-2xl" />
       <div className="relative flex items-center gap-5">
         <ProgressRing value={s.scorePct} />

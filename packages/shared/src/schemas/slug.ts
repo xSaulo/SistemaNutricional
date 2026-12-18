@@ -30,7 +30,7 @@ export function suggestSlug(name: string): string {
 
 /**
  * Qué mostrar en una dirección sin organización. No hay registro público
- * (D141): cada organización la monta el proveedor.
+ * (D142): cada organización la monta el proveedor.
  */
 export interface PlatformInfo {
   /** La dirección es la de la plataforma (no la de una organización). */

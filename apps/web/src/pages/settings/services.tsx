@@ -131,7 +131,7 @@ export function ServicesSettingsPage() {
                       <CalendarClock className="size-6" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1 space-y-1">
-                      <p className="font-display text-lg font-extrabold">{s.name}</p>
+                      <p className="font-display text-lg font-bold">{s.name}</p>
                       <div className="flex flex-wrap gap-2 text-xs font-semibold">
                         <span className="rounded-full bg-muted px-3 py-1">{s.durationMin ?? 60} min</span>
                         {s.price !== null && <span className="rounded-full bg-accent-soft px-3 py-1 text-accent-soft-foreground">{formatMoney(Number(s.price), s.currency ?? 'CRC')}</span>}

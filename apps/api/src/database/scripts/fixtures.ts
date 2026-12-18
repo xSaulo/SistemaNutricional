@@ -18,7 +18,7 @@ export interface PersonInput {
  * Crea (o reutiliza) una organización activa con su dueño, un profesional
  * opcional y un cliente con acceso al portal. Lo usan los datos de demostración
  * y las pruebas, con contraseñas ya puestas. Las clínicas reales las monta el
- * proveedor con `ProvisioningService` (D140); no hay registro público (D141).
+ * proveedor con `ProvisioningService` (D140); no hay registro público (D142).
  */
 export async function provisionOrganization(
   app: INestApplicationContext,

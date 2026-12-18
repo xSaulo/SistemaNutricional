@@ -18,7 +18,7 @@ export async function login(app: INestApplication, slug: string, email: string, 
 
 /**
  * Monta una organización activa como lo haría el proveedor (ya no hay registro
- * público, D141) y devuelve la sesión de su dueña, `${slug}@prueba.test`.
+ * público, D142) y devuelve la sesión de su dueña, `${slug}@prueba.test`.
  */
 export async function newOrganization(app: INestApplication, slug: string, email = `${slug}@prueba.test`, password = PASSWORD): Promise<Browser> {
   await provisionOrganization(app, { slug, name: `Clínica ${slug}`, owner: { email, firstName: 'Ana', lastName: 'Duarte', password } });

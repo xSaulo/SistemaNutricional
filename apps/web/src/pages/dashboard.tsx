@@ -53,12 +53,12 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-3xl bg-primary p-6 text-primary-foreground sm:p-8">
+      <section className="relative overflow-hidden rounded-xl bg-primary p-6 text-primary-foreground sm:p-8">
         <PulseLine />
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-xl">
             <p className="text-sm font-medium text-primary-foreground/80 first-letter:uppercase">{today}</p>
-            <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">Hola, {session.user.firstName}</h1>
+            <h1 className="mt-1 text-3xl font-bold sm:text-4xl">Hola, {session.user.firstName}</h1>
             <p className="mt-2 text-lg text-primary-foreground/90">{pendingText}</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -249,7 +249,7 @@ function Stat({ label, value, icon: Icon, to, tone }: { label: string; value: st
         </span>
         <ArrowUpRight aria-hidden className="size-4 text-muted-foreground transition-colors group-hover:text-primary" />
       </div>
-      <p className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:mt-4 sm:text-4xl">{value}</p>
+      <p className="mt-3 font-display text-3xl font-bold tracking-tight sm:mt-4 sm:text-4xl">{value}</p>
       <p className="text-sm text-muted-foreground">{label}</p>
     </Link>
   );
@@ -277,7 +277,7 @@ function AdherenceStat({ value }: { value: number | null }) {
         />
       </svg>
       <div>
-        <p className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{value == null ? '—' : `${value} %`}</p>
+        <p className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{value == null ? '—' : `${value} %`}</p>
         <p className="text-sm text-ink-muted">Cumplimiento promedio, 7 días</p>
       </div>
     </Link>

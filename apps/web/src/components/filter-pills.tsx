@@ -25,7 +25,7 @@ export function FilterPills<T extends string>({
           onClick={() => onChange(v)}
           className={cn(
             'min-h-10 shrink-0 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            value === v ? 'border-ink bg-ink text-ink-foreground' : 'bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground',
+            value === v ? 'border-primary/30 bg-secondary text-secondary-foreground' : 'bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground',
           )}
         >
           {text}

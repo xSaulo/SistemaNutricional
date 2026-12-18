@@ -208,7 +208,7 @@ export function PortalAppointmentsPage() {
 
   const header = (
     <div>
-      <h1 className="text-3xl font-extrabold tracking-tight">Citas</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Citas</h1>
       <p className="text-sm text-muted-foreground">Tus citas con el equipo y los espacios libres para pedir una.</p>
     </div>
   );

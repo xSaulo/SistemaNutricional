@@ -9,7 +9,7 @@ export function Initials({ name, className }: { name: string; className?: string
     .map((w) => w[0]!.toUpperCase())
     .join('');
   return (
-    <span aria-hidden className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary font-display font-extrabold text-secondary-foreground', className)}>
+    <span aria-hidden className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary font-display font-bold text-secondary-foreground', className)}>
       {initials}
     </span>
   );

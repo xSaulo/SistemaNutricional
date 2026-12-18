@@ -45,7 +45,7 @@ async function withPlan<T>(app: INestApplication, orgId: string, code: string, r
   }
 }
 
-describe('Sin registro público (D141)', () => {
+describe('Sin registro público (D142)', () => {
   let app: INestApplication;
   beforeAll(async () => {
     app = await createTestApp();

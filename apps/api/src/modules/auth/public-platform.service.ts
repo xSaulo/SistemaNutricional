@@ -8,7 +8,7 @@ import { UsersService } from './users.service';
 
 /**
  * Lo público de la plataforma fuera de una organización. No hay registro
- * público (D141): cada organización la monta el proveedor con la herramienta
+ * público (D142): cada organización la monta el proveedor con la herramienta
  * `plataforma` (D140).
  */
 @Injectable()
@@ -33,7 +33,7 @@ export class PublicPlatformService {
     return { isPlatformHost: (hostname ?? '').toLowerCase() === platformHost };
   }
 
-  /** Confirma el correo con un enlace de confirmación que todavía no venció (de los registros anteriores a D141). */
+  /** Confirma el correo con un enlace de confirmación que todavía no venció (de los registros anteriores a D142). */
   async verifyEmail(token: string): Promise<boolean> {
     return this.db.asSystem(async () => {
       const owner = await this.authTokens.consume(token, 'email_verification');

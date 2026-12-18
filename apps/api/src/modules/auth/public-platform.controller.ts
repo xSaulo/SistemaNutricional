@@ -6,7 +6,7 @@ import { Public } from '../../common/auth/decorators';
 import { ApiError } from '../../common/http/api-error';
 import { PublicPlatformService } from './public-platform.service';
 
-/** Rutas públicas de la plataforma, fuera de una organización. Sin registro público (D141). */
+/** Rutas públicas de la plataforma, fuera de una organización. Sin registro público (D142). */
 @Controller()
 export class PublicPlatformController {
   constructor(private readonly platform: PublicPlatformService) {}

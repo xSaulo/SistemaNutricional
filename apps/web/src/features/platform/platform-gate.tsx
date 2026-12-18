@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { OrganizationNotFound } from '@/pages/organization-not-found';
 
 /**
- * Dirección sin organización. No hay registro público (D141): en la dirección
+ * Dirección sin organización. No hay registro público (D142): en la dirección
  * de la plataforma se explica cómo se entra; en cualquier otra, que no existe.
  */
 export function PlatformGate() {

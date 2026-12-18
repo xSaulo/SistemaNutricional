@@ -71,11 +71,11 @@ export function TeamPage() {
         {members.data?.map((m) => {
           const isMe = m.id === session.membership?.id;
           return (
-            <li key={m.id} className="flex flex-col gap-4 rounded-3xl border bg-card p-4 shadow-sm sm:p-5">
+            <li key={m.id} className="flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
               <div className="flex items-start gap-3">
               <Initials name={memberName(m)} className={cn('size-12 text-lg', m.status === 'active' ? 'bg-primary text-primary-foreground' : undefined)} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-lg font-extrabold">
+                <p className="truncate font-display text-lg font-bold">
                   {memberName(m)} {isMe && <span className="text-sm text-muted-foreground">(vos)</span>}
                 </p>
                 <p className="truncate text-sm text-muted-foreground">

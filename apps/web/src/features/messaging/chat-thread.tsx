@@ -65,7 +65,7 @@ export function ChatThread({
   }
 
   return (
-    <div className={cn('flex flex-col overflow-hidden rounded-3xl border bg-card shadow-sm', className)}>
+    <div className={cn('flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm', className)}>
       {header && <div className="border-b px-4 py-3">{header}</div>}
       <div className="max-h-[60vh] min-h-72 flex-1 space-y-3 overflow-y-auto bg-muted/40 p-4" aria-live="polite">
         {chat.status === 'loading' ? (
@@ -94,7 +94,7 @@ export function ChatThread({
                 <div
                   className={cn(
                     'max-w-[85%] whitespace-pre-wrap break-words px-4 py-2.5 text-sm leading-relaxed shadow-sm',
-                    m.mine ? 'rounded-3xl rounded-br-md bg-primary text-primary-foreground' : 'rounded-3xl rounded-bl-md border bg-card',
+                    m.mine ? 'rounded-xl rounded-br-md bg-primary text-primary-foreground' : 'rounded-xl rounded-bl-md border bg-card',
                   )}
                 >
                   {m.body}
@@ -126,7 +126,7 @@ export function ChatThread({
                 maxLength={MESSAGE_RULES.maxLength}
                 placeholder="Escribí un mensaje"
                 aria-label="Mensaje"
-                className="max-h-40 min-h-11 flex-1 resize-none rounded-3xl py-2.5"
+                className="max-h-40 min-h-11 flex-1 resize-none rounded-xl py-2.5"
                 rows={1}
                 disabled={chat.status !== 'ready'}
               />

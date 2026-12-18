@@ -41,7 +41,7 @@ Cuentas de la demostración (contraseña `Demo12345!`):
 | `nutri@demo.test` | Nutricionista |
 | `cliente@demo.test` | Cliente (portal) |
 
-No hay registro público (D141): <http://localhost:5173>, la dirección de la plataforma, solo muestra un mensaje. Cada clínica la monta el proveedor; queda activa, sin prueba ni plan, en `http://<dirección>.localhost:5173`:
+No hay registro público (D142): <http://localhost:5173>, la dirección de la plataforma, solo muestra un mensaje. Cada clínica la monta el proveedor; queda activa, sin prueba ni plan, en `http://<dirección>.localhost:5173`:
 
 ```bash
 pnpm --filter @sn/api plataforma crear --direccion clinica-x --nombre "Clínica X" \

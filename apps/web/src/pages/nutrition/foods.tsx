@@ -79,7 +79,7 @@ export function FoodsPage() {
       />
       {showGroups && <ExchangeValuesCard />}
 
-      <div className="grid gap-3 rounded-3xl border bg-card p-3 shadow-sm sm:grid-cols-[1fr_12rem_12rem]">
+      <div className="grid gap-3 rounded-xl border bg-card p-3 shadow-sm sm:grid-cols-[1fr_12rem_12rem]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input aria-label="Buscar" placeholder="Buscar por nombre…" className="pl-10" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -111,7 +111,7 @@ export function FoodsPage() {
         <>
         <ul className="space-y-3 md:hidden">
           {foods.map((f) => (
-            <li key={f.id} className="space-y-3 rounded-3xl border bg-card p-4 shadow-sm">
+            <li key={f.id} className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">
@@ -121,7 +121,7 @@ export function FoodsPage() {
                   <p className="text-sm text-muted-foreground">{groupLabel(f.groupCode)}</p>
                 </div>
                 <p className="shrink-0 text-right">
-                  <span className="font-display text-2xl font-extrabold">{f.kcal100g != null ? formatNumber(f.kcal100g, 0) : '—'}</span>
+                  <span className="font-display text-2xl font-bold">{f.kcal100g != null ? formatNumber(f.kcal100g, 0) : '—'}</span>
                   <span className="block text-xs text-muted-foreground">kcal / 100 g</span>
                 </p>
               </div>
@@ -150,7 +150,7 @@ export function FoodsPage() {
             </li>
           ))}
         </ul>
-        <div className="hidden overflow-x-auto rounded-3xl border bg-card shadow-sm md:block">
+        <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-sm md:block">
           <table className="w-full text-sm">
             <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
@@ -181,7 +181,7 @@ export function FoodsPage() {
                     </div>
                   </td>
                   <td className="px-3 py-3">{groupLabel(f.groupCode)}</td>
-                  <td className="px-3 py-3 text-right font-display text-base font-extrabold">{f.kcal100g != null ? formatNumber(f.kcal100g, 0) : '—'}</td>
+                  <td className="px-3 py-3 text-right font-display text-base font-bold">{f.kcal100g != null ? formatNumber(f.kcal100g, 0) : '—'}</td>
                   <td className="px-3 py-3 text-right">{f.protein100g != null ? formatNumber(f.protein100g) : '—'}</td>
                   <td className="px-3 py-3 text-right">{f.carbs100g != null ? formatNumber(f.carbs100g) : '—'}</td>
                   <td className="px-3 py-3 text-right">{f.fat100g != null ? formatNumber(f.fat100g) : '—'}</td>
