@@ -1,36 +1,57 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
-@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/bricolage-grotesque';
 
 /*
  * Colores del tema, iguales para todas las organizaciones (D137): la marca
  * solo es el nombre y el logo. Los componentes nunca usan colores fijos.
  */
 :root {
-  /* Diseño «Hoja y mango» (D136): verde hoja para confiar, mango solo para los logros. */
-  --background: #f5f7f4;
-  --foreground: #14201b;
+  /*
+   * Diseño «Pulso» (D138): violeta para las acciones, lima para los logros,
+   * coral para lo que pide atención y un menú oscuro.
+   */
+  --background: #f4f3fa;
+  --foreground: #12101f;
   --card: #ffffff;
-  --card-foreground: #14201b;
-  --muted: #eef2ef;
-  --muted-foreground: #56645d;
-  --border: #dde4df;
-  --input: #b9c6bf;
+  --card-foreground: #12101f;
+  --muted: #efedf6;
+  --muted-foreground: #5d5b73;
+  --border: #e6e4f0;
+  --input: #cfcbe0;
   --ring: var(--primary);
-  --primary: #0b6b57;
+  --primary: #5b3df5;
+  --primary-hover: #4a2ee0;
   --primary-foreground: #ffffff;
-  --secondary: #e6f2ee;
-  --secondary-foreground: #123b33;
-  --accent: #f0913a;
-  --accent-foreground: #14201b;
-  --destructive: #b42318;
+  --secondary: #eeeaff;
+  --secondary-foreground: #2a1499;
+  /* Lima: solo logros, lo activo del menú y acciones sobre fondo oscuro. */
+  --accent: #c6f24e;
+  --accent-foreground: #12101f;
+  --accent-soft: #eaf8c8;
+  --accent-soft-foreground: #3e5410;
+  /* Coral: alertas suaves y contadores. */
+  --attention: #ff7a59;
+  --attention-foreground: #12101f;
+  --attention-soft: #ffe6de;
+  --attention-soft-foreground: #9a2e12;
+  --success: #0b7f5e;
+  --warning-soft: #fff2c9;
+  --warning-soft-foreground: #6b4e00;
+  --destructive: #c42b1c;
   --destructive-foreground: #ffffff;
-  /* Menú lateral del panel: el color principal oscurecido, para que el texto blanco se lea. */
-  --sidebar: color-mix(in oklab, var(--primary) 45%, #0b1512);
+  /* Tinta: menú lateral, tarjetas oscuras y barra del portal. */
+  --ink: #12101f;
+  --ink-2: #1e1b33;
+  --ink-3: #2c2944;
+  --ink-foreground: #ffffff;
+  --ink-muted: #c9c6dd;
+  --ink-subtle: #8f8baa;
+  --sidebar: var(--ink);
   --sidebar-foreground: #ffffff;
-  --radius: 0.875rem;
+  --radius: 1rem;
   --font-brand: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-heading: 'Manrope Variable', var(--font-brand);
+  --font-heading: 'Bricolage Grotesque Variable', var(--font-brand);
 }
 
 @theme inline {
@@ -49,13 +70,31 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-foreground: var(--accent-soft-foreground);
+  --color-attention: var(--attention);
+  --color-attention-foreground: var(--attention-foreground);
+  --color-attention-soft: var(--attention-soft);
+  --color-attention-soft-foreground: var(--attention-soft-foreground);
+  --color-success: var(--success);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-xl: calc(var(--radius) + 4px);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
+  --radius-sm: calc(var(--radius) - 6px);
   --font-sans: var(--font-brand);
   --font-display: var(--font-heading);
 }
@@ -79,6 +118,6 @@
   h2,
   h3 {
     font-family: var(--font-heading);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
   }
 }
