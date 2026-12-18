@@ -26,11 +26,11 @@ export function PortalMorePage() {
           {LINKS.map((l) => (
             <li key={l.to}>
               <Link to={l.to} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
                   <l.icon aria-hidden className="size-5" strokeWidth={1.9} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{l.label}</span>
+                  <span className="block font-semibold">{l.label}</span>
                   <span className="block text-sm text-muted-foreground">{l.hint}</span>
                 </span>
                 <ChevronRight aria-hidden className="size-5 text-muted-foreground" />

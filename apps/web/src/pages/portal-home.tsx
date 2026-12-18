@@ -1,10 +1,10 @@
 import { addDaysIso } from '@sn/shared';
+import { ChevronRight, Flame } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
-import { Card, CardContent } from '@/components/ui/card';
 import { useCurrentSession } from '@/features/auth/require-session';
-import { ChecklistDayView, DayNav, ProgressBar } from '@/features/checklist/checklist-day';
+import { ChecklistDayView, DayNav } from '@/features/checklist/checklist-day';
 import { useChecklistActions, usePortalAdherence, usePortalDay } from '@/features/checklist/queries';
 import { formatNumber } from '@/lib/format';
 import { PendingQuestionnaireNotice } from './portal-questionnaire';
@@ -16,15 +16,17 @@ export function PortalHomePage() {
   const day = usePortalDay(date);
   const actions = useChecklistActions(date);
   const today = day.data?.today ?? '';
+  const todayText = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
   const week = usePortalAdherence(today ? addDaysIso(today, -6) : '', today, !!today);
 
   return (
     <div className="space-y-4">
       <div>
+        <p className="text-sm font-medium text-muted-foreground first-letter:uppercase">{todayText}</p>
         <h1 className="text-3xl font-extrabold tracking-tight">Hola, {session.user.firstName}</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Marcá lo que vas cumpliendo de tu plan.{' '}
-          <Link to="/portal/guias" className="text-primary hover:underline">
+          <Link to="/portal/guias" className="font-semibold text-primary hover:underline">
             ¿Cómo medir las porciones?
           </Link>
         </p>
@@ -32,15 +34,26 @@ export function PortalHomePage() {
       <PendingQuestionnaireNotice />
 
       {week.data && week.data.averagePct !== null && (
-        <Card>
-          <CardContent className="space-y-2 pt-6 text-sm">
-            <div className="flex items-baseline justify-between gap-2">
-              <p>Tus últimos días</p>
-              <p className="font-semibold tabular-nums">{formatNumber(week.data.averagePct, 0)} %</p>
+        <Link to="/portal/avance" className="flex items-center gap-4 rounded-2xl bg-ink p-4 text-ink-foreground transition-colors hover:bg-ink-2">
+          <Flame aria-hidden className="size-6 shrink-0 text-accent" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex items-baseline justify-between gap-2 text-sm">
+              <p className="font-semibold">Tus últimos 7 días</p>
+              <p className="font-display text-lg font-extrabold tabular-nums text-accent">{formatNumber(week.data.averagePct, 0)} %</p>
             </div>
-            <ProgressBar value={week.data.averagePct} max={100} label="Cumplimiento de los últimos días" />
-          </CardContent>
-        </Card>
+            <div
+              className="h-2 overflow-hidden rounded-full bg-ink-3"
+              role="progressbar"
+              aria-label="Cumplimiento de los últimos días"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={week.data.averagePct}
+            >
+              <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, week.data.averagePct)}%` }} />
+            </div>
+          </div>
+          <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-muted" />
+        </Link>
       )}
 
       {day.error && !day.data && <Alert>No pudimos cargar tu día. Probá de nuevo en un momento.</Alert>}

@@ -26,12 +26,12 @@ export function dayLabel(date: string, today: string): string {
 export function DayNav({ date, today, onChange, maxDate }: { date: string; today: string; onChange: (d: string) => void; maxDate?: string }) {
   const atMax = maxDate ? date >= maxDate : false;
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex items-center justify-between gap-2 rounded-2xl border bg-card p-1">
       <Button variant="ghost" size="icon" aria-label="Día anterior" onClick={() => onChange(addDaysIso(date, -1))}>
         <ChevronLeft className="size-5" />
       </Button>
       <div className="text-center">
-        <p className="font-medium first-letter:uppercase">{dayLabel(date, today)}</p>
+        <p className="font-display font-bold first-letter:uppercase">{dayLabel(date, today)}</p>
         {date !== today && (
           <button type="button" className="text-xs text-primary underline-offset-2 hover:underline" onClick={() => onChange(today)}>
             Volver a hoy
@@ -62,45 +62,64 @@ export function ProgressBar({ value, max, label }: { value: number; max: number;
   );
 }
 
+/** Anillo de avance (D138): lima sobre el color de fondo de la tarjeta. */
+export function ProgressRing({ value, size = 96, className }: { value: number | null; size?: number; className?: string }) {
+  const r = 40;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, value ?? 0));
+  return (
+    <div className={cn('relative shrink-0', className)} style={{ width: size, height: size }}>
+      <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
+        <circle cx="50" cy="50" r={r} fill="none" strokeWidth="12" className="stroke-current opacity-20" />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          strokeWidth="12"
+          strokeLinecap="round"
+          className="stroke-accent transition-[stroke-dashoffset] duration-500"
+          strokeDasharray={c}
+          strokeDashoffset={c - (c * pct) / 100}
+        />
+      </svg>
+      <span className="absolute inset-0 grid place-items-center font-display text-2xl font-extrabold tabular-nums">
+        {value === null ? '—' : `${formatNumber(value, 0)}%`}
+      </span>
+    </div>
+  );
+}
+
 function DaySummary({ day }: { day: ChecklistDay }) {
   const s = day.summary;
+  const lines = [
+    s.mealsPlanned > 0 && `${s.mealsDone} de ${s.mealsPlanned} comidas`,
+    s.supplementsPlanned > 0 && `${s.supplementsDone} de ${s.supplementsPlanned} suplementos`,
+    s.workoutsPlanned > 0 &&
+      `${Math.min(s.workoutsDone, s.workoutsPlanned)} de ${s.workoutsPlanned} ${s.workoutsPlanned === 1 ? 'entrenamiento' : 'entrenamientos'}`,
+    (s.waterGoalMl > 0 || s.waterMl > 0) &&
+      `${formatNumber(s.waterMl / 1000, 2)} ${s.waterGoalMl > 0 ? `de ${formatNumber(s.waterGoalMl / 1000, 1)} ` : ''}litros de agua`,
+  ].filter(Boolean) as string[];
   return (
-    <Card>
-      <CardContent className="flex items-center gap-4 pt-6">
-        <div className="text-center">
-          <p className="text-3xl font-semibold tabular-nums">{s.scorePct === null ? '—' : `${formatNumber(s.scorePct, 0)} %`}</p>
-          <p className="text-xs text-muted-foreground">cumplimiento</p>
+    <section className="relative overflow-hidden rounded-3xl bg-primary p-5 text-primary-foreground" aria-label="Cumplimiento del día">
+      <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-accent/25 blur-2xl" />
+      <div className="relative flex items-center gap-5">
+        <ProgressRing value={s.scorePct} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-primary-foreground/80">Cumplimiento del día</p>
+          <ul className="mt-1 space-y-0.5 text-sm font-semibold">
+            {lines.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
         </div>
-        <div className="min-w-0 flex-1 space-y-1 text-sm">
-          {s.mealsPlanned > 0 && (
-            <p>
-              {s.mealsDone} de {s.mealsPlanned} comidas
-            </p>
-          )}
-          {s.supplementsPlanned > 0 && (
-            <p>
-              {s.supplementsDone} de {s.supplementsPlanned} suplementos
-            </p>
-          )}
-          {s.workoutsPlanned > 0 && (
-            <p>
-              {Math.min(s.workoutsDone, s.workoutsPlanned)} de {s.workoutsPlanned} {s.workoutsPlanned === 1 ? 'entrenamiento' : 'entrenamientos'}
-            </p>
-          )}
-          {(s.waterGoalMl > 0 || s.waterMl > 0) && (
-            <p>
-              {formatNumber(s.waterMl / 1000, 2)} {s.waterGoalMl > 0 ? `de ${formatNumber(s.waterGoalMl / 1000, 1)} ` : ''}litros de agua
-            </p>
-          )}
-          <ProgressBar value={s.scorePct ?? 0} max={100} label="Cumplimiento del día" />
-        </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
 function StatusBadge({ status }: { status: 'done' | 'skipped' }) {
-  return status === 'done' ? <Badge tone="primary">Cumplido</Badge> : <Badge>No lo cumplí</Badge>;
+  return status === 'done' ? <Badge tone="success">Cumplido</Badge> : <Badge>No lo cumplí</Badge>;
 }
 
 function MealCard({
@@ -126,10 +145,23 @@ function MealCard({
   const visibleOptions = chosen ? [chosen] : meal.options;
 
   return (
-    <Card className={cn(meal.entry?.status === 'done' && 'border-primary/40')}>
+    <Card className={cn(meal.entry?.status === 'done' && 'border-accent bg-accent-soft/40')}>
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
+          <span
+            aria-hidden
+            className={cn(
+              'grid size-10 shrink-0 place-items-center rounded-full border-2',
+              meal.entry?.status === 'done'
+                ? 'border-transparent bg-accent text-accent-foreground'
+                : meal.entry?.status === 'skipped'
+                  ? 'border-transparent bg-muted text-muted-foreground'
+                  : 'border-input text-transparent',
+            )}
+          >
+            {meal.entry?.status === 'skipped' ? <X className="size-5" strokeWidth={2.5} /> : <Check className="size-5" strokeWidth={3} />}
+          </span>
+          <div className="min-w-0 flex-1">
             <CardTitle className="text-base">{meal.name}</CardTitle>
             <p className="text-xs text-muted-foreground">
               {[meal.scheduledTime, MEAL_TYPES[meal.mealType]?.label !== meal.name ? MEAL_TYPES[meal.mealType]?.label : null].filter(Boolean).join(' · ')}
@@ -143,7 +175,7 @@ function MealCard({
         {visibleOptions.length > 0 && (
           <ul className="space-y-2">
             {visibleOptions.map((o) => (
-              <li key={o.id} className="rounded-md bg-muted/60 px-3 py-2">
+              <li key={o.id} className="rounded-xl bg-muted/70 px-3 py-2">
                 {meal.options.length > 1 && <p className="font-medium">{o.label}</p>}
                 <p className="text-muted-foreground">{o.items.map(itemLabel).join(', ') || 'Sin alimentos indicados'}</p>
               </li>
@@ -242,13 +274,43 @@ function SupplementRow({
   );
 }
 
+/** Un vaso por cada paso de agua hasta la meta; se llenan al registrar. */
+function WaterGlasses({ totalMl, goalMl }: { totalMl: number; goalMl: number }) {
+  const count = Math.min(16, Math.max(1, Math.round(goalMl / WATER_STEP_ML)));
+  const filled = Math.min(count, Math.floor(totalMl / WATER_STEP_ML));
+  return (
+    <div
+      className="flex flex-wrap gap-1.5"
+      role="progressbar"
+      aria-label="Agua del día"
+      aria-valuemin={0}
+      aria-valuemax={goalMl}
+      aria-valuenow={totalMl}
+    >
+      {Array.from({ length: count }, (_, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className={cn(
+            'h-9 w-7 rounded-b-lg rounded-t-sm border-2 transition-colors',
+            i < filled ? 'border-primary bg-primary' : 'border-input bg-card',
+          )}
+        />
+      ))}
+    </div>
+  );
+}
+
 function WaterCard({ day, editable, busy, onAction }: { day: ChecklistDay; editable: boolean; busy: boolean; onAction?: (a: ChecklistAction) => void }) {
   const { goalMl, totalMl, entries } = day.water;
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Droplet className="size-4 text-primary" /> Agua
+          <span className="grid size-8 place-items-center rounded-full bg-secondary text-primary">
+            <Droplet aria-hidden className="size-4" />
+          </span>
+          Agua
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -256,11 +318,11 @@ function WaterCard({ day, editable, busy, onAction }: { day: ChecklistDay; edita
           <span className="text-lg font-semibold tabular-nums">{formatNumber(totalMl / 1000, 2)} L</span>
           {goalMl > 0 && <span className="text-muted-foreground"> de {formatNumber(goalMl / 1000, 1)} L</span>}
         </p>
-        {goalMl > 0 && <ProgressBar value={totalMl} max={goalMl} label="Agua del día" />}
+        {goalMl > 0 && <WaterGlasses totalMl={totalMl} goalMl={goalMl} />}
         {editable && onAction && (
           <div className="flex flex-wrap gap-2">
             {[WATER_STEP_ML, WATER_STEP_ML * 2].map((ml) => (
-              <Button key={ml} size="sm" variant="secondary" disabled={busy} onClick={() => onAction({ kind: 'water', date: day.date, quantityMl: ml })}>
+              <Button key={ml} variant="secondary" className="flex-1" disabled={busy} onClick={() => onAction({ kind: 'water', date: day.date, quantityMl: ml })}>
                 + {ml} ml
               </Button>
             ))}
