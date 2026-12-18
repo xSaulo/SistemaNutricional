@@ -1391,23 +1391,27 @@ COMMENT ON TABLE services IS 'Fase 2. Servicios que ofrece la organización (con
 CREATE TABLE leads (
   organization_id      uuid NOT NULL REFERENCES organizations(id),
   id                   uuid NOT NULL DEFAULT app.uuid_v7(),
-  full_name            text NOT NULL,
+  full_name            text NOT NULL CHECK (length(btrim(full_name)) BETWEEN 1 AND 120),
   email                citext,
-  phone                text,
-  message              text,
+  phone                text CHECK (length(phone) <= 40),
+  message              text CHECK (length(message) <= 1000),
   service_id           uuid,
   source               text NOT NULL DEFAULT 'public_site' CHECK (source IN ('public_site','whatsapp','referral','other')),
   status               text NOT NULL DEFAULT 'new' CHECK (status IN ('new','contacted','converted','discarded')),
   consent_contact      boolean NOT NULL DEFAULT false,
   converted_client_id  uuid,
+  handled_by           uuid,
   created_at           timestamptz NOT NULL DEFAULT now(),
   updated_at           timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
   FOREIGN KEY (organization_id, service_id) REFERENCES services(organization_id, id),
-  FOREIGN KEY (organization_id, converted_client_id) REFERENCES clients(organization_id, id)
+  FOREIGN KEY (organization_id, converted_client_id) REFERENCES clients(organization_id, id),
+  CHECK (email IS NOT NULL OR phone IS NOT NULL),
+  CHECK (status <> 'converted' OR converted_client_id IS NOT NULL)
 );
 COMMENT ON TABLE leads IS 'Fase 3. Solicitudes de información desde el sitio público.';
-CREATE INDEX leads_status_idx ON leads (organization_id, status, created_at DESC);
+CREATE INDEX leads_status_idx ON leads (organization_id, status, created_at DESC, id DESC);
+CREATE INDEX leads_created_idx ON leads (organization_id, created_at DESC, id DESC);
 
 CREATE TABLE membership_availability (
   organization_id  uuid NOT NULL,
@@ -1651,17 +1655,18 @@ CREATE INDEX messages_conversation_idx ON messages (organization_id, conversatio
 CREATE TABLE public_sites (
   organization_id  uuid PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
   is_published     boolean NOT NULL DEFAULT false,
-  headline         text,
-  about_md         text,
+  headline         text CHECK (length(headline) <= 160),
+  about_md         text CHECK (length(about_md) <= 4000),
   contact_email    citext,
-  contact_phone    text,
-  whatsapp         text,
-  address          text,
+  contact_phone    text CHECK (length(contact_phone) <= 40),
+  whatsapp         text CHECK (length(whatsapp) <= 40),
+  address          text CHECK (length(address) <= 300),
   social_links     jsonb NOT NULL DEFAULT '{}',
-  sections         jsonb NOT NULL DEFAULT '[]',
+  sections         jsonb NOT NULL DEFAULT '["services","contact_form"]',
   seo              jsonb NOT NULL DEFAULT '{}',
   published_at     timestamptz,
-  updated_at       timestamptz NOT NULL DEFAULT now()
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  updated_by       uuid
 );
 COMMENT ON TABLE public_sites IS 'Fase 3. Página pública de presentación de la organización.';
 

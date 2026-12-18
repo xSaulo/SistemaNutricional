@@ -124,6 +124,20 @@ export class IamService {
     return new Map(rows.map((r) => [r.id, `${r.firstName} ${r.lastName}`.trim()]));
   }
 
+  /** Usuarios activos de la organización cuyo rol tiene un permiso (a quién avisar). */
+  async userIdsWithPermission(orgId: string, permission: Permission): Promise<string[]> {
+    const rows = await this.db
+      .tx()
+      .selectDistinct({ userId: memberships.userId })
+      .from(memberships)
+      .innerJoin(
+        rolePermissions,
+        and(eq(rolePermissions.organizationId, memberships.organizationId), eq(rolePermissions.roleId, memberships.roleId)),
+      )
+      .where(and(eq(memberships.organizationId, orgId), eq(memberships.status, 'active'), eq(rolePermissions.permission, permission)));
+    return rows.map((r) => r.userId);
+  }
+
   async findMembershipSpecialty(orgId: string, membershipId: string): Promise<string | null> {
     const [row] = await this.db
       .tx()
