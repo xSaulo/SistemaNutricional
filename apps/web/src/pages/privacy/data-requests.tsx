@@ -17,6 +17,7 @@ import { useDataRequests, useUpdateDataRequest } from '@/features/privacy/querie
 import { fieldErrorsOf } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { Loading } from '@/components/loading';
 
 function RequestRow({ r }: { r: DataRequest }) {
   const update = useUpdateDataRequest();
@@ -116,7 +117,7 @@ export function DataRequestsPage() {
       />
       {list.error && <Alert>{list.error.message}</Alert>}
       {list.isPending ? (
-        <p className="text-sm text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : items.length === 0 ? (
         <EmptyState
           icon={ShieldCheck}

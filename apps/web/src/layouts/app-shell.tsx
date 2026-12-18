@@ -293,7 +293,7 @@ function Sidebar({ collapsed = false, onToggleCollapsed, onNavigate }: { collaps
                   </button>
                 )}
                 {open && (
-                  <ul className={cn('space-y-0.5', collapsed ? 'py-1' : 'mb-1 ml-[1.375rem] border-l pl-3')}>
+                  <ul className={cn('animate-enter space-y-0.5', collapsed ? 'py-1' : 'mb-1 ml-[1.375rem] border-l pl-3')}>
                     {g.items.map((n) => (
                       <li key={n.to}>
                         <NavLink
@@ -480,6 +480,7 @@ function UserChip() {
 function FullShell() {
   const org = useOrganization();
   const crumb = useCrumb();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => readStored(COLLAPSED_KEY, false));
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -546,7 +547,10 @@ function FullShell() {
           </div>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 lg:px-8">
-          <Outlet />
+          {/* Cada pantalla entra suave (D143). */}
+          <div key={location.pathname} className="animate-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
     </ShellTitleContext.Provider>

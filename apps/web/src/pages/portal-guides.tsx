@@ -4,6 +4,7 @@ import { Alert } from '@/components/ui/alert';
 import { Card, CardContent } from '@/components/ui/card';
 import { GuideBody } from '@/features/learning/guide-body';
 import { usePortalGuide, usePortalGuides } from '@/features/learning/queries';
+import { Loading } from '@/components/loading';
 
 /** Guías en el portal: cómo pesar alimentos, medir porciones y el agua del día. */
 export function PortalGuidesPage() {
@@ -15,7 +16,7 @@ export function PortalGuidesPage() {
         <p className="text-sm text-muted-foreground">Cómo pesar tus alimentos y medir las porciones de tu plan.</p>
       </div>
       {list.isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : list.error ? (
         <Alert>{list.error.message}</Alert>
       ) : list.data.length === 0 ? (
@@ -54,7 +55,7 @@ export function PortalGuidePage() {
         ← Guías
       </Link>
       {guide.isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : guide.error ? (
         <Alert>{guide.error.message}</Alert>
       ) : (

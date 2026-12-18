@@ -12,6 +12,7 @@ import { useSaveService, useServices } from '@/features/appointments/queries';
 import { fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { CalendarClock } from 'lucide-react';
+import { Loading } from '@/components/loading';
 
 function ServiceForm({ service, onDone }: { service: Service | null; onDone: () => void }) {
   const save = useSaveService();
@@ -90,7 +91,7 @@ export function ServicesSettingsPage() {
   const list = useServices();
   const [editing, setEditing] = useState<Service | 'new' | null>(null);
 
-  if (list.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (list.isPending) return <Loading />;
   if (list.error) return <Alert>{list.error.message}</Alert>;
 
   return (

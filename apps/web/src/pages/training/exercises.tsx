@@ -30,6 +30,7 @@ import { formatBytes } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { ArrowLeft, Dumbbell, ImageIcon, PlayCircle, Search } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
+import { Loading } from '@/components/loading';
 
 export function muscleLine(e: Pick<Exercise, 'primaryMuscleGroup' | 'secondaryMuscleGroups'>): string {
   return [e.primaryMuscleGroup?.name, ...e.secondaryMuscleGroups.map((m) => m.name)].filter(Boolean).join(', ');
@@ -97,7 +98,7 @@ export function ExercisesPage() {
       )}
 
       {list.error && <Alert>{list.error.message}</Alert>}
-      {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
+      {list.isPending && <Loading />}
       {list.data && items.length === 0 && <EmptyState icon={Dumbbell} title="Sin resultados" description="No hay ejercicios con esos filtros. Probá con otra palabra o con todos los músculos." />}
       {items.length > 0 && (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -197,7 +198,7 @@ function ExerciseDetail({
       Ejercicios
     </button>
   );
-  if (exercise.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (exercise.isPending) return <Loading />;
   if (exercise.error) {
     return (
       <div className="space-y-4">

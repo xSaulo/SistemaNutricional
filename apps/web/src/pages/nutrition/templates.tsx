@@ -15,6 +15,7 @@ import { PlanTargets, PlanView } from '@/features/nutrition/plan-view';
 import { nutritionKeys, useTemplate, useTemplates } from '@/features/nutrition/queries';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { Loading } from '@/components/loading';
 
 /** Plantillas de planes alimenticios de la organización. */
 export function TemplatesPage() {
@@ -95,7 +96,7 @@ export function TemplatesPage() {
             }}
             label="Qué ver"
           />
-          {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
+          {list.isPending && <Loading />}
           {list.error && <Alert>{list.error.message}</Alert>}
           {list.data?.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -121,7 +122,7 @@ export function TemplatesPage() {
 
         <div className="min-w-0 space-y-4">
           {!selected && <EmptyState icon={MousePointerClick} title="Elegí una plantilla para verla." />}
-          {selected && shown.isPending && <p className="text-muted-foreground">Cargando…</p>}
+          {selected && shown.isPending && <Loading />}
           {shown.error && <Alert>{shown.error.message}</Alert>}
           {t && (
             <>

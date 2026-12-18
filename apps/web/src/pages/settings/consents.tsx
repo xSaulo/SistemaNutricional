@@ -13,6 +13,7 @@ import { recordKeys, useConsentDocuments } from '@/features/records/queries';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { Loading } from '@/components/loading';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -24,7 +25,7 @@ export function ConsentsSettingsPage() {
   const docs = useConsentDocuments();
   const [editing, setEditing] = useState<ConsentDocument | { kind: ConsentKind } | null>(null);
 
-  if (docs.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (docs.isPending) return <Loading />;
   if (docs.error) return <Alert>{docs.error.message}</Alert>;
 
   const byKind = new Map<ConsentKind, ConsentDocument[]>();

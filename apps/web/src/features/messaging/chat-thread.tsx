@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { ChatOwner, useChat } from './queries';
+import { Loading } from '@/components/loading';
 
 /**
  * Un chat: mensajes del más viejo al más nuevo, los propios a la derecha, y
@@ -69,7 +70,7 @@ export function ChatThread({
       {header && <div className="border-b px-4 py-3">{header}</div>}
       <div className="max-h-[60vh] min-h-72 flex-1 space-y-3 overflow-y-auto bg-muted/40 p-4" aria-live="polite">
         {chat.status === 'loading' ? (
-          <p className="text-sm text-muted-foreground">Cargando…</p>
+          <Loading />
         ) : chat.status === 'error' ? (
           <Alert>{chat.error}</Alert>
         ) : chat.items.length === 0 ? (

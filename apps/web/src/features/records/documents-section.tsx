@@ -19,6 +19,7 @@ import { api, fieldErrorsOf } from '@/lib/api';
 import { formatBytes, formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { recordKeys, useDocuments } from './queries';
+import { Loading } from '@/components/loading';
 
 /** Exámenes, referencias y otros archivos del expediente. */
 export function DocumentsSection({ clientId, canRead, canUpload, canRetire }: { clientId: string; canRead: boolean; canUpload: boolean; canRetire: boolean }) {
@@ -67,7 +68,7 @@ function DocumentList({ clientId, canRetire }: { clientId: string; canRetire: bo
     onSuccess: () => qc.invalidateQueries({ queryKey: recordKeys.documents(clientId) }),
   });
 
-  if (list.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (list.isPending) return <Loading />;
   if (list.error) return <Alert>{list.error.message}</Alert>;
   if (list.data.length === 0) return <p className="text-muted-foreground">Todavía no hay documentos.</p>;
 

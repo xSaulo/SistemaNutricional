@@ -26,6 +26,7 @@ import { GuideBody } from '@/features/learning/guide-body';
 import { useCopyGuide, useDeleteGuide, useGuide, useGuides, useSaveGuide } from '@/features/learning/queries';
 import { fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { Loading } from '@/components/loading';
 
 function GuideBadges({ g, all }: { g: LearningResourceSummary; all: LearningResourceSummary[] }) {
   return (
@@ -62,7 +63,7 @@ export function GuidesPage() {
       />
       {copy.error && <Alert>{copy.error.message}</Alert>}
       {list.isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : list.error ? (
         <Alert>{list.error.message}</Alert>
       ) : (
@@ -129,7 +130,7 @@ export function GuideViewPage() {
         ← Guías
       </Link>
       {guide.isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : guide.error || !g ? (
         <Alert>{guide.error?.message ?? 'No encontramos esa guía.'}</Alert>
       ) : (
@@ -306,7 +307,7 @@ export function GuideEditPage() {
       {!id ? (
         <GuideEditor guide={null} />
       ) : guide.isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : guide.error || !guide.data ? (
         <Alert>{guide.error?.message ?? 'No encontramos esa guía.'}</Alert>
       ) : guide.data.isPlatform ? (

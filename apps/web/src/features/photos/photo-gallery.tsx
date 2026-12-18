@@ -13,6 +13,7 @@ import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { preparePhoto } from './prepare';
 import { type PhotoOwner, photoUrl, usePhotos, useRetirePhoto, useUploadPhoto } from './queries';
+import { Loading } from '@/components/loading';
 
 const todayLocal = () => new Date().toLocaleDateString('sv-SE');
 
@@ -36,7 +37,7 @@ export function PhotoGallery({ owner, canUpload, archived = false }: { owner: Ph
     .filter((p): p is ProgressPhoto => !!p)
     .sort((a, b) => a.takenOn.localeCompare(b.takenOn));
 
-  if (photos.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (photos.isPending) return <Loading />;
   if (photos.error) return <Alert>{photos.error.message}</Alert>;
 
   if (!consent && !portal) {

@@ -14,6 +14,7 @@ import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDate, formatDateTime, fromLocalInput, toLocalInput } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { recordKeys, useConsultations, useCustomFieldsFor } from './queries';
+import { Loading } from '@/components/loading';
 
 /** Historial de consultas, de la más reciente a la más antigua. */
 export function ConsultationsSection({ clientId, editable }: { clientId: string; editable: boolean }) {
@@ -29,7 +30,7 @@ export function ConsultationsSection({ clientId, editable }: { clientId: string;
       </div>
       {creating && <ConsultationForm clientId={clientId} onDone={() => setCreating(false)} />}
       {list.error && <Alert>{list.error.message}</Alert>}
-      {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
+      {list.isPending && <Loading />}
       {list.isSuccess && items.length === 0 && !creating && <p className="text-muted-foreground">Todavía no hay consultas anotadas.</p>}
       {items.map((c) => (
         <ConsultationCard key={c.id} clientId={clientId} consultation={c} editable={editable} />

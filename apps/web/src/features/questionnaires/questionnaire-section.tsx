@@ -31,6 +31,7 @@ import {
   useQuestionnaireResponse,
   useQuestionnaireTemplates,
 } from './queries';
+import { Loading } from '@/components/loading';
 
 const AnswerChart = lazy(() => import('./answer-chart'));
 
@@ -73,7 +74,7 @@ export function QuestionnaireSection({ clientId, editable }: { clientId: string;
       { replace: true },
     );
 
-  if (overview.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (overview.isPending) return <Loading />;
   if (overview.error) return <Alert>{overview.error.message}</Alert>;
   const o = overview.data;
 
@@ -347,7 +348,7 @@ function ComparisonCard({ clientId, onOpen }: { clientId: string; onOpen: (id: s
       </CardHeader>
       <CardContent className="space-y-4">
         {data.error && <Alert>{data.error.message}</Alert>}
-        {data.isPending && <p className="text-muted-foreground">Cargando…</p>}
+        {data.isPending && <Loading />}
         {c && c.responses.length === 0 && <p className="text-sm text-muted-foreground">No hay cuestionarios en este período.</p>}
         {c && c.responses.length > 0 && (
           <>
@@ -439,7 +440,7 @@ function HistoryCard({ clientId, onOpen }: { clientId: string; onOpen: (id: stri
       </CardHeader>
       <CardContent className="space-y-3">
         {list.error && <Alert>{list.error.message}</Alert>}
-        {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
+        {list.isPending && <Loading />}
         {list.data && items.length === 0 && <p className="text-sm text-muted-foreground">Sin cuestionarios todavía.</p>}
         {items.length > 0 && (
           <ul className="divide-y rounded-md border">
@@ -491,7 +492,7 @@ function ResponseDetail({ clientId, id, editable, onBack }: { clientId: string; 
     },
   });
 
-  if (response.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (response.isPending) return <Loading />;
   if (response.error)
     return (
       <div className="space-y-3">

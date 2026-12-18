@@ -9,6 +9,7 @@ import { AnswerForm, AnswersList, StatusBadge, weekLabel } from '@/features/ques
 import { questionnaireKeys, usePortalQuestionnaire, usePortalQuestionnaireHistory, usePortalQuestionnaireResponse } from '@/features/questionnaires/queries';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { Loading } from '@/components/loading';
 
 /** Cuestionario semanal en el portal: el de esta semana y los anteriores. */
 export function PortalQuestionnairePage() {
@@ -38,7 +39,7 @@ export function PortalQuestionnairePage() {
         <p className="text-sm text-muted-foreground">Contale a tu profesional cómo te fue en la semana.</p>
       </div>
       {data.error && <Alert>No pudimos cargar tu cuestionario. Probá de nuevo en un momento.</Alert>}
-      {data.isPending && <p className="text-sm text-muted-foreground">Cargando…</p>}
+      {data.isPending && <Loading />}
       {sent && !answering && <Alert tone="info">¡Gracias! Tu profesional ya puede ver tus respuestas.</Alert>}
 
       {p && !current && (
@@ -144,7 +145,7 @@ function PortalResponseDetail({ id }: { id: string }) {
   const r = usePortalQuestionnaireResponse(id);
   return (
     <CardContent>
-      {r.isPending && <p className="text-sm text-muted-foreground">Cargando…</p>}
+      {r.isPending && <Loading />}
       {r.error && <Alert>{r.error.message}</Alert>}
       {r.data && <AnswersList response={r.data} />}
     </CardContent>

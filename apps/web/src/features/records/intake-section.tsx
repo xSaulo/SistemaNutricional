@@ -13,6 +13,7 @@ import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { recordKeys, useCustomFieldsFor, useIntake } from './queries';
+import { Loading } from '@/components/loading';
 
 type Values = {
   goals: Goal[];
@@ -54,7 +55,7 @@ export function IntakeSection({ clientId, editable }: { clientId: string; editab
   const fields = useCustomFieldsFor('client_intake');
   const [editing, setEditing] = useState(false);
 
-  if (intake.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (intake.isPending) return <Loading />;
   if (intake.error) return <Alert>{intake.error.message}</Alert>;
   const i = intake.data;
 

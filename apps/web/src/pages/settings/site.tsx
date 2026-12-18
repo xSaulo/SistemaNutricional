@@ -12,6 +12,7 @@ import { useSaveSite, useSiteSettings } from '@/features/site/queries';
 import { fieldErrorsOf } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { Loading } from '@/components/loading';
 
 function SiteForm({ site }: { site: SiteSettings }) {
   const save = useSaveSite();
@@ -164,7 +165,7 @@ function SiteForm({ site }: { site: SiteSettings }) {
 /** Página pública de la organización: presentación, servicios, contacto y formulario. */
 export function SiteSettingsPage() {
   const site = useSiteSettings();
-  if (site.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (site.isPending) return <Loading />;
   if (site.error) return <Alert>{site.error.message}</Alert>;
   return <SiteForm key={site.data.updatedAt ?? 'nuevo'} site={site.data} />;
 }

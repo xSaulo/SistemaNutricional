@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useAgendaOptions, useAvailability, useSaveAvailability } from '@/features/appointments/queries';
 import { fieldErrorsOf } from '@/lib/api';
+import { Loading } from '@/components/loading';
 
 const STEPS = [15, 20, 30, 45, 60, 90];
 
@@ -23,7 +24,7 @@ function AvailabilityEditor({ membershipId, timezone }: { membershipId: string; 
     setSaved(false);
   }, [membershipId]);
 
-  if (current.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (current.isPending) return <Loading />;
   if (current.error) return <Alert>{current.error.message}</Alert>;
   const list = windows ?? current.data.windows;
   const fields = fieldErrorsOf(save.error);
@@ -115,7 +116,7 @@ function AvailabilityEditor({ membershipId, timezone }: { membershipId: string; 
 export function AvailabilityPage() {
   const options = useAgendaOptions();
   const [who, setWho] = useState<string | null>(null);
-  if (options.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (options.isPending) return <Loading />;
   if (options.error) return <Alert>{options.error.message}</Alert>;
   const opts = options.data;
   const selected = who ?? opts.ownMembershipId ?? opts.professionals[0]?.membershipId ?? null;

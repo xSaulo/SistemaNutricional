@@ -19,9 +19,11 @@ import {
   PLAN_TYPES,
   type PlanType,
   sumNutrients,
-  WEEKDAY_BITS,
 } from '@sn/shared';
+import { Apple, ChevronDown, Plus, Search, Settings2, Trash2, Type } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { type ActiveDrag, Board, BoardBox, BoardCard, BoardColumn, DragHandle, type HandleProps, LibraryItem, moveBetween } from '@/components/board/board';
+import { DaysPicker, daysLabel, EditorToolbar } from '@/components/board/editor-toolbar';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -207,6 +209,23 @@ function lineNutrients(i: ItemDraft, foods: ReadonlyMap<string, Food>): { grams:
   return { grams, n: grams != null ? itemNutrition(food, grams) : null };
 }
 
+/** Colores de las columnas, en orden (solo variables del tema). */
+const TONES = [
+  { dot: 'bg-primary', edge: 'border-l-primary' },
+  { dot: 'bg-warning-soft-foreground', edge: 'border-l-warning-soft-foreground' },
+  { dot: 'bg-info-soft-foreground', edge: 'border-l-info-soft-foreground' },
+  { dot: 'bg-violet-soft-foreground', edge: 'border-l-violet-soft-foreground' },
+  { dot: 'bg-attention', edge: 'border-l-attention' },
+] as const;
+const toneOf = (i: number) => TONES[i % TONES.length]!;
+
+function foodItem(f: Food): ItemDraft {
+  const portion = f.portions.find((x) => x.isDefault) ?? f.portions[0];
+  return portion
+    ? { key: newKey(), foodId: f.id, portionId: portion.id, description: '', quantity: '1', unit: 'portion' }
+    : { key: newKey(), foodId: f.id, portionId: null, description: '', quantity: '100', unit: 'g' };
+}
+
 // -----------------------------------------------------------------------------
 // Editor
 // -----------------------------------------------------------------------------
@@ -223,14 +242,28 @@ export interface PlanEditorProps {
   referenceKcal?: number | null;
 }
 
+/**
+ * Editor de un plan en borrador o de una plantilla, como tablero (D143): la
+ * base de alimentos a la izquierda y una columna por tiempo de comida. Los
+ * alimentos se arrastran a la opción visible de cada tiempo, se reordenan y
+ * pasan de un tiempo a otro; la cantidad y la medida se ajustan en la tarjeta.
+ */
 export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], referenceKcal }: PlanEditorProps) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(plan));
+  const [draft, setDraft] = useState<Draft>(() => {
+    const d = draftOf(plan);
+    // Un plan vacío empieza con los tres tiempos de siempre, para tener dónde soltar.
+    if (d.meals.length === 0) d.meals = (['breakfast', 'lunch', 'dinner'] as const).map(newMeal);
+    return d;
+  });
   const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [warnings, setWarnings] = useState(plan.warnings);
   const [picked, setPicked] = useState<Map<string, Food>>(new Map());
+  const [activeOption, setActiveOption] = useState<Record<string, string>>({});
+  const [target, setTarget] = useState<string | null>(null);
+  const [showData, setShowData] = useState(false);
   const initialIds = useRef(plan.meals.flatMap((m) => m.options.flatMap((o) => o.items.map((i) => i.foodId).filter((x): x is string => !!x)))).current;
   const known = useFoodsByIds(initialIds);
   const groups = useFoodGroups();
@@ -251,6 +284,10 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
   const setMeal = (key: string, fn: (m: MealDraft) => MealDraft) => update((d) => ({ ...d, meals: d.meals.map((m) => (m.key === key ? fn(m) : m)) }));
   const remember = (f: Food) => setPicked((p) => new Map(p).set(f.id, f));
 
+  /** Opción que se ve (y recibe lo que se suelta) en cada tiempo de comida. */
+  const shownOption = (m: MealDraft) => m.options.find((o) => o.key === activeOption[m.key]) ?? m.options[0];
+  const targetKey = draft.meals.some((m) => m.key === target) ? target : (draft.meals[0]?.key ?? null);
+
   const mealExchangeTotals = (m: MealDraft) => {
     const ex: Record<string, number> = {};
     for (const [k, v] of Object.entries(m.exchanges)) {
@@ -263,13 +300,62 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
   const dayExchanges = sumNutrients(draft.meals.map(mealExchangeTotals));
   const dayFirstOptions = sumNutrients(draft.meals.map((m) => (m.options[0] ? optionTotals(m.options[0]) : null)));
 
+  /** Agrega un alimento a la opción visible de un tiempo (si no tiene opciones, crea la primera). */
+  const insertFood = (f: Food, optionKey: string | null, mealKey: string, index?: number) => {
+    remember(f);
+    update((d) => ({
+      ...d,
+      meals: d.meals.map((m) => {
+        if (m.key !== mealKey) return m;
+        if (m.options.length === 0) return { ...m, options: [{ key: newKey(), label: 'Opción 1', notes: '', items: [foodItem(f)] }] };
+        const ok = optionKey ?? m.options[0]!.key;
+        return {
+          ...m,
+          options: m.options.map((o) => {
+            if (o.key !== ok) return o;
+            const items = [...o.items];
+            items.splice(index ?? items.length, 0, foodItem(f));
+            return { ...o, items };
+          }),
+        };
+      }),
+    }));
+  };
+
+  const moveItem = (itemKey: string, toOption: string, toIndex: number) =>
+    update((d) => {
+      const flat = d.meals.flatMap((m) => m.options);
+      const from = flat.findIndex((o) => o.items.some((i) => i.key === itemKey));
+      const to = flat.findIndex((o) => o.key === toOption);
+      if (from < 0 || to < 0) return d;
+      const lists = moveBetween(
+        flat.map((o) => o.items),
+        from,
+        itemKey,
+        to,
+        toIndex,
+      );
+      let n = 0;
+      return { ...d, meals: d.meals.map((m) => ({ ...m, options: m.options.map((o) => ({ ...o, items: lists[n++] ?? o.items })) })) };
+    });
+
+  const moveMeal = (from: number, to: number) =>
+    update((d) => {
+      const meals = [...d.meals];
+      const [m] = meals.splice(from, 1);
+      if (!m) return d;
+      meals.splice(to, 0, m);
+      return { ...d, meals };
+    });
+
   const save = async () => {
     const parsed = mealPlanContentSchema.safeParse(contentOf(draft, kind === 'client'));
     if (!parsed.success) {
       const errs = zodFieldErrors(parsed.error);
-      for (const k of Object.keys(errs)) if (k.includes('.exchanges.')) errs[k] = 'Escribí un número entre 0 y 30.';
+      for (const k of Object.keys(errs)) if (k.includes('.exchanges.')) errs[k] = 'Entre 0 y 30.';
       setErrors(errs);
-      setMessage({ tone: 'error', text: 'Revisá los datos marcados.' });
+      if (['title', 'validFrom', 'validTo', 'energyKcal', 'proteinG', 'carbsG', 'fatG', 'waterGoalMl', 'notes'].some((k) => errs[k])) setShowData(true);
+      setMessage({ tone: 'error', text: 'Revisá los datos marcados en rojo.' });
       return;
     }
     setSaving(true);
@@ -278,7 +364,7 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
       setErrors({});
       setDirty(false);
       setWarnings(saved.warnings);
-      setMessage({ tone: 'info', text: 'Cambios guardados.' });
+      setMessage({ tone: 'info', text: 'Cambios guardados' });
     } catch (err) {
       setErrors(fieldErrorsOf(err));
       setMessage({ tone: 'error', text: err instanceof Error ? err.message : 'No se pudo guardar.' });
@@ -296,31 +382,113 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
   const showExchanges = draft.planType !== 'menu';
   const showMenu = draft.planType !== 'exchanges';
 
+  const findItem = (key: string) => {
+    for (const [mi, m] of draft.meals.entries()) for (const o of m.options) for (const i of o.items) if (i.key === key) return { i, mi };
+    return null;
+  };
+  const itemName = (i: ItemDraft) => (i.foodId ? (foods.get(i.foodId)?.name ?? 'Alimento') : i.description || 'Texto libre');
+  const describe = (a: ActiveDrag) => {
+    if (a.kind === 'library') return (a.payload as Food).name;
+    if (a.kind === 'column') return draft.meals.find((m) => m.key === a.id)?.name || 'el tiempo de comida';
+    const found = findItem(a.id);
+    return found ? itemName(found.i) : 'el alimento';
+  };
+  const overlay = (a: ActiveDrag) => {
+    if (a.kind === 'library') return <FoodCard food={a.payload as Food} className="w-72 shadow-xl" />;
+    if (a.kind === 'column') {
+      const m = draft.meals.find((x) => x.key === a.id);
+      return (
+        <div className="w-80 rounded-2xl border bg-card p-3 shadow-xl">
+          <p className="font-semibold">{m?.name}</p>
+          <p className="text-xs text-muted-foreground">{m?.scheduledTime || 'Sin hora'}</p>
+        </div>
+      );
+    }
+    const found = findItem(a.id);
+    if (!found) return null;
+    const n = lineNutrients(found.i, foods).n;
+    return (
+      <div className={cn('w-76 rounded-xl border border-l-4 bg-card p-3 shadow-xl', toneOf(found.mi).edge)}>
+        <p className="text-sm font-medium">{itemName(found.i)}</p>
+        {n && <p className="text-xs text-muted-foreground">{formatNumber(n.energyKcal, 0)} kcal</p>}
+      </div>
+    );
+  };
+
+  const mealsCard = (
+    <div className="board-scroll flex items-start gap-3 overflow-x-auto pb-4">
+      {draft.meals.map((m, mi) => (
+        <MealColumn
+          key={m.key}
+          meal={m}
+          index={mi}
+          errors={errors}
+          foods={foods}
+          alerts={alerts}
+          showExchanges={showExchanges}
+          showMenu={showMenu}
+          exchangeTotals={mealExchangeTotals(m)}
+          optionTotals={optionTotals}
+          shown={shownOption(m)}
+          onShow={(key) => setActiveOption((s) => ({ ...s, [m.key]: key }))}
+          onChange={(fn) => setMeal(m.key, fn)}
+          onRemove={() => update((d) => ({ ...d, meals: d.meals.filter((x) => x.key !== m.key) }))}
+        />
+      ))}
+      <div className="flex w-64 shrink-0 flex-col gap-2 rounded-2xl border-2 border-dashed p-4">
+        <p className="text-sm font-medium text-muted-foreground">Agregar tiempo de comida</p>
+        <Select aria-label="Tiempo de comida" className="h-9" value={addType} onChange={(e) => setAddType(e.target.value as MealType)}>
+          {Object.entries(MEAL_TYPES).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v.label}
+            </option>
+          ))}
+        </Select>
+        <Button variant="outline" size="sm" onClick={() => update((d) => ({ ...d, meals: [...d.meals, newMeal(addType)] }))}>
+          <Plus className="size-4" aria-hidden /> Agregar
+        </Button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{kind === 'template' ? 'Editar plantilla' : 'Editar borrador'}</h2>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={close}>
-            Cerrar
-          </Button>
-          <Button onClick={save} disabled={saving}>
-            {saving ? 'Guardando…' : 'Guardar'}
-          </Button>
-        </div>
-      </div>
-      {message && <Alert tone={message.tone}>{message.text}</Alert>}
-      {dirty && !message && <p className="text-sm text-muted-foreground">Hay cambios sin guardar.</p>}
+      <EditorToolbar
+        title={draft.title || (kind === 'template' ? 'Plantilla de plan' : 'Borrador de plan')}
+        subtitle={`${kind === 'template' ? 'Plantilla' : 'Borrador'} · ${PLAN_TYPES[draft.planType]} · ${draft.meals.length} ${draft.meals.length === 1 ? 'tiempo de comida' : 'tiempos de comida'}`}
+        dirty={dirty}
+        saving={saving}
+        message={message}
+        onSave={save}
+        onClose={close}
+      />
       {errors.meals && <Alert>{errors.meals}</Alert>}
       {kind === 'client' && <WarningsAlert warnings={dirty ? [] : warnings} />}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Datos del plan</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
+      <Card className="overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={showData}
+          onClick={() => setShowData((v) => !v)}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-muted/40"
+        >
+          <span>
+            <span className="block font-semibold">Datos y metas del plan</span>
+            <span className="block text-sm text-muted-foreground">
+              {[
+                PLAN_TYPES[draft.planType],
+                draft.energyKcal ? `${draft.energyKcal} kcal` : 'Sin meta de energía',
+                draft.waterGoalMl ? `${draft.waterGoalMl} ml de agua` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </span>
+          <ChevronDown className={cn('size-5 text-muted-foreground transition-transform duration-200', showData && 'rotate-180')} aria-hidden />
+        </button>
+        <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', showData ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+          <div className="overflow-hidden">
+            <CardContent className="grid gap-4 border-t pt-5 sm:grid-cols-2">
               <FormField id="plan-title" label="Nombre" error={errors.title}>
                 <Input id="plan-title" value={draft.title} onChange={(e) => setField('title', e.target.value)} aria-invalid={!!errors.title} />
               </FormField>
@@ -344,23 +512,11 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
                 </>
               )}
               <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:grid-cols-5">
-                <NumberField
-                  id="plan-kcal"
-                  label="Energía (kcal)"
-                  value={draft.energyKcal}
-                  error={errors.energyKcal}
-                  onChange={(v) => setField('energyKcal', v)}
-                />
+                <NumberField id="plan-kcal" label="Energía (kcal)" value={draft.energyKcal} error={errors.energyKcal} onChange={(v) => setField('energyKcal', v)} />
                 <NumberField id="plan-prot" label="Proteína (g)" value={draft.proteinG} error={errors.proteinG} onChange={(v) => setField('proteinG', v)} />
                 <NumberField id="plan-carb" label="Carbohidratos (g)" value={draft.carbsG} error={errors.carbsG} onChange={(v) => setField('carbsG', v)} />
                 <NumberField id="plan-fat" label="Grasa (g)" value={draft.fatG} error={errors.fatG} onChange={(v) => setField('fatG', v)} />
-                <NumberField
-                  id="plan-water"
-                  label="Agua (ml)"
-                  value={draft.waterGoalMl}
-                  error={errors.waterGoalMl}
-                  onChange={(v) => setField('waterGoalMl', v)}
-                />
+                <NumberField id="plan-water" label="Agua (ml)" value={draft.waterGoalMl} error={errors.waterGoalMl} onChange={(v) => setField('waterGoalMl', v)} />
               </div>
               {referenceKcal != null && (
                 <p className="text-sm text-muted-foreground sm:col-span-2">
@@ -378,69 +534,48 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
                 </FormField>
               </div>
             </CardContent>
-          </Card>
-
-          {draft.meals.map((m, mi) => (
-            <MealEditor
-              key={m.key}
-              meal={m}
-              index={mi}
-              count={draft.meals.length}
-              errors={errors}
-              foods={foods}
-              alerts={alerts}
-              showExchanges={showExchanges}
-              showMenu={showMenu}
-              exchangeTotals={mealExchangeTotals(m)}
-              optionTotals={optionTotals}
-              onChange={(fn) => setMeal(m.key, fn)}
-              onRemove={() => update((d) => ({ ...d, meals: d.meals.filter((x) => x.key !== m.key) }))}
-              onMove={(dir) =>
-                update((d) => {
-                  const meals = [...d.meals];
-                  const j = mi + dir;
-                  if (j < 0 || j >= meals.length) return d;
-                  [meals[mi], meals[j]] = [meals[j]!, meals[mi]!];
-                  return { ...d, meals };
-                })
-              }
-              onPickFood={remember}
-            />
-          ))}
-
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-60">
-              <FormField id="add-meal" label="Agregar tiempo de comida">
-                <Select id="add-meal" value={addType} onChange={(e) => setAddType(e.target.value as MealType)}>
-                  {Object.entries(MEAL_TYPES).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v.label}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
-            </div>
-            <Button variant="outline" onClick={() => update((d) => ({ ...d, meals: [...d.meals, newMeal(addType)] }))}>
-              Agregar
-            </Button>
           </div>
-
-          <SupplementsEditor items={draft.supplements} errors={errors} onChange={(supplements) => update((d) => ({ ...d, supplements }))} />
         </div>
+      </Card>
 
-        <aside className="lg:sticky lg:top-4 lg:self-start">
-          <TotalsPanel draft={draft} exchanges={dayExchanges} firstOptions={dayFirstOptions} />
-        </aside>
-      </div>
+      <DayTotals draft={draft} exchanges={dayExchanges} firstOptions={dayFirstOptions} />
 
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={close}>
-          Cerrar
-        </Button>
-        <Button onClick={save} disabled={saving}>
-          {saving ? 'Guardando…' : 'Guardar'}
-        </Button>
-      </div>
+      <Board
+        columns={draft.meals.map((m) => m.key)}
+        boxes={showMenu ? draft.meals.flatMap((m) => { const o = shownOption(m); return o ? [{ id: o.key, items: o.items.map((i) => i.key) }] : []; }) : []}
+        onMoveItem={moveItem}
+        onMoveColumn={moveMeal}
+        onDropLibrary={(payload, box, index) => {
+          const meal = draft.meals.find((m) => m.options.some((o) => o.key === box));
+          if (meal) insertFood(payload as Food, box, meal.key, index);
+        }}
+        renderOverlay={overlay}
+        describe={describe}
+      >
+        {showMenu ? (
+          <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+            <FoodLibrary
+              meals={draft.meals}
+              target={targetKey}
+              alerts={alerts}
+              onTarget={setTarget}
+              onAdd={(f) => {
+                const m = draft.meals.find((x) => x.key === targetKey);
+                if (m) insertFood(f, shownOption(m)?.key ?? null, m.key);
+              }}
+            />
+            {mealsCard}
+          </div>
+        ) : (
+          mealsCard
+        )}
+      </Board>
+      <p className="text-xs text-muted-foreground">
+        Arrastrá los alimentos desde la base a la opción que se ve en cada tiempo de comida, o tocá + para agregarlos al tiempo elegido. Las tarjetas se
+        reordenan y pasan de un tiempo a otro arrastrando su agarradera; con el teclado: espacio para tomar, flechas para mover y espacio para soltar.
+      </p>
+
+      <SupplementsEditor items={draft.supplements} errors={errors} onChange={(supplements) => update((d) => ({ ...d, supplements }))} />
     </div>
   );
 }
@@ -454,93 +589,78 @@ function NumberField({ id, label, value, error, onChange }: { id: string; label:
 }
 
 // -----------------------------------------------------------------------------
-// Totales
+// Totales del día
 // -----------------------------------------------------------------------------
 
-function Compare({ label, target, value, unit }: { label: string; target: string; value: number; unit: string }) {
+function Meter({ label, target, value, unit, tone }: { label: string; target: string; value: number; unit: string; tone: string }) {
   const t = num(target);
-  const diff = t != null && !Number.isNaN(t) && t > 0 ? Math.round(((value - t) / t) * 100) : null;
+  const hasTarget = t != null && !Number.isNaN(t) && t > 0;
+  const pct = hasTarget ? Math.round((value / t) * 100) : null;
+  const off = pct != null && Math.abs(pct - 100) > 10;
   return (
-    <div className="flex items-baseline justify-between gap-2 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span>
-        {formatNumber(value, unit === 'kcal' ? 0 : 1)} {unit}
-        {diff != null && (
-          <span className={cn('ml-1 text-xs', Math.abs(diff) > 10 ? 'text-destructive' : 'text-muted-foreground')}>
-            ({diff > 0 ? '+' : ''}
-            {diff} %)
-          </span>
-        )}
-      </span>
+    <div className="min-w-0 space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+        {pct != null && <span className={cn('text-xs font-semibold tabular-nums', off ? 'text-destructive' : 'text-primary')}>{pct} %</span>}
+      </div>
+      <p className="text-lg leading-none font-semibold tabular-nums">
+        {formatNumber(value, unit === 'kcal' ? 0 : 1)}
+        <span className="text-sm font-normal text-muted-foreground">
+          {hasTarget ? ` / ${formatNumber(t, unit === 'kcal' ? 0 : 1)}` : ''} {unit}
+        </span>
+      </p>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <div
+          className={cn('h-full rounded-full transition-[width] duration-500 ease-out', off ? 'bg-destructive' : tone)}
+          style={{ width: `${Math.min(100, pct ?? 0)}%` }}
+        />
+      </div>
     </div>
   );
 }
 
-function TotalsPanel({ draft, exchanges, firstOptions }: { draft: Draft; exchanges: Nutrients; firstOptions: Nutrients }) {
-  const blocks: Array<{ title: string; n: Nutrients }> = [];
-  if (draft.planType !== 'menu') blocks.push({ title: 'Por intercambios', n: exchanges });
-  if (draft.planType !== 'exchanges') blocks.push({ title: 'Primera opción de cada tiempo', n: firstOptions });
+function DayTotals({ draft, exchanges, firstOptions }: { draft: Draft; exchanges: Nutrients; firstOptions: Nutrients }) {
+  const menu = draft.planType !== 'exchanges';
+  const n = menu ? firstOptions : exchanges;
+  const dist = macroDistribution(n);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Total del día</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {blocks.map(({ title, n }) => {
-          const dist = macroDistribution(n);
-          return (
-            <div key={title} className="space-y-1">
-              <p className="text-sm font-medium">{title}</p>
-              <Compare label="Energía" target={draft.energyKcal} value={n.energyKcal} unit="kcal" />
-              <Compare label="Proteína" target={draft.proteinG} value={n.proteinG} unit="g" />
-              <Compare label="Carbohidratos" target={draft.carbsG} value={n.carbsG} unit="g" />
-              <Compare label="Grasa" target={draft.fatG} value={n.fatG} unit="g" />
-              {dist && (
-                <p className="text-xs text-muted-foreground">
-                  Proteína {dist.protein} %, carbohidratos {dist.carbs} %, grasa {dist.fat} %
-                </p>
-              )}
-            </div>
-          );
-        })}
-        <p className="text-xs text-muted-foreground">El porcentaje compara con la meta del plan. Se marca cuando se aleja más de 10 %.</p>
-      </CardContent>
+    <Card className="space-y-3 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm font-semibold">
+          Total del día{' '}
+          <span className="font-normal text-muted-foreground">· {menu ? 'primera opción de cada tiempo' : 'por intercambios'}</span>
+        </p>
+        {dist && (
+          <p className="text-xs text-muted-foreground">
+            Proteína {dist.protein} % · carbohidratos {dist.carbs} % · grasa {dist.fat} %
+          </p>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Meter label="Energía" target={draft.energyKcal} value={n.energyKcal} unit="kcal" tone="bg-primary" />
+        <Meter label="Proteína" target={draft.proteinG} value={n.proteinG} unit="g" tone="bg-info-soft-foreground" />
+        <Meter label="Carbohidratos" target={draft.carbsG} value={n.carbsG} unit="g" tone="bg-warning-soft-foreground" />
+        <Meter label="Grasa" target={draft.fatG} value={n.fatG} unit="g" tone="bg-violet-soft-foreground" />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {draft.planType === 'mixed' && (
+          <>
+            Por intercambios: <NutrientsLine n={exchanges} />.{' '}
+          </>
+        )}
+        El porcentaje compara con la meta del plan y se marca en rojo cuando se aleja más de 10 %.
+      </p>
     </Card>
   );
 }
 
 // -----------------------------------------------------------------------------
-// Tiempos de comida
+// Columna de un tiempo de comida
 // -----------------------------------------------------------------------------
 
-function DaysPicker({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
-  const names = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-  return (
-    <fieldset id={id} className="flex flex-wrap gap-1">
-      <legend className="sr-only">Días</legend>
-      {WEEKDAY_BITS.map((bit, i) => {
-        const on = (value & bit) !== 0;
-        return (
-          <button
-            key={bit}
-            type="button"
-            aria-pressed={on}
-            title={names[i]}
-            onClick={() => onChange(on ? value & ~bit : value | bit)}
-            className={cn('size-9 rounded-md border text-sm', on ? 'border-primary bg-primary text-primary-foreground' : 'bg-card text-muted-foreground')}
-          >
-            {['L', 'K', 'M', 'J', 'V', 'S', 'D'][i]}
-          </button>
-        );
-      })}
-    </fieldset>
-  );
-}
-
-interface MealEditorProps {
+interface MealColumnProps {
   meal: MealDraft;
   index: number;
-  count: number;
   errors: Record<string, string>;
   foods: ReadonlyMap<string, Food>;
   alerts: ReadonlySet<string>;
@@ -548,16 +668,15 @@ interface MealEditorProps {
   showMenu: boolean;
   exchangeTotals: Nutrients;
   optionTotals: (o: OptionDraft) => Nutrients;
+  shown: OptionDraft | undefined;
+  onShow: (optionKey: string) => void;
   onChange: (fn: (m: MealDraft) => MealDraft) => void;
   onRemove: () => void;
-  onMove: (dir: -1 | 1) => void;
-  onPickFood: (f: Food) => void;
 }
 
-function MealEditor({
+function MealColumn({
   meal: m,
   index: mi,
-  count,
   errors,
   foods,
   alerts,
@@ -565,191 +684,273 @@ function MealEditor({
   showMenu,
   exchangeTotals,
   optionTotals,
+  shown,
+  onShow,
   onChange,
   onRemove,
-  onMove,
-  onPickFood,
-}: MealEditorProps) {
+}: MealColumnProps) {
   const p = `meals.${mi}`;
+  const tone = toneOf(mi);
+  const settingsError = ['name', 'scheduledTime', 'daysOfWeek', 'instructions'].some((k) => errors[`${p}.${k}`]);
+  const exchangeError = Object.keys(errors).some((k) => k.startsWith(`${p}.exchanges.`));
+  const [open, setOpen] = useState(false);
+  const [exOpen, setExOpen] = useState(!showMenu);
+  const showSettings = open || settingsError;
+  const showEx = exOpen || exchangeError || !showMenu;
+  const oi = shown ? m.options.findIndex((o) => o.key === shown.key) : -1;
+  const op = `${p}.options.${oi}`;
+  const totals = shown ? optionTotals(shown) : null;
+  const exCount = Object.values(m.exchanges).filter((v) => v && v.trim()).length;
   const setOption = (key: string, fn: (o: OptionDraft) => OptionDraft) =>
     onChange((x) => ({ ...x, options: x.options.map((o) => (o.key === key ? fn(o) : o)) }));
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>{m.name || MEAL_TYPES[m.mealType].label}</CardTitle>
-        <div className="flex gap-1">
-          <Button variant="ghost" size="sm" onClick={() => onMove(-1)} disabled={mi === 0} aria-label="Subir">
-            ↑
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => onMove(1)} disabled={mi === count - 1} aria-label="Bajar">
-            ↓
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => window.confirm(`¿Quitar ${m.name || 'este tiempo de comida'}?`) && onRemove()}>
-            Quitar
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
-          <FormField id={`${p}-name`} label="Nombre" error={errors[`${p}.name`]}>
-            <Input id={`${p}-name`} value={m.name} onChange={(e) => onChange((x) => ({ ...x, name: e.target.value }))} />
-          </FormField>
-          <FormField id={`${p}-time`} label="Hora" error={errors[`${p}.scheduledTime`]}>
-            <Input id={`${p}-time`} type="time" value={m.scheduledTime} onChange={(e) => onChange((x) => ({ ...x, scheduledTime: e.target.value }))} />
-          </FormField>
-        </div>
-        <FormField id={`${p}-days`} label="Días" error={errors[`${p}.daysOfWeek`]}>
-          <DaysPicker id={`${p}-days`} value={m.daysOfWeek} onChange={(v) => onChange((x) => ({ ...x, daysOfWeek: v }))} />
-        </FormField>
-
-        {showExchanges && (
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Intercambios (porciones por grupo)</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-              {FOOD_GROUP_CODES.map((code) => (
-                <FormField key={code} id={`${p}-ex-${code}`} label={FOOD_GROUP_LABELS[code]} error={errors[`${p}.exchanges.${code}`]}>
-                  <Input
-                    id={`${p}-ex-${code}`}
-                    inputMode="decimal"
-                    value={m.exchanges[code] ?? ''}
-                    onChange={(e) => onChange((x) => ({ ...x, exchanges: { ...x.exchanges, [code]: e.target.value } }))}
-                  />
-                </FormField>
-              ))}
-            </div>
-            {exchangeTotals.energyKcal > 0 && (
-              <p className="text-xs text-muted-foreground">
-                Aporte de los intercambios: <NutrientsLine n={exchangeTotals} />
-              </p>
-            )}
-          </div>
-        )}
-
-        <FormField id={`${p}-instr`} label="Indicaciones de este tiempo" error={errors[`${p}.instructions`]}>
-          <Textarea id={`${p}-instr`} rows={2} value={m.instructions} onChange={(e) => onChange((x) => ({ ...x, instructions: e.target.value }))} />
-        </FormField>
-
-        {showMenu && (
-          <div className="space-y-3">
-            {m.options.map((o, oi) => (
-              <OptionEditor
-                key={o.key}
-                option={o}
-                prefix={`${p}.options.${oi}`}
-                errors={errors}
-                foods={foods}
-                alerts={alerts}
-                totals={optionTotals(o)}
-                onChange={(fn) => setOption(o.key, fn)}
-                onRemove={() => onChange((x) => ({ ...x, options: x.options.filter((y) => y.key !== o.key) }))}
-                onPickFood={onPickFood}
+    <BoardColumn id={m.key} name={m.name || MEAL_TYPES[m.mealType].label} className="w-80">
+      {(handle) => (
+        <>
+          <header className="space-y-1 px-3 pt-3">
+            <div className="flex items-center gap-1.5">
+              <DragHandle {...handle} label={`Mover ${m.name}`} />
+              <span className={cn('size-2.5 shrink-0 rounded-full', tone.dot)} aria-hidden />
+              <input
+                aria-label="Nombre del tiempo de comida"
+                value={m.name}
+                aria-invalid={!!errors[`${p}.name`]}
+                onChange={(e) => onChange((x) => ({ ...x, name: e.target.value }))}
+                className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 font-semibold focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring aria-invalid:ring-2 aria-invalid:ring-destructive"
               />
-            ))}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                onChange((x) => ({ ...x, options: [...x.options, { key: newKey(), label: `Opción ${x.options.length + 1}`, notes: '', items: [] }] }))
-              }
-            >
-              Agregar opción
-            </Button>
+              {showMenu && totals && (
+                <span className="rounded-full bg-card px-2 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums">{formatNumber(totals.energyKcal, 0)} kcal</span>
+              )}
+              <button
+                type="button"
+                aria-label="Ajustes del tiempo de comida"
+                aria-expanded={showSettings}
+                onClick={() => setOpen((v) => !v)}
+                className={cn('flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground', showSettings && 'bg-card text-foreground')}
+              >
+                <Settings2 className="size-4" aria-hidden />
+              </button>
+            </div>
+            <p className="truncate pl-9 text-xs text-muted-foreground">{[m.scheduledTime || 'Sin hora', daysLabel(m.daysOfWeek)].join(' · ')}</p>
+          </header>
+
+          <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', showSettings ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+            <div className="overflow-hidden">
+              <div className="mx-2 mt-2 space-y-3 rounded-xl border bg-card p-3">
+                <div className="grid grid-cols-[7.5rem_1fr] gap-2">
+                  <FormField id={`${p}-time`} label="Hora" error={errors[`${p}.scheduledTime`]}>
+                    <Input className="h-9" id={`${p}-time`} type="time" value={m.scheduledTime} onChange={(e) => onChange((x) => ({ ...x, scheduledTime: e.target.value }))} />
+                  </FormField>
+                  <FormField id={`${p}-days`} label="Días" error={errors[`${p}.daysOfWeek`]}>
+                    <DaysPicker compact id={`${p}-days`} value={m.daysOfWeek} onChange={(v) => onChange((x) => ({ ...x, daysOfWeek: v }))} />
+                  </FormField>
+                </div>
+                <FormField id={`${p}-instr`} label="Indicaciones" error={errors[`${p}.instructions`]}>
+                  <Textarea id={`${p}-instr`} rows={2} value={m.instructions} onChange={(e) => onChange((x) => ({ ...x, instructions: e.target.value }))} />
+                </FormField>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full text-destructive hover:bg-destructive/10"
+                  onClick={() => window.confirm(`¿Quitar ${m.name || 'este tiempo de comida'}?`) && onRemove()}
+                >
+                  <Trash2 className="size-4" aria-hidden /> Quitar tiempo de comida
+                </Button>
+              </div>
+            </div>
           </div>
-        )}
-      </CardContent>
-    </Card>
+
+          {showExchanges && (
+            <div className="mx-2 mt-2 rounded-xl border bg-card">
+              <button
+                type="button"
+                aria-expanded={showEx}
+                onClick={() => setExOpen((v) => !v)}
+                disabled={!showMenu}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm"
+              >
+                <span className="font-medium">
+                  Intercambios
+                  <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                    {exCount ? `${exCount} grupos · ${formatNumber(exchangeTotals.energyKcal, 0)} kcal` : 'sin porciones'}
+                  </span>
+                </span>
+                {showMenu && <ChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200', showEx && 'rotate-180')} aria-hidden />}
+              </button>
+              <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', showEx ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+                <div className="overflow-hidden">
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 border-t px-3 pt-2 pb-3">
+                    {FOOD_GROUP_CODES.map((code) => {
+                      const id = `${p}-ex-${code}`;
+                      const error = errors[`${p}.exchanges.${code}`];
+                      return (
+                        <div key={code} className="min-w-0">
+                          <label htmlFor={id} className="block truncate text-[11px] font-medium text-muted-foreground" title={FOOD_GROUP_LABELS[code]}>
+                            {FOOD_GROUP_LABELS[code]}
+                          </label>
+                          <Input
+                            id={id}
+                            inputMode="decimal"
+                            className="h-8 px-2 text-sm"
+                            aria-invalid={!!error}
+                            value={m.exchanges[code] ?? ''}
+                            onChange={(e) => onChange((x) => ({ ...x, exchanges: { ...x.exchanges, [code]: e.target.value } }))}
+                          />
+                          {error && <p className="text-[11px] text-destructive">{error}</p>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {exchangeTotals.energyKcal > 0 && (
+                    <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+                      <NutrientsLine n={exchangeTotals} />
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showMenu && (
+            <>
+              <div role="tablist" aria-label="Opciones" className="mx-2 mt-2 flex flex-wrap items-center gap-1">
+                {m.options.map((o, i) => {
+                  const bad = Object.keys(errors).some((k) => k.startsWith(`${p}.options.${i}.`));
+                  const on = o.key === shown?.key;
+                  return (
+                    <button
+                      key={o.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => onShow(o.key)}
+                      className={cn(
+                        'relative rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                        on ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-card text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {o.label || `Opción ${i + 1}`}
+                      {bad && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive" aria-label="con errores" />}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  aria-label="Agregar opción"
+                  title="Agregar opción"
+                  onClick={() => {
+                    const key = newKey();
+                    onChange((x) => ({ ...x, options: [...x.options, { key, label: `Opción ${x.options.length + 1}`, notes: '', items: [] }] }));
+                    onShow(key);
+                  }}
+                  className="flex size-6 items-center justify-center rounded-full bg-card text-muted-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                </button>
+              </div>
+
+              {shown ? (
+                <>
+                  <div className="mx-2 mt-2 flex items-center gap-1">
+                    <input
+                      aria-label="Nombre de la opción"
+                      value={shown.label}
+                      aria-invalid={!!errors[`${op}.label`]}
+                      onChange={(e) => setOption(shown.key, (x) => ({ ...x, label: e.target.value }))}
+                      className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-0.5 text-xs font-medium text-muted-foreground focus:bg-card focus:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Quitar ${shown.label || 'la opción'}`}
+                      title="Quitar opción"
+                      onClick={() => {
+                        if (shown.items.length && !window.confirm(`¿Quitar ${shown.label || 'la opción'} y sus alimentos?`)) return;
+                        onChange((x) => ({ ...x, options: x.options.filter((y) => y.key !== shown.key) }));
+                      }}
+                      className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
+                  </div>
+                  <BoardBox
+                    id={shown.key}
+                    items={shown.items.map((i) => i.key)}
+                    empty={
+                      <>
+                        <Apple className="size-5" aria-hidden />
+                        Arrastrá alimentos aquí
+                      </>
+                    }
+                  >
+                    {shown.items.map((i, ii) => (
+                      <BoardCard key={i.key} id={i.key}>
+                        {(h) => (
+                          <ItemCard
+                            item={i}
+                            prefix={`${op}.items.${ii}`}
+                            edge={tone.edge}
+                            handle={h}
+                            errors={errors}
+                            food={i.foodId ? foods.get(i.foodId) : undefined}
+                            alerts={alerts}
+                            nutrients={lineNutrients(i, foods)}
+                            onChange={(fn) => setOption(shown.key, (x) => ({ ...x, items: x.items.map((y) => (y.key === i.key ? fn(y) : y)) }))}
+                            onRemove={() => setOption(shown.key, (x) => ({ ...x, items: x.items.filter((y) => y.key !== i.key) }))}
+                          />
+                        )}
+                      </BoardCard>
+                    ))}
+                  </BoardBox>
+                  <div className="space-y-2 px-3 pb-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOption(shown.key, (x) => ({
+                          ...x,
+                          items: [...x.items, { key: newKey(), foodId: null, portionId: null, description: '', quantity: '', unit: '' }],
+                        }))
+                      }
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-primary"
+                    >
+                      <Type className="size-3.5" aria-hidden /> Agregar texto libre
+                    </button>
+                    <input
+                      aria-label="Notas de la opción"
+                      placeholder="Notas de la opción (opcional)"
+                      value={shown.notes}
+                      aria-invalid={!!errors[`${op}.notes`]}
+                      onChange={(e) => setOption(shown.key, (x) => ({ ...x, notes: e.target.value }))}
+                      className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-xs focus:border-input focus:bg-card focus:outline-none"
+                    />
+                    {totals && totals.energyKcal > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        <NutrientsLine n={totals} />
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="px-3 py-6 text-center text-sm text-muted-foreground">Sin opciones. Tocá + para agregar una.</p>
+              )}
+            </>
+          )}
+          {!showMenu && <div className="pb-2" />}
+        </>
+      )}
+    </BoardColumn>
   );
 }
 
-interface OptionEditorProps {
-  option: OptionDraft;
-  prefix: string;
-  errors: Record<string, string>;
-  foods: ReadonlyMap<string, Food>;
-  alerts: ReadonlySet<string>;
-  totals: Nutrients;
-  onChange: (fn: (o: OptionDraft) => OptionDraft) => void;
-  onRemove: () => void;
-  onPickFood: (f: Food) => void;
-}
+// -----------------------------------------------------------------------------
+// Tarjeta de un alimento
+// -----------------------------------------------------------------------------
 
-function OptionEditor({ option: o, prefix, errors, foods, alerts, totals, onChange, onRemove, onPickFood }: OptionEditorProps) {
-  const setItem = (key: string, fn: (i: ItemDraft) => ItemDraft) => onChange((x) => ({ ...x, items: x.items.map((i) => (i.key === key ? fn(i) : i)) }));
-  const addFood = (f: Food) => {
-    onPickFood(f);
-    const portion = f.portions.find((x) => x.isDefault) ?? f.portions[0];
-    onChange((x) => ({
-      ...x,
-      items: [
-        ...x.items,
-        portion
-          ? { key: newKey(), foodId: f.id, portionId: portion.id, description: '', quantity: '1', unit: 'portion' }
-          : { key: newKey(), foodId: f.id, portionId: null, description: '', quantity: '100', unit: 'g' },
-      ],
-    }));
-  };
-  return (
-    <div className="space-y-3 rounded-md border p-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-40 flex-1">
-          <FormField id={`${prefix}-label`} label="Opción" error={errors[`${prefix}.label`]}>
-            <Input id={`${prefix}-label`} value={o.label} onChange={(e) => onChange((x) => ({ ...x, label: e.target.value }))} />
-          </FormField>
-        </div>
-        <Button variant="ghost" size="sm" onClick={onRemove}>
-          Quitar opción
-        </Button>
-      </div>
-
-      {o.items.length > 0 && (
-        <ul className="space-y-2">
-          {o.items.map((i, ii) => (
-            <ItemRow
-              key={i.key}
-              item={i}
-              prefix={`${prefix}.items.${ii}`}
-              errors={errors}
-              food={i.foodId ? foods.get(i.foodId) : undefined}
-              alerts={alerts}
-              nutrients={lineNutrients(i, foods)}
-              onChange={(fn) => setItem(i.key, fn)}
-              onRemove={() => onChange((x) => ({ ...x, items: x.items.filter((y) => y.key !== i.key) }))}
-            />
-          ))}
-        </ul>
-      )}
-
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-56 flex-1">
-          <FoodPicker id={`${prefix}-add`} onPick={addFood} />
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="mt-1"
-          onClick={() =>
-            onChange((x) => ({ ...x, items: [...x.items, { key: newKey(), foodId: null, portionId: null, description: '', quantity: '', unit: '' }] }))
-          }
-        >
-          Agregar texto libre
-        </Button>
-      </div>
-
-      <FormField id={`${prefix}-notes`} label="Notas de la opción (opcional)" error={errors[`${prefix}.notes`]}>
-        <Input id={`${prefix}-notes`} value={o.notes} onChange={(e) => onChange((x) => ({ ...x, notes: e.target.value }))} />
-      </FormField>
-      {totals.energyKcal > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Total de la opción: <NutrientsLine n={totals} />
-        </p>
-      )}
-    </div>
-  );
-}
-
-interface ItemRowProps {
+interface ItemCardProps {
   item: ItemDraft;
   prefix: string;
+  edge: string;
+  handle: HandleProps;
   errors: Record<string, string>;
   food: Food | undefined;
   alerts: ReadonlySet<string>;
@@ -758,52 +959,79 @@ interface ItemRowProps {
   onRemove: () => void;
 }
 
-function ItemRow({ item: i, prefix, errors, food, alerts, nutrients, onChange, onRemove }: ItemRowProps) {
+function ItemCard({ item: i, prefix, edge, handle, errors, food, alerts, nutrients, onChange, onRemove }: ItemCardProps) {
   const clash = (food?.allergenCodes ?? []).filter((a) => alerts.has(a));
   const err = (k: string) => errors[`${prefix}.${k}`];
+  const lineError = err('quantity') ?? err('unit') ?? err('portionId') ?? err('foodId') ?? err('description');
+  const removeButton = (
+    <button
+      type="button"
+      aria-label="Quitar"
+      onClick={onRemove}
+      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+    >
+      <Trash2 className="size-4" aria-hidden />
+    </button>
+  );
+  const shell = cn(
+    'rounded-xl border border-l-4 bg-card p-2.5 shadow-[0_1px_2px_rgb(16_24_40/0.05)] transition-shadow hover:shadow-md',
+    edge,
+    (lineError || clash.length > 0) && 'border-destructive',
+  );
+
   if (!i.foodId) {
     return (
-      <li className="flex items-start gap-2">
-        <div className="flex-1">
-          <FormField id={`${prefix}-desc`} label="Texto libre" error={err('description') ?? err('foodId')}>
-            <Input
-              id={`${prefix}-desc`}
-              placeholder="Ensalada verde al gusto"
-              value={i.description}
-              onChange={(e) => onChange((x) => ({ ...x, description: e.target.value }))}
-            />
-          </FormField>
+      <article className={shell}>
+        <div className="flex items-center gap-1">
+          <DragHandle {...handle} label={`Mover ${i.description || 'texto libre'}`} />
+          <input
+            aria-label="Texto libre"
+            placeholder="Ensalada verde al gusto"
+            value={i.description}
+            aria-invalid={!!lineError}
+            onChange={(e) => onChange((x) => ({ ...x, description: e.target.value }))}
+            className="min-w-0 flex-1 rounded-md border border-input bg-card px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          {removeButton}
         </div>
-        <Button variant="ghost" size="sm" className="mt-7" onClick={onRemove} aria-label="Quitar línea">
-          ✕
-        </Button>
-      </li>
+        {lineError && <p className="mt-1 text-xs text-destructive">{lineError}</p>}
+      </article>
     );
   }
   const unitValue = i.unit === 'portion' ? `p:${i.portionId ?? ''}` : i.unit;
   return (
-    <li className="space-y-1 rounded-md bg-muted/50 p-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-40 flex-1 text-sm font-medium">
-          {food?.name ?? 'Cargando alimento…'}
-          {food && !food.isActive && <Badge className="ml-2">Archivado</Badge>}
-          {clash.map((a) => (
-            <Badge key={a} tone="danger" className="ml-2">
-              {ALLERGENS[a as Allergen]}
-            </Badge>
-          ))}
-        </span>
+    <article className={shell}>
+      <div className="flex items-start gap-1">
+        <DragHandle {...handle} label={`Mover ${food?.name ?? 'alimento'}`} />
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="text-sm leading-tight font-medium">
+            {food?.name ?? <span className="skeleton inline-block h-4 w-32 rounded" aria-label="Cargando alimento" />}
+          </p>
+          {(clash.length > 0 || (food && !food.isActive)) && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {food && !food.isActive && <Badge>Archivado</Badge>}
+              {clash.map((a) => (
+                <Badge key={a} tone="danger">
+                  {ALLERGENS[a as Allergen]}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+        {removeButton}
+      </div>
+      <div className="mt-2 flex gap-1.5">
         <Input
           aria-label="Cantidad"
           inputMode="decimal"
-          className="h-9 w-20"
+          className="h-8 w-16 px-2 text-sm"
           value={i.quantity}
           aria-invalid={!!err('quantity')}
           onChange={(e) => onChange((x) => ({ ...x, quantity: e.target.value }))}
         />
         <Select
           aria-label="Medida"
-          className="h-9 w-44"
+          className="h-8 min-w-0 flex-1 text-sm"
           value={unitValue}
           aria-invalid={!!(err('unit') ?? err('portionId'))}
           onChange={(e) => {
@@ -821,99 +1049,131 @@ function ItemRow({ item: i, prefix, errors, food, alerts, nutrients, onChange, o
           <option value="g">gramos</option>
           <option value="ml">mililitros</option>
         </Select>
-        <Button variant="ghost" size="sm" onClick={onRemove} aria-label="Quitar línea">
-          ✕
-        </Button>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-        {nutrients.n && (
-          <span>
-            {nutrients.grams != null && `${formatNumber(nutrients.grams, 0)} g · `}
-            <NutrientsLine n={nutrients.n} />
-          </span>
-        )}
-        <input
-          aria-label="Aclaración"
-          placeholder="Aclaración (opcional)"
-          className="min-w-40 flex-1 bg-transparent py-1 text-xs focus:outline-none"
-          value={i.description}
-          onChange={(e) => onChange((x) => ({ ...x, description: e.target.value }))}
-        />
-      </div>
-      {(err('quantity') ?? err('unit') ?? err('portionId') ?? err('foodId')) && (
-        <p className="text-sm text-destructive">{err('quantity') ?? err('unit') ?? err('portionId') ?? err('foodId')}</p>
+      {nutrients.n && (
+        <p className="mt-1.5 text-[11px] text-muted-foreground tabular-nums">
+          {nutrients.grams != null && `${formatNumber(nutrients.grams, 0)} g · `}
+          <NutrientsLine n={nutrients.n} />
+        </p>
       )}
-    </li>
+      <input
+        aria-label="Aclaración"
+        placeholder="Aclaración (opcional)"
+        className="mt-1 w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-xs focus:border-input focus:outline-none"
+        value={i.description}
+        onChange={(e) => onChange((x) => ({ ...x, description: e.target.value }))}
+      />
+      {lineError && <p className="mt-1 text-xs text-destructive">{lineError}</p>}
+    </article>
   );
 }
 
 // -----------------------------------------------------------------------------
-// Buscador de alimentos
+// Base de alimentos
 // -----------------------------------------------------------------------------
 
-export function FoodPicker({ id, onPick }: { id: string; onPick: (f: Food) => void }) {
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
-  const term = useDebounced(q);
-  const search = useFoodSearch({ q: term, enabled: open && term.trim().length >= 2 });
-  const items = search.data?.items ?? [];
-  const listId = `${id}-list`;
+function FoodCard({ food: f, alerts, className }: { food: Food; alerts?: ReadonlySet<string>; className?: string }) {
+  const clash = alerts ? f.allergenCodes.filter((a) => alerts.has(a)) : [];
   return (
-    <div className="relative">
-      <Input
-        id={id}
-        role="combobox"
-        aria-expanded={open && items.length > 0}
-        aria-controls={listId}
-        aria-label="Buscar alimento"
-        placeholder="Buscar alimento para agregar…"
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setOpen(false);
-          if (e.key === 'Enter' && items[0]) {
-            e.preventDefault();
-            onPick(items[0]);
-            setQ('');
-          }
-        }}
-      />
-      {open && term.trim().length >= 2 && (
-        <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border bg-card shadow-lg">
-          {search.isFetching && !items.length && <li className="px-3 py-2 text-sm text-muted-foreground">Buscando…</li>}
-          {!search.isFetching && !items.length && <li className="px-3 py-2 text-sm text-muted-foreground">No hay alimentos con ese nombre.</li>}
-          {items.map((f) => (
-            <li key={f.id} role="option" aria-selected={false}>
-              <button
-                type="button"
-                className="flex w-full items-baseline justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  onPick(f);
-                  setQ('');
-                  setOpen(false);
-                }}
-              >
-                <span>
-                  {f.name}
-                  {f.brand && <span className="text-muted-foreground"> · {f.brand}</span>}
-                  {!f.isPlatform && <Badge className="ml-2">Propio</Badge>}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {f.groupCode ? `${FOOD_GROUP_LABELS[f.groupCode as FoodGroupCode] ?? ''} · ` : ''}
-                  {f.kcal100g != null ? `${formatNumber(f.kcal100g, 0)} kcal/100 g` : ''}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className={cn('flex items-center gap-2.5 rounded-xl border bg-card p-2', className)}>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary">
+        <Apple className="size-4" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">
+          {f.name}
+          {f.brand && <span className="font-normal text-muted-foreground"> · {f.brand}</span>}
+        </span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {[f.groupCode ? FOOD_GROUP_LABELS[f.groupCode as FoodGroupCode] : null, f.kcal100g != null ? `${formatNumber(f.kcal100g, 0)} kcal/100 g` : null]
+            .filter(Boolean)
+            .join(' · ') || 'Alimento'}
+        </span>
+        {clash.length > 0 && (
+          <span className="mt-0.5 block truncate text-xs font-medium text-destructive">Choca con: {clash.map((a) => ALLERGENS[a as Allergen]).join(', ')}</span>
+        )}
+      </span>
     </div>
+  );
+}
+
+function FoodLibrary({
+  meals,
+  target,
+  alerts,
+  onTarget,
+  onAdd,
+}: {
+  meals: MealDraft[];
+  target: string | null;
+  alerts: ReadonlySet<string>;
+  onTarget: (key: string) => void;
+  onAdd: (f: Food) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [group, setGroup] = useState<FoodGroupCode | ''>('');
+  const term = useDebounced(q);
+  const search = useFoodSearch({ q: term, group });
+  const items = search.data?.items ?? [];
+  const targetName = meals.find((m) => m.key === target)?.name;
+  return (
+    <aside aria-label="Base de alimentos" className="flex max-h-[22rem] flex-col rounded-2xl border bg-card lg:sticky lg:top-28 lg:max-h-[calc(100vh-9rem)]">
+      <div className="space-y-2 border-b p-3">
+        <div>
+          <p className="font-semibold">Alimentos</p>
+          <p className="text-xs text-muted-foreground">Arrastralos a un tiempo de comida.</p>
+        </div>
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input aria-label="Buscar alimento" placeholder="Buscar alimento…" className="h-9 pl-9" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <Select aria-label="Grupo" className="h-9" value={group} onChange={(e) => setGroup(e.target.value as FoodGroupCode | '')}>
+          <option value="">Todos los grupos</option>
+          {FOOD_GROUP_CODES.map((code) => (
+            <option key={code} value={code}>
+              {FOOD_GROUP_LABELS[code]}
+            </option>
+          ))}
+        </Select>
+        {meals.length > 1 && (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="shrink-0">El + agrega a</span>
+            <Select aria-label="Tiempo de comida donde agrega el botón +" className="h-8 text-xs" value={target ?? ''} onChange={(e) => onTarget(e.target.value)}>
+              {meals.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.name || MEAL_TYPES[m.mealType].label}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
+      </div>
+      <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2" aria-busy={search.isFetching}>
+        {search.isPending &&
+          Array.from({ length: 6 }, (_, i) => (
+            <li key={i} className="skeleton h-14 rounded-xl" aria-hidden />
+          ))}
+        {search.data && items.length === 0 && <li className="px-2 py-6 text-center text-sm text-muted-foreground">No hay alimentos con ese nombre.</li>}
+        {items.map((f) => (
+          <li key={f.id} className="group relative">
+            <LibraryItem id={f.id} payload={f} name={f.name} className="border-transparent">
+              <FoodCard food={f} alerts={alerts} className="border-0 bg-transparent pr-10" />
+            </LibraryItem>
+            <button
+              type="button"
+              disabled={!target}
+              aria-label={`Agregar ${f.name}${targetName ? ` a ${targetName}` : ''}`}
+              title={targetName ? `Agregar a ${targetName}` : 'Primero agregá un tiempo de comida'}
+              onClick={() => onAdd(f)}
+              className="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-secondary text-primary opacity-70 transition-[opacity,transform,background-color] group-hover:opacity-100 hover:scale-110 hover:bg-primary hover:text-primary-foreground focus-visible:opacity-100 disabled:opacity-30"
+            >
+              <Plus className="size-4" aria-hidden />
+            </button>
+          </li>
+        ))}
+        {search.data?.nextCursor && <li className="px-2 py-2 text-center text-xs text-muted-foreground">Hay más: afiná la búsqueda.</li>}
+      </ul>
+    </aside>
   );
 }
 

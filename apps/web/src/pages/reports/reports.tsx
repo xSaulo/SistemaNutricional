@@ -18,6 +18,7 @@ import { useClientsReport } from '@/features/reports/queries';
 import { cn } from '@/lib/cn';
 import { formatDate, formatNumber } from '@/lib/format';
 import { statusTone } from '../clients/clients-list';
+import { Loading } from '@/components/loading';
 
 const STATUS: Array<[string, string]> = [
   ['current', 'En seguimiento'],
@@ -125,7 +126,7 @@ export function ReportsPage() {
 
       {report.error && <Alert>{report.error.message}</Alert>}
       {report.isPending ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : items.length === 0 ? (
         <EmptyState icon={BarChart3} title={q ? 'Sin resultados' : 'Sin clientes aquí'} description={q ? 'No hay clientes que coincidan con la búsqueda.' : 'Cuando tengas clientes en seguimiento, su avance aparece aquí.'} />
       ) : (

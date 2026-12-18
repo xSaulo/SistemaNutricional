@@ -5,6 +5,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/format';
 import { ProgressReportView, RangePicker, rangeLabel } from './progress-report';
 import { type ReportRange, useClientProgressReport } from './queries';
+import { Loading } from '@/components/loading';
 
 export const printProgressPath = (clientId: string, from: string, to: string) => `/imprimir/clientes/${clientId}/avance?desde=${from}&hasta=${to}`;
 
@@ -25,7 +26,7 @@ export function ProgressSection({ clientId }: { clientId: string }) {
       </div>
       {report.error && <Alert>{report.error.message}</Alert>}
       {report.isPending && !r ? (
-        <p className="text-muted-foreground">Cargando…</p>
+        <Loading />
       ) : (
         r && (
           <>

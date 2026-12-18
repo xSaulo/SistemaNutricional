@@ -12,6 +12,7 @@ import { formatDate, formatNumber } from '@/lib/format';
 import { trainingKeys, useClientWorkouts, useRoutine, useRoutines, useRoutineTemplates } from './queries';
 import { RoutineEditor } from './routine-editor';
 import { RoutineView } from './routine-view';
+import { Loading } from '@/components/loading';
 
 const statusTone = (s: RoutineSummary['status']) => (s === 'active' ? 'primary' : s === 'draft' ? 'accent' : 'neutral');
 
@@ -106,7 +107,7 @@ export function RoutinesSection({ clientId, editable }: { clientId: string; edit
       {error && <Alert>{error.message}</Alert>}
       {creating && <NewRoutineCard routines={list} pending={create.isPending} onCreate={(fromId) => create.mutate(fromId)} onCancel={() => setCreating(false)} />}
 
-      {routines.isPending && <p className="text-muted-foreground">Cargando…</p>}
+      {routines.isPending && <Loading />}
       {routines.error && <Alert>{routines.error.message}</Alert>}
       {routines.data && list.length === 0 && !creating && (
         <p className="text-muted-foreground">
@@ -353,7 +354,7 @@ function WorkoutHistory({ clientId }: { clientId: string }) {
       </CardHeader>
       <CardContent>
         {logs.error && <Alert>{logs.error.message}</Alert>}
-        {logs.isPending && <p className="text-sm text-muted-foreground">Cargando…</p>}
+        {logs.isPending && <Loading />}
         {logs.data && items.length === 0 && <p className="text-sm text-muted-foreground">El cliente todavía no ha registrado entrenamientos en su portal.</p>}
         {items.length > 0 && (
           <ul className="divide-y">

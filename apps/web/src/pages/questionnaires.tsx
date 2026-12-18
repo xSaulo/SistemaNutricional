@@ -18,6 +18,7 @@ import { QuestionnaireEditor } from '@/features/questionnaires/template-editor';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { Loading } from '@/components/loading';
 
 /** Cuestionario semanal: lo que hay por revisar y las plantillas. */
 export function QuestionnairesPage() {
@@ -53,7 +54,7 @@ function ReviewInbox() {
   return (
     <div className="space-y-3">
       {list.error && <Alert>{list.error.message}</Alert>}
-      {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
+      {list.isPending && <Loading />}
       {list.data && items.length === 0 && (
         <EmptyState icon={ClipboardCheck} title="Nada por revisar" description="Los cuestionarios que contesten tus clientes van a aparecer aquí." />
       )}
@@ -162,7 +163,7 @@ function TemplatesManager() {
             }}
             label="Qué ver"
           />
-          {list.isPending && <p className="text-muted-foreground">Cargando…</p>}
+          {list.isPending && <Loading />}
           {list.error && <Alert>{list.error.message}</Alert>}
           {list.data?.length === 0 && <p className="text-sm text-muted-foreground">{archived ? 'No hay cuestionarios archivados.' : 'No hay cuestionarios.'}</p>}
           <ul className="space-y-1">
@@ -196,7 +197,7 @@ function TemplatesManager() {
               description="El de la plataforma no se edita: hacé una copia para ajustarlo a tu forma de trabajar."
             />
           )}
-          {selected && shown.isPending && <p className="text-muted-foreground">Cargando…</p>}
+          {selected && shown.isPending && <Loading />}
           {shown.error && <Alert>{shown.error.message}</Alert>}
           {t && (
             <>

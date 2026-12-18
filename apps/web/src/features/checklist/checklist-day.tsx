@@ -57,7 +57,7 @@ export function ProgressBar({ value, max, label }: { value: number; max: number;
       aria-valuemax={max}
       aria-valuenow={value}
     >
-      <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${pct}%` }} />
+      <div className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -190,7 +190,7 @@ function MealCard({
             {!meal.entry && !choosing && (
               <>
                 <Button size="sm" disabled={busy} onClick={() => (meal.options.length > 1 ? setChoosing(true) : mark('done', meal.options[0]?.id ?? null))}>
-                  <Check className="size-4" /> Lo comí
+                  <Check className="size-4 animate-pop" /> Lo comí
                 </Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => mark('skipped')}>
                   No lo comí
@@ -262,7 +262,7 @@ function SupplementRow({
             )
           }
         >
-          {done ? <Check className="size-4" /> : null}
+          {done ? <Check className="size-4 animate-pop" /> : null}
           {done ? 'Tomado' : 'Lo tomé'}
         </Button>
       ) : s.entry ? (

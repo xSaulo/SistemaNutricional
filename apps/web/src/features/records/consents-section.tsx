@@ -12,6 +12,7 @@ import { useCan } from '@/features/auth/permissions';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { recordKeys, useClientConsents, useConsentDocuments, useDocuments } from './queries';
+import { Loading } from '@/components/loading';
 
 /** Último texto publicado de cada tipo. */
 function latestPublished(docs: ConsentDocument[] | undefined): Partial<Record<ConsentKind, ConsentDocument>> {
@@ -33,7 +34,7 @@ export function ConsentsSection({ clientId, editable }: { clientId: string; edit
   const [recording, setRecording] = useState<ConsentKind | null>(null);
   const latest = latestPublished(docs.data);
 
-  if (state.isPending) return <p className="text-muted-foreground">Cargando…</p>;
+  if (state.isPending) return <Loading />;
   if (state.error) return <Alert>{state.error.message}</Alert>;
   const { current, history } = state.data;
   const kinds = Object.keys(CONSENT_KINDS) as ConsentKind[];

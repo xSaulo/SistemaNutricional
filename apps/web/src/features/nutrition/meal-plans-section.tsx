@@ -15,6 +15,7 @@ import { formatDate } from '@/lib/format';
 import { PlanEditor } from './plan-editor';
 import { PlanTargets, PlanView, WarningsAlert } from './plan-view';
 import { nutritionKeys, useMealPlan, useMealPlans, useTemplates } from './queries';
+import { Loading } from '@/components/loading';
 
 const statusTone = (s: MealPlanSummary['status']) => (s === 'active' ? 'primary' : s === 'draft' ? 'accent' : 'neutral');
 
@@ -123,7 +124,7 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
       {error && <Alert>{error.message}</Alert>}
       {creating && <NewPlanCard plans={list} pending={create.isPending} onCreate={(fromId) => create.mutate(fromId)} onCancel={() => setCreating(false)} />}
 
-      {plans.isPending && <p className="text-muted-foreground">Cargando…</p>}
+      {plans.isPending && <Loading />}
       {plans.error && <Alert>{plans.error.message}</Alert>}
       {plans.data && list.length === 0 && !creating && (
         <p className="text-muted-foreground">

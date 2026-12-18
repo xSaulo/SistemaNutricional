@@ -6,6 +6,7 @@ import { OrganizationLogo, useOrganization } from '@/features/organization/organ
 import { ProgressReportView, rangeLabel } from '@/features/reports/progress-report';
 import { useClientProgressReport } from '@/features/reports/queries';
 import { formatDate } from '@/lib/format';
+import { Loading } from '@/components/loading';
 
 /**
  * Reporte de avance para imprimir o guardar como PDF desde el navegador,
@@ -25,7 +26,7 @@ export function PrintProgressReportPage() {
     if (r) document.title = `Reporte de avance · ${name}`;
   }, [r, name]);
 
-  if (report.isPending) return <p className="p-8 text-muted-foreground">Cargando…</p>;
+  if (report.isPending) return <Loading className="p-8" />;
   if (report.error || !r) return <Alert className="m-8">{report.error?.message ?? 'No encontramos el reporte.'}</Alert>;
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-6 print:max-w-none print:p-0">
