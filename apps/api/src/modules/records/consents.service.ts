@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import {
   ClientConsentState,
   ConsentDecision,
@@ -9,6 +9,7 @@ import {
   ConsentDocumentUpdate,
   ConsentKind,
   ERROR_CODES,
+  RECORD_CONSENT_KINDS,
 } from '@sn/shared';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
@@ -224,5 +225,28 @@ export class ConsentsService {
       .orderBy(desc(clientConsents.decidedAt), desc(clientConsents.id))
       .limit(1);
     return row?.granted ?? false;
+  }
+
+  /**
+   * Arranque (D144): cuántos de los consentimientos del expediente tiene vigentes
+   * cada cliente. Uso interno: quien llama ya verificó el acceso.
+   */
+  async recordConsentsGranted(orgId: string, clientIds: readonly string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (!clientIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .selectDistinctOn([clientConsents.clientId, clientConsents.kind], { clientId: clientConsents.clientId, granted: clientConsents.granted })
+      .from(clientConsents)
+      .where(
+        and(
+          eq(clientConsents.organizationId, orgId),
+          inArray(clientConsents.clientId, [...clientIds]),
+          inArray(clientConsents.kind, [...RECORD_CONSENT_KINDS]),
+        ),
+      )
+      .orderBy(clientConsents.clientId, clientConsents.kind, desc(clientConsents.decidedAt), desc(clientConsents.id));
+    for (const r of rows) if (r.granted) out.set(r.clientId, (out.get(r.clientId) ?? 0) + 1);
+    return out;
   }
 }

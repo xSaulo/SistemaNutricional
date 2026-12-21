@@ -793,4 +793,32 @@ export class AppointmentsService {
       if (count < BATCH) return sent;
     }
   }
+
+  /**
+   * Arranque (D144): la próxima cita pedida o confirmada de cada cliente.
+   * Uso interno: quien llama ya verificó el acceso.
+   */
+  async nextByClient(
+    orgId: string,
+    clientIds: readonly string[],
+    now: Date = new Date(),
+  ): Promise<Map<string, { startsAt: string; status: 'requested' | 'confirmed' }>> {
+    const out = new Map<string, { startsAt: string; status: 'requested' | 'confirmed' }>();
+    if (!clientIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .selectDistinctOn([appointments.clientId], { clientId: appointments.clientId, startsAt: appointments.startsAt, status: appointments.status })
+      .from(appointments)
+      .where(
+        and(
+          eq(appointments.organizationId, orgId),
+          inArray(appointments.clientId, [...clientIds]),
+          inArray(appointments.status, ['requested', 'confirmed']),
+          gte(appointments.startsAt, now),
+        ),
+      )
+      .orderBy(appointments.clientId, asc(appointments.startsAt));
+    for (const r of rows) out.set(r.clientId, { startsAt: r.startsAt.toISOString(), status: r.status as 'requested' | 'confirmed' });
+    return out;
+  }
 }
