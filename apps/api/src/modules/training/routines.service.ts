@@ -613,4 +613,22 @@ export class RoutinesService {
       .limit(1);
     return row ? this.load(orgId, row) : null;
   }
+
+  /**
+   * Arranque (D144): si cada cliente tiene una rutina vigente o al menos un
+   * borrador. Uso interno: quien llama ya verificó el acceso.
+   */
+  async routineStateByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, 'draft' | 'active'>> {
+    const out = new Map<string, 'draft' | 'active'>();
+    if (!clientIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .selectDistinct({ clientId: trainingRoutines.clientId, status: trainingRoutines.status })
+      .from(trainingRoutines)
+      .where(
+        and(eq(trainingRoutines.organizationId, orgId), inArray(trainingRoutines.clientId, [...clientIds]), inArray(trainingRoutines.status, ['draft', 'active'])),
+      );
+    for (const r of rows) if (r.clientId && (r.status === 'active' || !out.has(r.clientId))) out.set(r.clientId, r.status as 'draft' | 'active');
+    return out;
+  }
 }

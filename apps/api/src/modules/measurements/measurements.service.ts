@@ -652,4 +652,22 @@ export class MeasurementsService {
     const [dto] = await this.toDtos(actor.orgId, catalog, [session]);
     return { ...dto!, ...(skipped ? { skipped, usedFallbackHeight } : {}) };
   }
+
+  /** Arranque (D144): cuántas tomas de medidas tiene cada cliente y la última. Uso interno. */
+  async sessionCounts(orgId: string, clientIds: readonly string[]): Promise<Map<string, { count: number; lastAt: string | null }>> {
+    const out = new Map<string, { count: number; lastAt: string | null }>();
+    if (!clientIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .select({
+        clientId: measurementSessions.clientId,
+        count: sql<number>`count(*)::int`,
+        lastAt: sql<string>`max(${measurementSessions.measuredAt})`,
+      })
+      .from(measurementSessions)
+      .where(and(eq(measurementSessions.organizationId, orgId), inArray(measurementSessions.clientId, [...clientIds])))
+      .groupBy(measurementSessions.clientId);
+    for (const r of rows) out.set(r.clientId, { count: r.count, lastAt: r.lastAt ? new Date(r.lastAt).toISOString() : null });
+    return out;
+  }
 }

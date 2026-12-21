@@ -734,4 +734,21 @@ export class QuestionnairesService {
     const row = await this.scheduleRow(orgId, clientId);
     return cadenceOf(row!);
   }
+
+  /** Arranque (D144): clientes con el cuestionario semanal programado. Uso interno. */
+  async activeScheduleClients(orgId: string, clientIds: readonly string[]): Promise<Set<string>> {
+    if (!clientIds.length) return new Set();
+    const rows = await this.db
+      .tx()
+      .select({ clientId: clientQuestionnaireSchedules.clientId })
+      .from(clientQuestionnaireSchedules)
+      .where(
+        and(
+          eq(clientQuestionnaireSchedules.organizationId, orgId),
+          inArray(clientQuestionnaireSchedules.clientId, [...clientIds]),
+          eq(clientQuestionnaireSchedules.isActive, true),
+        ),
+      );
+    return new Set(rows.map((r) => r.clientId));
+  }
 }

@@ -780,4 +780,20 @@ export class MealPlansService {
       .limit(1);
     return row ? this.loadForClient(orgId, row) : null;
   }
+
+  /**
+   * Arranque (D144): si cada cliente tiene un plan vigente o al menos un
+   * borrador. Uso interno: quien llama ya verificó el acceso.
+   */
+  async planStateByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, 'draft' | 'active'>> {
+    const out = new Map<string, 'draft' | 'active'>();
+    if (!clientIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .selectDistinct({ clientId: mealPlans.clientId, status: mealPlans.status })
+      .from(mealPlans)
+      .where(and(eq(mealPlans.organizationId, orgId), inArray(mealPlans.clientId, [...clientIds]), inArray(mealPlans.status, ['draft', 'active'])));
+    for (const r of rows) if (r.clientId && (r.status === 'active' || !out.has(r.clientId))) out.set(r.clientId, r.status as 'draft' | 'active');
+    return out;
+  }
 }
