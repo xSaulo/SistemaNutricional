@@ -24,4 +24,6 @@ export interface SessionInfo {
   membership: { id: string; roleKey: string; roleName: string } | null;
   client: { id: string } | null;
   permissions: Permission[];
+  /** Lo que esta instalación tiene encendido (la IA depende de AI_PROVIDER). */
+  features: { ai: boolean };
 }

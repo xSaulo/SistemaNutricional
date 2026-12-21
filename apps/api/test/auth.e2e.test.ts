@@ -60,6 +60,7 @@ describe('Ingreso y sesiones', () => {
     const me = await b.get('/auth/me');
     expect(me.status).toBe(200);
     expect(me.body.user.email).toBe(owner.email);
+    expect(me.body.features).toEqual({ ai: true });
   });
 
   it('ingresa al cliente a su portal sin permisos de equipo', async () => {

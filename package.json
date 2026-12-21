@@ -13,6 +13,10 @@
     "db:import:foods": "pnpm --filter @sn/api db:import:foods",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "db:seed:demo": "pnpm --filter @sn/api db:seed:demo"
+    "db:seed:demo": "pnpm --filter @sn/api db:seed:demo",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

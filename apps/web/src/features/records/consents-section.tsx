@@ -1,4 +1,4 @@
-import { type ClientConsentState, type ConsentDocument, type ConsentKind, CONSENT_KINDS, CONSENT_METHODS, RECORD_CONSENT_KINDS } from '@sn/shared';
+import { type ClientConsentState, type ConsentDecision, type ConsentDocument, type ConsentKind, CONSENT_KINDS, CONSENT_METHODS, RECORD_CONSENT_KINDS } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -85,7 +85,7 @@ export function ConsentsSection({ clientId, editable }: { clientId: string; edit
                       {d.recordedByName ? ` · registró ${d.recordedByName}` : ''}
                     </p>
                   )}
-                  {recording === kind && doc && <DecisionForm clientId={clientId} doc={doc} onDone={() => setRecording(null)} />}
+                  {recording === kind && doc && <DecisionForm clientId={clientId} doc={doc} current={d} onDone={() => setRecording(null)} />}
                 </li>
               );
             })}
@@ -114,7 +114,19 @@ export function ConsentsSection({ clientId, editable }: { clientId: string; edit
   );
 }
 
-function DecisionForm({ clientId, doc, onDone }: { clientId: string; doc: ConsentDocument; onDone: () => void }) {
+function DecisionForm({
+  clientId,
+  doc,
+  current,
+  onDone,
+}: {
+  clientId: string;
+  doc: ConsentDocument;
+  current: ConsentDecision | undefined;
+  onDone: () => void;
+}) {
+  // Lo que ya está registrado para esta versión no se vuelve a registrar.
+  const already = (granted: boolean) => current?.consentDocumentId === doc.id && current.granted === granted;
   const qc = useQueryClient();
   const can = useCan();
   const documents = useDocuments(clientId);
@@ -169,15 +181,16 @@ function DecisionForm({ clientId, doc, onDone }: { clientId: string; doc: Consen
       </div>
       <p className="text-sm text-muted-foreground">
         Registrá lo que el cliente decidió después de leer el texto. Queda en la bitácora con la fecha y quién lo anotó.
+        {(already(true) || already(false)) && ` Ya está registrado que ${already(true) ? 'autoriza' : 'no autoriza'} esta versión.`}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" onClick={onDone}>
           Cancelar
         </Button>
-        <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate(false)}>
+        <Button variant="outline" disabled={save.isPending || already(false)} onClick={() => save.mutate(false)}>
           No autoriza
         </Button>
-        <Button disabled={save.isPending} onClick={() => save.mutate(true)}>
+        <Button disabled={save.isPending || already(true)} onClick={() => save.mutate(true)}>
           Autoriza
         </Button>
       </div>

@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { organizationAccess, Permission, SessionInfo, SessionKind } from '@sn/shared';
+import { ENV, type Env } from '../../config/env';
 import { ClientsService } from '../clients/clients.service';
 import { IamService, ActiveMembership } from '../iam/iam.service';
 import { OrganizationAccessInfo, OrganizationsService } from '../platform/organizations.service';
@@ -27,6 +28,7 @@ export class AccessService {
     private readonly iam: IamService,
     private readonly clients: ClientsService,
     private readonly users: UsersService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async evaluate(
@@ -76,6 +78,7 @@ export class AccessService {
           : null,
       client: kind === 'client' && grant.client ? { id: grant.client.clientId } : null,
       permissions,
+      features: { ai: this.env.AI_PROVIDER !== 'off' },
     };
   }
 }
