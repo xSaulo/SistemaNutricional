@@ -77,6 +77,10 @@ describe('IA de apoyo', () => {
     expect((await other.post(`/clients/${clientId}/ai/progress-summary`, { days: 30 })).status).toBe(404);
   });
 
+  it('la sesión dice que la IA está encendida', async () => {
+    expect((await nutri.get('/auth/me')).body.features).toEqual({ ai: true });
+  });
+
   it('sin consentimiento no sale nada y el intento queda registrado', async () => {
     const status = await nutri.get(`/clients/${clientId}/ai/status`);
     expect(status.status).toBe(200);
@@ -179,5 +183,29 @@ describe('IA de apoyo', () => {
     const data = JSON.parse(zip.get('datos.json')!.toString('utf8'));
     expect(data.borradores_de_ia).toHaveLength(1);
     expect(data.borradores_de_ia[0]).toMatchObject({ tipo: 'progress_summary', estado: 'discarded' });
+  });
+});
+
+describe('IA apagada (AI_PROVIDER=off)', () => {
+  let app: INestApplication;
+  const previous = process.env.AI_PROVIDER;
+
+  beforeAll(async () => {
+    process.env.AI_PROVIDER = 'off';
+    app = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    process.env.AI_PROVIDER = previous;
+  });
+
+  it('la sesión lo dice, para que la ficha no muestre la pestaña, y no se pide nada', async () => {
+    const slug = uniq('ia-off');
+    const owner = await newOrganization(app, slug);
+    expect((await owner.get('/auth/me')).body.features).toEqual({ ai: false });
+    const c = await owner.post('/clients', { firstName: 'Ana', lastName: 'Solís', email: `${uniq('cli')}@prueba.test` });
+    expect(c.status, JSON.stringify(c.body)).toBe(201);
+    expect((await owner.get(`/clients/${c.body.id}/ai/status`)).body.enabled).toBe(false);
   });
 });

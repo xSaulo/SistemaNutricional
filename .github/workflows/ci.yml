@@ -32,3 +32,44 @@ jobs:
       - run: pnpm --filter @sn/shared build
       - run: pnpm typecheck
       - run: pnpm test
+
+  # Pruebas de navegador (Playwright) contra la organización demo, en computadora y en un celular de 390 px.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sn_owner
+          POSTGRES_PASSWORD: sn_owner_dev
+          POSTGRES_DB: sistema_nutricional
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U sn_owner"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: sn_owner_dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sn/shared build
+      - run: psql -h localhost -U sn_owner -d sistema_nutricional -f db/docker/init-roles.sql
+      - run: cp apps/api/.env.example apps/api/.env
+      - run: pnpm db:migrate && pnpm db:seed && pnpm db:seed:demo
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pruebas-de-navegador
+          path: |
+            e2e/report
+            e2e/results
+          retention-days: 7

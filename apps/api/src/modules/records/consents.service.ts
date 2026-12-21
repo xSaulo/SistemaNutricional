@@ -196,6 +196,24 @@ export class ConsentsService {
     if (!doc.publishedAt) {
       throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Ese texto todavía es un borrador. Publicalo antes de usarlo.');
     }
+    // Una decisión por vez para cada cliente y tipo: así dos clics seguidos no dejan filas repetidas.
+    await this.db.tx().execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`consent:${actor.orgId}:${clientId}:${doc.kind}`}, 0))`);
+    const [last] = await this.db
+      .tx()
+      .select({ consentDocumentId: clientConsents.consentDocumentId, granted: clientConsents.granted })
+      .from(clientConsents)
+      .where(and(eq(clientConsents.organizationId, actor.orgId), eq(clientConsents.clientId, clientId), eq(clientConsents.kind, doc.kind)))
+      .orderBy(desc(clientConsents.decidedAt), desc(clientConsents.id))
+      .limit(1);
+    if (last && last.consentDocumentId === doc.id && last.granted === input.granted) {
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.CONFLICT,
+        input.granted
+          ? 'Esa autorización ya está registrada para esta versión del texto.'
+          : 'Ya está registrado que no autoriza esta versión del texto.',
+      );
+    }
     const evidenceFileId = input.evidenceDocumentId ? await this.documents.fileIdOf(actor, clientId, input.evidenceDocumentId) : null;
     await this.db
       .tx()

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/auth/permissions';
+import { useCurrentSession } from '@/features/auth/require-session';
 import { ClientForm } from '@/features/clients/client-form';
 import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFields } from '@/features/clients/queries';
 import { ConditionsSection, FoodAlerts, MedicationsSection } from '@/features/records/conditions-section';
@@ -58,6 +59,7 @@ function formatValue(value: unknown): string {
 export function ClientDetailPage() {
   const { id = '' } = useParams();
   const can = useCan();
+  const session = useCurrentSession();
   const qc = useQueryClient();
   const client = useClient(id);
   const fields = useClientCustomFields();
@@ -124,7 +126,7 @@ export function ClientDetailPage() {
     },
     (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) && { key: 'avance', label: 'Avance' },
     can('photos.read') && { key: 'fotos', label: 'Fotos' },
-    can('ai.use') && { key: 'ia', label: 'Apoyo IA' },
+    session.features.ai && can('ai.use') && { key: 'ia', label: 'Apoyo IA' },
     can('reminders.manage') && { key: 'recordatorios', label: 'Recordatorios' },
     can('appointments.manage') && { key: 'citas', label: 'Citas' },
     can('messages.manage') && { key: 'mensajes', label: 'Mensajes' },

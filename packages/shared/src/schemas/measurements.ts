@@ -130,10 +130,13 @@ export interface LatestMetricValue {
 /**
  * Nombre de una medida con su unidad entre paréntesis: «Peso (kg)». Sin unidad
  * («Índice cintura-cadera») o con la unidad ya en el nombre («Grasa visceral
- * (nivel)») queda solo el nombre.
+ * (nivel)») queda solo el nombre. Si el nombre ya termina en paréntesis, la
+ * unidad entra en el mismo: «Grasa corporal (equipo, %)».
  */
 export function metricLabel(def: { name: string; unit: string | null | undefined }): string {
   const unit = def.unit?.trim();
   if (!unit || def.name.endsWith(`(${unit})`)) return def.name;
+  // «Grasa corporal (equipo)» con «%» queda «Grasa corporal (equipo, %)», sin dos paréntesis seguidos.
+  if (def.name.endsWith(')')) return `${def.name.slice(0, -1)}, ${unit})`;
   return `${def.name} (${unit})`;
 }

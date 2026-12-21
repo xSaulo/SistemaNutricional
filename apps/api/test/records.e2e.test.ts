@@ -225,7 +225,15 @@ describe('Expediente clínico', () => {
       expect(granted.status, JSON.stringify(granted.body)).toBe(201);
       expect(granted.body.current.sensitive_data).toMatchObject({ granted: true, documentVersion: 1, recordedByName: 'Laura Mora' });
 
-      const revoked = await nutri.post(`/clients/${clientId}/consents`, { consentDocumentId: draft.body.id, granted: false, method: 'paper' });
+      // La misma decisión dos veces seguidas no deja una fila repetida, ni con dos clics a la vez.
+      const again = await nutri.post(`/clients/${clientId}/consents`, { consentDocumentId: draft.body.id, granted: true, method: 'paper' });
+      expect(again.status).toBe(409);
+      expect(again.body.error.code).toBe('conflict');
+      const both = await Promise.all(
+        [1, 2].map(() => nutri.post(`/clients/${clientId}/consents`, { consentDocumentId: draft.body.id, granted: false, method: 'paper' })),
+      );
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+      const revoked = both.find((r) => r.status === 201)!;
       expect(revoked.body.current.sensitive_data.granted).toBe(false);
       expect(revoked.body.history).toHaveLength(2);
 

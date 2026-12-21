@@ -25,5 +25,6 @@ describe('metricLabel', () => {
     expect(metricLabel({ name: 'Peso', unit: 'kg' })).toBe('Peso (kg)');
     expect(metricLabel({ name: 'Índice cintura-cadera', unit: '' })).toBe('Índice cintura-cadera');
     expect(metricLabel({ name: 'Grasa visceral (nivel)', unit: 'nivel' })).toBe('Grasa visceral (nivel)');
+    expect(metricLabel({ name: 'Grasa corporal (equipo)', unit: '%' })).toBe('Grasa corporal (equipo, %)');
   });
 });
