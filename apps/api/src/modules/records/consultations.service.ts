@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { Consultation, ConsultationInput, ConsultationListQuery, ConsultationUpdate, ERROR_CODES, Page } from '@sn/shared';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
@@ -170,5 +170,19 @@ export class ConsultationsService {
         .where(and(eq(consultations.organizationId, actor.orgId), eq(consultations.id, id)));
     }
     return this.get(actor, clientId, id);
+  }
+
+  /** Arranque (D144): cuántas consultas tiene cada cliente y la última. Uso interno. */
+  async countsByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, { count: number; lastAt: string | null }>> {
+    const out = new Map<string, { count: number; lastAt: string | null }>();
+    if (!clientIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .select({ clientId: consultations.clientId, count: sql<number>`count(*)::int`, lastAt: sql<string>`max(${consultations.occurredAt})` })
+      .from(consultations)
+      .where(and(eq(consultations.organizationId, orgId), inArray(consultations.clientId, [...clientIds])))
+      .groupBy(consultations.clientId);
+    for (const r of rows) out.set(r.clientId, { count: r.count, lastAt: r.lastAt ? new Date(r.lastAt).toISOString() : null });
+    return out;
   }
 }

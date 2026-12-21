@@ -309,4 +309,17 @@ export class RecordsService {
     if (!row) throw ApiError.notFound('No encontramos ese medicamento.');
     return toMedication(row);
   }
+
+  /** Arranque (D144): si cada cliente tiene objetivos y nivel de actividad. Uso interno. */
+  async intakeProgress(orgId: string, clientIds: readonly string[]): Promise<Map<string, { hasGoals: boolean; hasActivity: boolean }>> {
+    const out = new Map<string, { hasGoals: boolean; hasActivity: boolean }>();
+    if (!clientIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .select({ clientId: clientIntake.clientId, goals: clientIntake.goals, activityLevel: clientIntake.activityLevel })
+      .from(clientIntake)
+      .where(and(eq(clientIntake.organizationId, orgId), inArray(clientIntake.clientId, [...clientIds])));
+    for (const r of rows) out.set(r.clientId, { hasGoals: r.goals.length > 0, hasActivity: !!r.activityLevel });
+    return out;
+  }
 }

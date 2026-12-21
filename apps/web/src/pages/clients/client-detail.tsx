@@ -1,7 +1,7 @@
 import { type CareTeamMember, type ClientDetail, type ClientUpdateInput, CLIENT_STATUS_LABELS, maskNationalId } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Pencil } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -34,6 +34,9 @@ import { ClientChat } from '@/features/messaging/client-chat';
 import { AiSection } from '@/features/ai/ai-section';
 import { statusTone } from './clients-list';
 import { Loading } from '@/components/loading';
+import { OnboardingGuide, OnboardingStrip } from '@/features/onboarding/onboarding-guide';
+import { useClientOnboarding } from '@/features/onboarding/queries';
+import { ONBOARDING_STEPS } from '@sn/shared';
 
 function age(birthDate: string | null): string | null {
   if (!birthDate) return null;
@@ -61,6 +64,14 @@ export function ClientDetailPage() {
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
+  const showGuide = client.data ? !['archived', 'discharged'].includes(client.data.status) : false;
+  const onboarding = useClientOnboarding(id, showGuide);
+  // Al cambiar de pestaña se vuelve a pedir: lo que se hizo en la anterior ya cuenta.
+  const seccion = params.get('seccion');
+  const refetchOnboarding = onboarding.refetch;
+  useEffect(() => {
+    if (showGuide) void refetchOnboarding();
+  }, [seccion, showGuide, refetchOnboarding]);
 
   const onSaved = (c: ClientDetail) => {
     qc.setQueryData(clientKey(id), c);
@@ -125,6 +136,12 @@ export function ClientDetailPage() {
     can('privacy.manage') && { key: 'privacidad', label: 'Privacidad' },
   ].filter(Boolean) as Array<{ key: string; label: string }>;
   const tab = tabs.find((t) => t.key === params.get('seccion'))?.key ?? 'resumen';
+  const guide = showGuide ? onboarding.data : undefined;
+  const nextSection = guide && !guide.complete && guide.next ? ONBOARDING_STEPS[guide.next].section : null;
+  const goTo = (section: string) => {
+    setParams(section === 'resumen' ? {} : { seccion: section }, { replace: true });
+    requestAnimationFrame(() => document.getElementById('secciones-cliente')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   if (editing) {
     return (
@@ -193,7 +210,21 @@ export function ClientDetailPage() {
       {notice && <Alert tone="info">{notice}</Alert>}
       {(archive.error ?? invite.error) && <Alert>{(archive.error ?? invite.error)?.message}</Alert>}
 
-      <nav className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible" aria-label="Secciones del expediente">
+      {guide && tab === 'resumen' && (
+        <OnboardingGuide
+          onboarding={guide}
+          firstName={c.firstName}
+          actions={{
+            goTo,
+            invite: can('clients.write') && !archived ? { run: () => invite.mutate(), pending: invite.isPending } : undefined,
+            edit: can('clients.write') && !archived ? () => setEditing(true) : undefined,
+          }}
+        />
+      )}
+      {guide && tab !== 'resumen' && !guide.complete && (
+        <OnboardingStrip onboarding={guide} onOpen={() => goTo('resumen')} onNext={goTo} current={tab} />
+      )}
+      <nav id="secciones-cliente" className="flex scroll-mt-24 gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible" aria-label="Secciones del expediente">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -212,6 +243,12 @@ export function ClientDetailPage() {
             )}
           >
             {t.label}
+            {t.key === nextSection && tab !== t.key && (
+              <span className="relative ml-1.5 inline-flex size-2 align-middle" title="Paso que sigue">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
+                <span className="relative inline-flex size-2 rounded-full bg-primary" />
+              </span>
+            )}
           </button>
         ))}
       </nav>

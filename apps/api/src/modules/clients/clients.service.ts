@@ -612,4 +612,9 @@ export class ClientsService {
       .where(and(eq(clientCareTeam.organizationId, actor.orgId), eq(clientCareTeam.clientId, clientId), eq(clientCareTeam.membershipId, membershipId)));
     return this.careTeam(actor.orgId, clientId);
   }
+
+  /** Un cliente como en la lista, con la verificación de acceso y sin registrar lectura del expediente. */
+  async summaryOf(actor: Actor, clientId: string): Promise<ClientSummary> {
+    return toSummary(await this.getRow(actor, clientId));
+  }
 }
