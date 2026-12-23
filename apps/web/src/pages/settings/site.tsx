@@ -1,5 +1,6 @@
 import { SITE_RULES, SITE_SECTION_LABELS, SITE_SECTIONS, sentence, type SiteSection, siteInputSchema, type SiteSettings, SOCIAL_NETWORK_LABELS, SOCIAL_NETWORKS, type SocialNetwork } from '@sn/shared';
 import { type FormEvent, useState } from 'react';
+import { celebrate } from '@/components/form/celebrate';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -38,7 +39,10 @@ function SiteForm({ site }: { site: SiteSettings }) {
     const parsed = siteInputSchema.safeParse({ ...text, socialLinks: links, sections, isPublished });
     if (!parsed.success) return setLocal(zodFieldErrors(parsed.error));
     setLocal({});
-    save.mutate({ ...text, socialLinks: links, sections, isPublished });
+    save.mutate(
+      { ...text, socialLinks: links, sections, isPublished },
+      { onSuccess: () => celebrate(isPublished ? { title: 'Sitio guardado', description: 'Ya se ve con los cambios.' } : { title: 'Sitio guardado', description: 'Sigue sin publicar.' }) },
+    );
   }
 
   const onSubmit = (e: FormEvent) => {

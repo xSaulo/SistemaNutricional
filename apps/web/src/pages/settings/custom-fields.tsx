@@ -1,13 +1,18 @@
 import { type CustomFieldDefinition, type CustomFieldInput, customFieldInputSchema, type CustomFieldType, CUSTOM_FIELD_TYPE_LABELS, suggestSlug } from '@sn/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { AlignLeft, Calendar, Eye, Hash, List, ListChecks, type LucideIcon, Plus, SlidersHorizontal, ToggleLeft, Type } from 'lucide-react';
+import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles, SwitchField } from '@/components/form/choices';
+import { FormBlock, FormSheet } from '@/components/form/form-sheet';
+import { CustomFieldInputs } from '@/features/clients/custom-field-inputs';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
 
@@ -18,6 +23,16 @@ const ENTITIES = {
   consultation: { label: 'Consultas', hint: 'Aparecen en cada consulta.' },
 } as const;
 type Entity = keyof typeof ENTITIES;
+
+const TYPE_ICON: Partial<Record<CustomFieldType, LucideIcon>> = {
+  text: Type,
+  long_text: AlignLeft,
+  number: Hash,
+  date: Calendar,
+  boolean: ToggleLeft,
+  select: List,
+  multiselect: ListChecks,
+};
 
 export function CustomFieldsSettingsPage() {
   const qc = useQueryClient();
@@ -50,7 +65,7 @@ export function CustomFieldsSettingsPage() {
       {picker}
       <p className="text-sm text-muted-foreground">{ENTITIES[entity].hint} Un campo archivado deja de pedirse pero sus datos se conservan.</p>
       {toggle.error && <Alert>{toggle.error.message}</Alert>}
-      {adding ? (
+      {adding && (
         <NewFieldForm
           entity={entity}
           onDone={() => {
@@ -58,13 +73,15 @@ export function CustomFieldsSettingsPage() {
             refresh();
           }}
         />
-      ) : (
-        <div className="flex justify-end">
-          <Button onClick={() => setAdding(true)}>Nuevo campo</Button>
-        </div>
       )}
+      <div className="flex justify-end">
+        <Button onClick={() => setAdding(true)}>
+          <Plus className="size-4" aria-hidden />
+          Nuevo campo
+        </Button>
+      </div>
       {fields.data.length === 0 ? (
-        <Card className="p-6 text-center text-muted-foreground">Todavía no hay campos propios.</Card>
+        <EmptyState icon={SlidersHorizontal} title="Todavía no hay campos propios" description="Agregá lo que tu clínica quiera anotar y el sistema no pide." />
       ) : (
         <Card className="divide-y">
           {fields.data.map((f) => (
@@ -99,7 +116,10 @@ function NewFieldForm({ entity, onDone }: { entity: Entity; onDone: () => void }
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useMutation({
     mutationFn: (input: CustomFieldInput) => api<CustomFieldDefinition>('/custom-fields', { method: 'POST', body: input }),
-    onSuccess: onDone,
+    onSuccess: (f) => {
+      celebrate({ title: 'Campo creado', description: `«${f.label}» ya aparece en ${ENTITIES[entity].label.toLowerCase()}.` });
+      onDone();
+    },
     onError: (err) => setErrors(fieldErrorsOf(err)),
   });
   const withOptions = fieldType === 'select' || fieldType === 'multiselect';
@@ -121,50 +141,62 @@ function NewFieldForm({ entity, onDone }: { entity: Entity; onDone: () => void }
     create.mutate(parsed.data);
   }
 
+  const [preview, setPreview] = useState<Record<string, unknown>>({});
+  const previewDef: CustomFieldDefinition = {
+    id: 'vista',
+    entity,
+    key: 'vista',
+    label: label || 'Tu campo nuevo',
+    fieldType,
+    options: withOptions ? options.split(',').map((o) => o.trim()).filter(Boolean) : null,
+    unit: fieldType === 'number' ? unit || null : null,
+    isRequired,
+    section: null,
+    sortOrder: 0,
+    archivedAt: null,
+  };
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Nuevo campo</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form className="grid gap-4 sm:grid-cols-2" noValidate onSubmit={submit}>
-          {create.error && <Alert className="sm:col-span-2">{create.error.message}</Alert>}
-          <FormField id="cf-label" label="Etiqueta" error={errors.label ?? errors.key}>
-            <Input id="cf-label" placeholder="Objetivo principal" value={label} onChange={(e) => setLabel(e.target.value)} />
-          </FormField>
-          <FormField id="cf-type" label="Tipo" error={errors.fieldType}>
-            <Select id="cf-type" value={fieldType} onChange={(e) => setFieldType(e.target.value as CustomFieldType)}>
-              {(Object.entries(CUSTOM_FIELD_TYPE_LABELS) as Array<[CustomFieldType, string]>).map(([t, l]) => (
-                <option key={t} value={t}>
-                  {l}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          {withOptions && (
-            <FormField id="cf-options" label="Opciones (separadas por coma)" error={errors.options}>
-              <Input id="cf-options" placeholder="Bajar de peso, Ganar masa muscular" value={options} onChange={(e) => setOptions(e.target.value)} />
-            </FormField>
-          )}
-          {fieldType === 'number' && (
-            <FormField id="cf-unit" label="Unidad (opcional)" error={errors.unit}>
-              <Input id="cf-unit" placeholder="horas" value={unit} onChange={(e) => setUnit(e.target.value)} />
-            </FormField>
-          )}
-          <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" className="size-4 accent-primary" checked={isRequired} onChange={(e) => setIsRequired(e.target.checked)} />
-            Obligatorio al crear o editar un cliente
-          </label>
-          <div className="flex justify-end gap-2 sm:col-span-2">
-            <Button type="button" variant="outline" onClick={onDone}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={create.isPending}>
-              {create.isPending ? 'Guardando…' : 'Crear campo'}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+    <FormSheet
+      onClose={onDone}
+      onSubmit={submit}
+      icon={SlidersHorizontal}
+      tone="bg-violet-soft text-violet-soft-foreground"
+      eyebrow={`Campos propios · ${ENTITIES[entity].label}`}
+      title="Nuevo campo"
+      description={ENTITIES[entity].hint}
+      pending={create.isPending}
+      error={create.error?.message}
+      submitLabel="Crear campo"
+    >
+      <FormField id="cf-label" label="Etiqueta" error={errors.label ?? errors.key}>
+        <Input id="cf-label" autoFocus placeholder="Objetivo principal" value={label} onChange={(e) => setLabel(e.target.value)} />
+      </FormField>
+      <FormField id="cf-type" label="Tipo" group error={errors.fieldType}>
+        <ChoiceTiles
+          name="cf-type"
+          size="sm"
+          options={(Object.keys(CUSTOM_FIELD_TYPE_LABELS) as CustomFieldType[]).map((t) => ({ value: t, label: CUSTOM_FIELD_TYPE_LABELS[t], icon: TYPE_ICON[t] ?? Type, tone: 'bg-violet-soft text-violet-soft-foreground' }))}
+          value={fieldType}
+          onChange={setFieldType}
+        />
+      </FormField>
+      {withOptions && (
+        <FormField id="cf-options" label="Opciones" hint="Separadas por coma." error={errors.options}>
+          <Input id="cf-options" placeholder="Bajar de peso, Ganar masa muscular" value={options} onChange={(e) => setOptions(e.target.value)} />
+        </FormField>
+      )}
+      {fieldType === 'number' && (
+        <FormField id="cf-unit" label="Unidad (opcional)" error={errors.unit}>
+          <Input id="cf-unit" placeholder="horas" value={unit} onChange={(e) => setUnit(e.target.value)} />
+        </FormField>
+      )}
+      <SwitchField id="cf-required" label="Obligatorio" description="Se pide al crear o editar." checked={isRequired} onChange={setIsRequired} />
+      <FormBlock title="Así se verá" icon={Eye}>
+        <div className="rounded-xl border border-dashed bg-muted/30 p-4">
+          <CustomFieldInputs definitions={[previewDef]} values={preview} errors={{}} onChange={(k, v) => setPreview((p) => ({ ...p, [k]: v }))} />
+        </div>
+      </FormBlock>
+    </FormSheet>
   );
 }
