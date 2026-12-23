@@ -52,7 +52,7 @@ Horario por profesional (D146), pedido por Saul el 23 dic: cada quien pone sus h
 
 Arranque del cliente (D144), pedido por Saul el 21 dic: guía paso a paso en la ficha y tablero de arranque en la lista de clientes, con el estado de cada paso sacado de los datos reales.
 
-Formularios guiados (D147), pedidos por Saul el 23 dic: hoja lateral con pasos, avance, opciones con íconos, visto en vivo y celebración al guardar. Se pasa por partes: expediente y formulario del cliente (#53), resto de la ficha y agenda; después configuración, portal y entrada.
+Formularios guiados (D147), pedidos por Saul el 23 dic: hoja lateral con pasos, avance, opciones con íconos, visto en vivo y celebración al guardar. Se pasa por partes: expediente y formulario del cliente (#53), resto de la ficha y agenda (#54), configuración y equipo; después portal y entrada.
 
 Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.
 

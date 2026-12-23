@@ -6,12 +6,16 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useSaveService, useServices } from '@/features/appointments/queries';
 import { fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock, Plus } from 'lucide-react';
+import { EmptyState } from '@/components/empty-state';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceChips, NumberStepper, SwitchField } from '@/components/form/choices';
+import { FormSheet } from '@/components/form/form-sheet';
+import { filledShare } from '@/components/form/progress';
 import { Loading } from '@/components/loading';
 
 function ServiceForm({ service, onDone }: { service: Service | null; onDone: () => void }) {
@@ -42,47 +46,57 @@ function ServiceForm({ service, onDone }: { service: Service | null; onDone: () 
       return;
     }
     setLocal({});
-    save.mutate({ id: service?.id ?? null, body: parsed.data }, { onSuccess: onDone });
+    save.mutate(
+      { id: service?.id ?? null, body: parsed.data },
+      {
+        onSuccess: () => {
+          celebrate({ title: service ? 'Servicio guardado' : 'Servicio agregado', description: parsed.data.name });
+          onDone();
+        },
+      },
+    );
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3" noValidate>
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-        <FormField id="svc-name" label="Nombre" error={fields.name}>
-          <Input id="svc-name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!fields.name} />
-        </FormField>
-        <FormField id="svc-duration" label="Duración (min)" error={fields.durationMin}>
-          <Input id="svc-duration" type="number" inputMode="numeric" className="w-32" min={10} max={480} step={5} placeholder="60" value={duration} onChange={(e) => setDuration(e.target.value)} />
-        </FormField>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+    <FormSheet
+      onClose={onDone}
+      onSubmit={submit}
+      icon={CalendarClock}
+      eyebrow="Configuración"
+      title={service ? 'Editar servicio' : 'Servicio nuevo'}
+      description="Cada servicio dice cuánto dura la cita y, si querés, cuánto cuesta."
+      progress={filledShare([name, duration, price, description])}
+      pending={save.isPending}
+      error={save.error && !Object.keys(fieldErrorsOf(save.error)).length ? save.error.message : null}
+      submitLabel={service ? 'Guardar' : 'Agregar servicio'}
+    >
+      <FormField id="svc-name" label="Nombre" error={fields.name}>
+        <Input id="svc-name" autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!fields.name} placeholder="Por ejemplo: consulta de seguimiento" />
+      </FormField>
+      <FormField id="svc-duration" label="Duración" hint={duration ? undefined : 'Si lo dejás en blanco, dura 60 minutos.'} error={fields.durationMin}>
+        <NumberStepper id="svc-duration" value={duration} onChange={setDuration} step={5} min={10} max={480} start={60} unit="min" invalid={!!fields.durationMin} />
+      </FormField>
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
         <FormField id="svc-price" label="Precio (opcional)" error={fields.price}>
           <Input id="svc-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
         </FormField>
-        <FormField id="svc-currency" label="Moneda" error={fields.currency}>
-          <Input id="svc-currency" className="w-24" maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
-        </FormField>
-        <FormField id="svc-order" label="Orden" error={fields.sortOrder}>
-          <Input id="svc-order" type="number" className="w-24" min={0} max={999} value={order} onChange={(e) => setOrder(e.target.value)} />
+        <FormField id="svc-currency" label="Moneda" group error={fields.currency}>
+          <ChoiceChips
+            name="svc-currency"
+            options={[{ value: 'CRC', label: '₡ CRC' }, { value: 'USD', label: '$ USD' }, ...(currency && currency !== 'CRC' && currency !== 'USD' ? [{ value: currency, label: currency }] : [])]}
+            value={currency}
+            onChange={(c) => c && setCurrency(c)}
+          />
         </FormField>
       </div>
       <FormField id="svc-description" label="Descripción (opcional)" error={fields.description}>
         <Textarea id="svc-description" rows={2} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
       </FormField>
-      <div className="flex items-center gap-2">
-        <input id="svc-visible" type="checkbox" className="size-4" checked={isVisible} onChange={(e) => setVisible(e.target.checked)} />
-        <Label htmlFor="svc-visible">Los clientes lo pueden elegir al pedir una cita</Label>
-      </div>
-      {save.error && !Object.keys(fieldErrorsOf(save.error)).length && <Alert>{save.error.message}</Alert>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending}>
-          {service ? 'Guardar' : 'Agregar servicio'}
-        </Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancelar
-        </Button>
-      </div>
-    </form>
+      <FormField id="svc-order" label="Orden en la lista" error={fields.sortOrder}>
+        <NumberStepper id="svc-order" value={order} onChange={setOrder} min={0} max={999} invalid={!!fields.sortOrder} />
+      </FormField>
+      <SwitchField id="svc-visible" label="Los clientes lo pueden elegir" description="Aparece en el portal al pedir una cita." checked={isVisible} onChange={setVisible} />
+    </FormSheet>
   );
 }
 
@@ -99,20 +113,13 @@ export function ServicesSettingsPage() {
       <p className="text-sm text-muted-foreground">
         Cada servicio dice cuánto dura la cita. Los visibles aparecen en el portal cuando el cliente pide una cita; los ocultos solo los usa el equipo.
       </p>
-      {editing === 'new' ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Servicio nuevo</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ServiceForm service={null} onDone={() => setEditing(null)} />
-          </CardContent>
-        </Card>
-      ) : (
-        <Button onClick={() => setEditing('new')}>Agregar servicio</Button>
-      )}
+      {editing && <ServiceForm service={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />}
+      <Button onClick={() => setEditing('new')}>
+        <Plus className="size-4" aria-hidden />
+        Agregar servicio
+      </Button>
       {list.data.length === 0 ? (
-        <p className="text-muted-foreground">Todavía no hay servicios. Sin servicios, las citas duran 60 minutos.</p>
+        <EmptyState icon={CalendarClock} title="Todavía no hay servicios" description="Sin servicios, las citas duran 60 minutos." />
       ) : (
         <Card>
           <CardHeader>
@@ -122,11 +129,7 @@ export function ServicesSettingsPage() {
           <CardContent>
             <ul className="divide-y">
               {list.data.map((s) =>
-                editing !== 'new' && editing?.id === s.id ? (
-                  <li key={s.id} className="py-4">
-                    <ServiceForm service={s} onDone={() => setEditing(null)} />
-                  </li>
-                ) : (
+                (
                   <li key={s.id} className="flex flex-wrap items-start gap-4 py-4">
                     <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-secondary text-primary">
                       <CalendarClock className="size-6" aria-hidden />

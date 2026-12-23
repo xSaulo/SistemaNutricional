@@ -10,6 +10,7 @@ import {
 } from '@sn/shared';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { celebrate } from '@/components/form/celebrate';
 import { FormField } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -200,7 +201,15 @@ function GuideEditor({ guide }: { guide: LearningResource | null }) {
       return;
     }
     setLocal({});
-    save.mutate({ id: guide?.id ?? null, body: parsed.data }, { onSuccess: (g) => navigate(`/app/guias/${g.id}`) });
+    save.mutate(
+      { id: guide?.id ?? null, body: parsed.data },
+      {
+        onSuccess: (g) => {
+          celebrate({ title: 'Guía guardada', description: g.title });
+          navigate(`/app/guias/${g.id}`);
+        },
+      },
+    );
   };
 
   return (
