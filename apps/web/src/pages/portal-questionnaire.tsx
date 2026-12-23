@@ -2,6 +2,7 @@ import { type AnswerValue, type QuestionnaireResponse, sentence } from '@sn/shar
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { celebrate } from '@/components/form/celebrate';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,7 +22,12 @@ export function PortalQuestionnairePage() {
   const submit = useMutation({
     mutationFn: ({ id, answers }: { id: string; answers: Array<{ questionId: string; value: AnswerValue }> }) =>
       api<QuestionnaireResponse>(`/portal/questionnaire/responses/${id}`, { method: 'PUT', body: { answers } }),
-    onSuccess: () => {
+    onSuccess: (r) => {
+      celebrate(
+        editing
+          ? { title: 'Respuestas corregidas' }
+          : { title: '¡Gracias por contestar!', description: `Tu equipo ya puede ver cómo te fue en la ${weekLabel(r.periodStart).toLowerCase()}.`, big: true },
+      );
       setEditing(false);
       setSent(true);
       return Promise.all([qc.invalidateQueries({ queryKey: questionnaireKeys.portal }), qc.invalidateQueries({ queryKey: questionnaireKeys.portalHistory })]);

@@ -1,5 +1,6 @@
 import { type AnswerValue, checkAnswer, type QuestionnaireQuestion, type QuestionnaireResponse, type QuestionnaireResponseStatus, RESPONSE_STATUS_LABELS } from '@sn/shared';
-import { useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, LoaderCircle, Send } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -108,37 +109,126 @@ export function AnswerForm({
     if (q) fromServer[q.id] = msg;
   }
 
+  // Una pregunta a la vez (D147): avance arriba, Siguiente revisa la pregunta y
+  // las de escala o sí/no avanzan solas al tocar una respuesta.
+  const total = response.questions.length;
+  const [index, setIndex] = useState(0);
+  const [dir, setDir] = useState<'next' | 'back'>('next');
+  const q = response.questions[index]!;
+  const last = index === total - 1;
+  const answered = (qq: QuestionnaireQuestion) => {
+    const v = values[qq.id];
+    return Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== '';
+  };
+  const doneCount = response.questions.filter(answered).length;
+  const go = (i: number) => {
+    setDir(i > index ? 'next' : 'back');
+    setIndex(Math.max(0, Math.min(total - 1, i)));
+  };
+  const next = () => {
+    const raw = values[q.id];
+    const result = checkAnswer(q, typeof raw === 'string' && q.questionType === 'number' ? raw.replace(',', '.') : raw);
+    if ('error' in result) {
+      setErrors((e) => ({ ...e, [q.id]: result.error }));
+      return;
+    }
+    setErrors((e) => {
+      const { [q.id]: _gone, ...rest } = e;
+      return rest;
+    });
+    go(index + 1);
+  };
+  const answerAndMaybeAdvance = (v: AnswerValue) => {
+    set(q.id, v);
+    if ((q.questionType === 'scale' || q.questionType === 'yes_no') && v !== null && !last) setTimeout(() => go(index + 1), 380);
+  };
+  // Al enviar con errores, ir a la primera pregunta que tiene uno.
+  const firstError = response.questions.findIndex((qq) => errors[qq.id] || fromServer[qq.id]);
+  const errorKey = Object.keys(errors).join() + Object.keys(fromServer).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (firstError >= 0 && firstError !== index) go(firstError);
+  }, [errorKey]);
+
+  if (total === 0) return null;
+  const id = `q-${q.id}`;
+  const error = errors[q.id] ?? fromServer[q.id];
   return (
-    <form className="space-y-6" onSubmit={submit} noValidate>
-      {response.questions.map((q, i) => {
-        const id = `q-${q.id}`;
-        const error = errors[q.id] ?? fromServer[q.id];
-        const value = values[q.id];
-        return (
-          <fieldset key={q.id} className="space-y-2" aria-describedby={error ? `${id}-error` : undefined}>
-            <legend id={`${id}-label`} className="font-medium">
-              {i + 1}. {q.prompt}
-              {!q.isRequired && <span className="text-sm font-normal text-muted-foreground"> (opcional)</span>}
-            </legend>
-            <QuestionInput id={id} question={q} value={value ?? null} onChange={(v) => set(q.id, v)} />
-            {error && (
-              <p id={`${id}-error`} className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-          </fieldset>
-        );
-      })}
-      {serverError && !Object.keys(fromServer).length && <p className="text-sm text-destructive">{serverError}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending}>
-          {pending ? 'Enviando…' : response.status === 'submitted' ? 'Guardar cambios' : 'Enviar respuestas'}
-        </Button>
-        {onCancel && (
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            Cancelar
-          </Button>
+    <form
+      className="space-y-6"
+      onSubmit={(e) => {
+        if (!last) {
+          e.preventDefault();
+          next();
+          return;
+        }
+        submit(e);
+      }}
+      noValidate
+    >
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-semibold text-primary">
+            Pregunta {index + 1} de {total}
+          </span>
+          <span className="text-muted-foreground">{doneCount === total ? '¡Todas contestadas!' : `${doneCount} contestadas`}</span>
+        </div>
+        <div className="flex gap-1" aria-hidden>
+          {response.questions.map((qq, k) => (
+            <button
+              key={qq.id}
+              type="button"
+              tabIndex={-1}
+              onClick={() => go(k)}
+              className={cn(
+                'h-1.5 flex-1 rounded-full transition-colors duration-300',
+                errors[qq.id] || fromServer[qq.id] ? 'bg-destructive' : answered(qq) ? 'bg-primary' : k === index ? 'bg-primary/40' : 'bg-muted-foreground/15',
+              )}
+            />
+          ))}
+        </div>
+      </div>
+
+      <fieldset key={q.id} className={cn('min-h-40 space-y-4', dir === 'next' ? 'step-next' : 'step-back')} aria-describedby={error ? `${id}-error` : undefined}>
+        <legend id={`${id}-label`} className="text-xl font-bold leading-snug">
+          {q.prompt}
+          {!q.isRequired && <span className="ml-1 text-sm font-normal text-muted-foreground">(opcional)</span>}
+        </legend>
+        <QuestionInput id={id} question={q} value={values[q.id] ?? null} onChange={answerAndMaybeAdvance} />
+        {error && (
+          <p key={error} id={`${id}-error`} className="animate-shake text-sm text-destructive">
+            {error}
+          </p>
         )}
+      </fieldset>
+
+      {serverError && !Object.keys(fromServer).length && <p className="text-sm text-destructive">{serverError}</p>}
+      <div className="flex items-center gap-2">
+        {index > 0 ? (
+          <Button type="button" variant="ghost" onClick={() => go(index - 1)}>
+            <ArrowLeft className="size-4" aria-hidden />
+            Atrás
+          </Button>
+        ) : (
+          onCancel && (
+            <Button type="button" variant="ghost" onClick={onCancel}>
+              Cancelar
+            </Button>
+          )
+        )}
+        <div className="ml-auto">
+          {last ? (
+            <Button type="submit" disabled={pending} className="min-w-40">
+              {pending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />}
+              {pending ? 'Enviando…' : response.status === 'submitted' ? 'Guardar cambios' : 'Enviar respuestas'}
+            </Button>
+          ) : (
+            <Button type="submit">
+              {answered(q) || q.isRequired ? 'Siguiente' : 'Saltar'}
+              <ArrowRight className="size-4" aria-hidden />
+            </Button>
+          )}
+        </div>
       </div>
     </form>
   );
@@ -152,7 +242,7 @@ function QuestionInput({ id, question: q, value, onChange }: { id: string; quest
       const steps = Array.from({ length: max - min + 1 }, (_, k) => min + k);
       return (
         <div className="space-y-1">
-          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={q.prompt}>
+          <div className={cn("grid gap-2 sm:flex", steps.length > 6 ? "grid-cols-5" : "grid-cols-3")} role="radiogroup" aria-label={q.prompt}>
             {steps.map((n, k) => (
               <button
                 key={n}
@@ -162,8 +252,8 @@ function QuestionInput({ id, question: q, value, onChange }: { id: string; quest
                 aria-checked={value === n}
                 onClick={() => onChange(value === n ? null : n)}
                 className={cn(
-                  'h-10 min-w-10 rounded-md border px-2 text-sm',
-                  value === n ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted',
+                  'h-12 min-w-0 flex-1 rounded-xl border px-2 text-base font-semibold tabular-nums transition-[background-color,border-color,color,transform] duration-200 active:scale-95',
+                  value === n ? 'scale-105 border-primary bg-primary text-primary-foreground shadow-md' : 'bg-card hover:border-primary/40 hover:bg-secondary/50',
                 )}
               >
                 {n}
@@ -178,7 +268,7 @@ function QuestionInput({ id, question: q, value, onChange }: { id: string; quest
     }
     case 'yes_no':
       return (
-        <div className="flex gap-2" role="radiogroup" aria-label={q.prompt}>
+        <div className="flex max-w-md gap-3" role="radiogroup" aria-label={q.prompt}>
           {[true, false].map((b, k) => (
             <button
               key={String(b)}
@@ -187,7 +277,10 @@ function QuestionInput({ id, question: q, value, onChange }: { id: string; quest
               role="radio"
               aria-checked={value === b}
               onClick={() => onChange(value === b ? null : b)}
-              className={cn('h-10 rounded-md border px-4 text-sm', value === b ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}
+              className={cn(
+                'h-14 flex-1 rounded-xl border px-6 text-base font-semibold transition-[background-color,border-color,color,transform] duration-200 active:scale-95',
+                value === b ? 'scale-[1.02] border-primary bg-primary text-primary-foreground shadow-md' : 'bg-card hover:border-primary/40 hover:bg-secondary/50',
+              )}
             >
               {b ? 'Sí' : 'No'}
             </button>
@@ -196,29 +289,26 @@ function QuestionInput({ id, question: q, value, onChange }: { id: string; quest
       );
     case 'single_choice':
       return (
-        <div className="space-y-1">
+        <div className="space-y-2">
           {(q.options ?? []).map((o, k) => (
-            <label key={o} className="flex items-center gap-2 text-sm">
-              <input id={k === 0 ? id : undefined} type="radio" name={id} checked={value === o} onChange={() => onChange(o)} />
-              {o}
-            </label>
+            <OptionRow key={o} type="radio" id={k === 0 ? id : undefined} name={id} label={o} checked={value === o} onChange={() => onChange(o)} />
           ))}
         </div>
       );
     case 'multiple_choice': {
       const list = Array.isArray(value) ? value : [];
       return (
-        <div className="space-y-1">
+        <div className="space-y-2">
           {(q.options ?? []).map((o, k) => (
-            <label key={o} className="flex items-center gap-2 text-sm">
-              <input
-                id={k === 0 ? id : undefined}
-                type="checkbox"
-                checked={list.includes(o)}
-                onChange={(e) => onChange(e.target.checked ? [...list, o] : list.filter((x) => x !== o))}
-              />
-              {o}
-            </label>
+            <OptionRow
+              key={o}
+              type="checkbox"
+              id={k === 0 ? id : undefined}
+              name={id}
+              label={o}
+              checked={list.includes(o)}
+              onChange={(on) => onChange(on ? [...list, o] : list.filter((x) => x !== o))}
+            />
           ))}
         </div>
       );
@@ -239,4 +329,30 @@ function QuestionInput({ id, question: q, value, onChange }: { id: string; quest
     case 'long_text':
       return <Textarea id={id} aria-labelledby={`${id}-label`} rows={3} maxLength={4000} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
   }
+}
+
+function OptionRow({ type, id, name, label, checked, onChange }: { type: 'radio' | 'checkbox'; id?: string; name: string; label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="block cursor-pointer select-none">
+      <input id={id} type={type} name={name} checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <span
+        className={cn(
+          'flex items-center gap-3 rounded-xl border p-3.5 text-base transition-[background-color,border-color,box-shadow] duration-200 peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20',
+          checked ? 'border-primary bg-secondary shadow-[0_0_0_1px_var(--primary)]' : 'bg-card hover:border-primary/40',
+        )}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            'grid size-5 shrink-0 place-items-center border transition-colors',
+            type === 'radio' ? 'rounded-full' : 'rounded-md',
+            checked ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-card',
+          )}
+        >
+          {checked && <Check className="animate-check size-3.5" strokeWidth={3} />}
+        </span>
+        {label}
+      </span>
+    </label>
+  );
 }

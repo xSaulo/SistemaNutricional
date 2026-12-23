@@ -4,10 +4,10 @@ import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
+import { PasswordInput, PasswordStrength } from '@/components/form/password';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { AuthLayout } from '@/layouts/auth-layout';
 import { api } from '@/lib/api';
 
@@ -60,10 +60,13 @@ export function ResetPasswordPage() {
           </Alert>
         )}
         <FormField id="password" label="Contraseña nueva" error={errors.password?.message}>
-          <Input id="password" type="password" autoComplete="new-password" {...form.register('password')} />
+          <PasswordInput id="password" autoComplete="new-password" {...form.register('password')} />
+          <div className="mt-2">
+            <PasswordStrength value={form.watch('password') ?? ''} />
+          </div>
         </FormField>
         <FormField id="confirm" label="Repetila" error={errors.confirm?.message}>
-          <Input id="confirm" type="password" autoComplete="new-password" {...form.register('confirm')} />
+          <PasswordInput id="confirm" autoComplete="new-password" {...form.register('confirm')} />
         </FormField>
         <Button type="submit" className="w-full" disabled={reset.isPending}>
           {reset.isPending ? 'Guardando…' : 'Guardar contraseña'}

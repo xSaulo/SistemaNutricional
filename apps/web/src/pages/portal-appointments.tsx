@@ -8,6 +8,9 @@ import {
   dateInZone,
 } from '@sn/shared';
 import { type FormEvent, useState } from 'react';
+import { CalendarCheck, CalendarDays, LoaderCircle, MapPin, Video } from 'lucide-react';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles } from '@/components/form/choices';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -110,7 +113,13 @@ function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; o
     if (!startsAt) return;
     request.mutate(
       { membershipId, serviceId: serviceId || null, startsAt, mode, notes: notes || null },
-      { onSuccess: () => onDone(true), onError: () => setStartsAt('') },
+      {
+        onSuccess: () => {
+          celebrate({ title: '¡Cita pedida!', description: `${formatDay(dateInZone(tz, new Date(startsAt)), tz)}, ${formatTime(startsAt, tz)}. Te avisamos cuando la confirmen.`, big: true });
+          onDone(true);
+        },
+        onError: () => setStartsAt(''),
+      },
     );
   };
 
@@ -153,7 +162,10 @@ function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; o
           <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
             {days.map(([day, list]) => (
               <div key={day}>
-                <p className="mb-1 text-sm text-muted-foreground">{formatDay(day, tz)}</p>
+                <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
+                  <CalendarDays aria-hidden className="size-4 text-primary" />
+                  {formatDay(day, tz)}
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {list.map((s) => (
                     <button
@@ -162,8 +174,8 @@ function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; o
                       aria-pressed={startsAt === s.startsAt}
                       onClick={() => setStartsAt(s.startsAt)}
                       className={cn(
-                        'rounded-md border px-3 py-1.5 text-sm',
-                        startsAt === s.startsAt ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
+                        'rounded-full border px-4 py-2 text-sm font-semibold tabular-nums transition-[background-color,border-color,color,transform] duration-200 active:scale-95',
+                        startsAt === s.startsAt ? 'scale-105 border-primary bg-primary text-primary-foreground shadow-md' : 'bg-card hover:border-primary/40 hover:bg-secondary/50',
                       )}
                     >
                       {formatTime(s.startsAt, tz)}
@@ -176,14 +188,15 @@ function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; o
         )}
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
-        <FormField id="req-mode" label="Modalidad">
-          <Select id="req-mode" value={mode} onChange={(e) => setMode(e.target.value as AppointmentMode)}>
-            {APPOINTMENT_MODES.map((m) => (
-              <option key={m} value={m}>
-                {APPOINTMENT_MODE_LABELS[m]}
-              </option>
-            ))}
-          </Select>
+        <FormField id="req-mode" label="Modalidad" group>
+          <ChoiceTiles
+            name="req-mode"
+            size="sm"
+            columns="grid-cols-2"
+            options={APPOINTMENT_MODES.map((m) => ({ value: m, label: APPOINTMENT_MODE_LABELS[m], icon: m === 'online' ? Video : MapPin, tone: m === 'online' ? 'bg-info-soft text-info-soft-foreground' : 'bg-secondary text-primary' }))}
+            value={mode}
+            onChange={setMode}
+          />
         </FormField>
       </div>
       <FormField id="req-notes" label="Algo que quieras contar (opcional)">
@@ -192,6 +205,7 @@ function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; o
       {request.error && <Alert>{request.error.message}</Alert>}
       <div className="flex gap-2">
         <Button type="submit" disabled={!startsAt || request.isPending}>
+          {request.isPending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <CalendarCheck className="size-4" aria-hidden />}
           Pedir la cita
         </Button>
         <Button type="button" variant="ghost" onClick={() => onDone(false)}>
