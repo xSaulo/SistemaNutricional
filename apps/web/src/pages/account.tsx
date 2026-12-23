@@ -1,6 +1,7 @@
 import type { MfaEnrollment, MfaRecoveryCodes, MfaStatus } from '@sn/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { celebrate } from '@/components/form/celebrate';
 import { FormField } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -45,6 +46,7 @@ function MfaCard() {
   const [mode, setMode] = useState<Mode>('idle');
   const [shown, setShown] = useState<string[] | null>(null);
   const done = (codes: string[] | null) => {
+    if (codes && mode === 'enroll') celebrate({ title: 'Segundo factor activado', description: 'Guardá los códigos de recuperación en un lugar seguro.', big: true });
     setMode('idle');
     setShown(codes);
     void qc.invalidateQueries({ queryKey: STATUS_KEY });

@@ -2,6 +2,7 @@ import { type BrandingInput, brandingInputSchema, LOGO_MAX_BYTES, LOGO_MIME_TYPE
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,10 +37,17 @@ export function BrandingSettingsPage() {
     onSuccess: (b) => {
       onSaved(b);
       setSaved(true);
+      celebrate({ title: 'Nombre guardado', description: 'Ya se ve en toda la plataforma.' });
     },
     onError: (err) => setErrors(fieldErrorsOf(err)),
   });
-  const upload = useMutation({ mutationFn: (file: File) => api<PublicBranding>('/branding/logo', { method: 'PUT', raw: file }), onSuccess: onSaved });
+  const upload = useMutation({
+    mutationFn: (file: File) => api<PublicBranding>('/branding/logo', { method: 'PUT', raw: file }),
+    onSuccess: (b) => {
+      onSaved(b);
+      celebrate({ title: 'Logo listo', description: 'Ya se ve en el menú, el portal y el sitio.' });
+    },
+  });
   const removeLogo = useMutation({ mutationFn: () => api<PublicBranding>('/branding/logo', { method: 'DELETE' }), onSuccess: onSaved });
   const [fileError, setFileError] = useState<string | null>(null);
 

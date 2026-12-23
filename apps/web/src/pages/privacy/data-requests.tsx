@@ -2,6 +2,7 @@ import { type DataRequest, DATA_REQUEST_STATUS_LABELS, DATA_REQUEST_TYPE_TEAM_LA
 import { type FormEvent, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router';
+import { celebrate } from '@/components/form/celebrate';
 import { EmptyState } from '@/components/empty-state';
 import { FilterPills } from '@/components/filter-pills';
 import { FormField } from '@/components/form-field';
@@ -32,7 +33,16 @@ function RequestRow({ r }: { r: DataRequest }) {
     e.preventDefault();
     const parsed = dataRequestUpdateSchema.safeParse({ status, resolutionNotes: notes });
     if (!parsed.success) return setErrors(zodFieldErrors(parsed.error));
-    update.mutate({ id: r.id, body: parsed.data }, { onSuccess: () => setClosing(false), onError: (err) => setErrors(fieldErrorsOf(err)) });
+    update.mutate(
+      { id: r.id, body: parsed.data },
+      {
+        onSuccess: () => {
+          celebrate({ title: 'Solicitud actualizada' });
+          setClosing(false);
+        },
+        onError: (err) => setErrors(fieldErrorsOf(err)),
+      },
+    );
   }
 
   return (

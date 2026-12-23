@@ -1,13 +1,17 @@
 import { type InviteMemberInput, inviteMemberSchema, type MemberStatus, type MemberSummary, type RoleSummary, type Specialty } from '@sn/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Crown, Dumbbell, Headset, type LucideIcon, Salad, UserPlus, UserRound } from 'lucide-react';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles } from '@/components/form/choices';
+import { FormSheet } from '@/components/form/form-sheet';
+import { filledShare } from '@/components/form/progress';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Initials } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loading } from '@/components/loading';
 import { DataPanel, PanelColumns, PanelFooter } from '@/components/data-panel';
 import { Input } from '@/components/ui/input';
@@ -148,6 +152,8 @@ export function TeamPage() {
   );
 }
 
+const ROLE_ICON: Record<string, LucideIcon> = { owner: Crown, nutritionist: Salad, trainer: Dumbbell, assistant: Headset };
+
 function InviteForm({ roles, canGrantOwner, onDone }: { roles: RoleSummary[]; canGrantOwner: boolean; onDone: (email?: string) => void }) {
   const specialties = useQuery({ queryKey: ['specialties'], queryFn: () => api<Specialty[]>('/specialties'), staleTime: Infinity });
   const choices = roles.filter((r) => r.key !== 'owner' || canGrantOwner);
@@ -162,7 +168,10 @@ function InviteForm({ roles, canGrantOwner, onDone }: { roles: RoleSummary[]; ca
   const [errors, setErrors] = useState<Record<string, string>>({});
   const invite = useMutation({
     mutationFn: (input: InviteMemberInput) => api<{ membershipId: string }>('/members/invitations', { method: 'POST', body: input }),
-    onSuccess: (_r, input) => onDone(input.email),
+    onSuccess: (_r, input) => {
+      celebrate({ title: 'Invitación enviada', description: `Le escribimos a ${input.email}.` });
+      onDone(input.email);
+    },
     onError: (err) => setErrors(fieldErrorsOf(err)),
   });
   const field = (key: keyof typeof v) => ({
@@ -180,55 +189,56 @@ function InviteForm({ roles, canGrantOwner, onDone }: { roles: RoleSummary[]; ca
     invite.mutate(parsed.data);
   }
 
+  const roleIcon = (key: string) => ROLE_ICON[key] ?? UserRound;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Invitar a alguien al equipo</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form className="grid gap-4 sm:grid-cols-2" noValidate onSubmit={submit}>
-          {invite.error && !Object.keys(fieldErrorsOf(invite.error)).length && <Alert className="sm:col-span-2">{invite.error.message}</Alert>}
-          <FormField id="inv-firstName" label="Nombre" error={errors.firstName}>
-            <Input {...field('firstName')} />
-          </FormField>
-          <FormField id="inv-lastName" label="Apellidos" error={errors.lastName}>
-            <Input {...field('lastName')} />
-          </FormField>
-          <FormField id="inv-email" label="Correo" error={errors.email}>
-            <Input type="email" inputMode="email" {...field('email')} />
-          </FormField>
-          <FormField id="inv-roleId" label="Rol" error={errors.roleId}>
-            <Select {...field('roleId')}>
-              {choices.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField id="inv-specialtyCode" label="Especialidad" error={errors.specialtyCode}>
-            <Select {...field('specialtyCode')}>
-              <option value="">Sin indicar</option>
-              {specialties.data?.map((s) => (
-                <option key={s.code} value={s.code}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField id="inv-professionalTitle" label="Título profesional (opcional)" error={errors.professionalTitle}>
-            <Input placeholder="Lic. en Nutrición" {...field('professionalTitle')} />
-          </FormField>
-          <div className="flex justify-end gap-2 sm:col-span-2">
-            <Button type="button" variant="outline" onClick={() => onDone()}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={invite.isPending}>
-              {invite.isPending ? 'Enviando…' : 'Enviar invitación'}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+    <FormSheet
+      onClose={() => onDone()}
+      onSubmit={submit}
+      icon={UserPlus}
+      eyebrow="Equipo"
+      title="Invitar a alguien al equipo"
+      description="Le llega un correo para elegir su contraseña y entrar."
+      progress={filledShare([v.firstName, v.lastName, v.email, v.roleId, v.specialtyCode])}
+      pending={invite.isPending}
+      error={invite.error && !Object.keys(fieldErrorsOf(invite.error)).length ? invite.error.message : null}
+      submitLabel={invite.isPending ? 'Enviando…' : 'Enviar invitación'}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="inv-firstName" label="Nombre" error={errors.firstName}>
+          <Input autoFocus {...field('firstName')} />
+        </FormField>
+        <FormField id="inv-lastName" label="Apellidos" error={errors.lastName}>
+          <Input {...field('lastName')} />
+        </FormField>
+      </div>
+      <FormField id="inv-email" label="Correo" error={errors.email}>
+        <Input type="email" inputMode="email" {...field('email')} />
+      </FormField>
+      <FormField id="inv-roleId" label="Rol" group error={errors.roleId}>
+        <ChoiceTiles
+          name="inv-roleId"
+          size="sm"
+          columns="sm:grid-cols-2"
+          options={choices.map((r) => ({ value: r.id, label: r.name, icon: roleIcon(r.key), tone: 'bg-secondary text-primary' }))}
+          value={v.roleId}
+          onChange={(id) => setV({ ...v, roleId: id })}
+        />
+      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="inv-specialtyCode" label="Especialidad" error={errors.specialtyCode}>
+          <Select {...field('specialtyCode')}>
+            <option value="">Sin indicar</option>
+            {specialties.data?.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField id="inv-professionalTitle" label="Título profesional (opcional)" error={errors.professionalTitle}>
+          <Input placeholder="Lic. en Nutrición" {...field('professionalTitle')} />
+        </FormField>
+      </div>
+    </FormSheet>
   );
 }

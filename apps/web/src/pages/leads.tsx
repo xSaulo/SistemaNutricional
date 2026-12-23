@@ -2,6 +2,7 @@ import { type Lead, LEAD_STATUS_LABELS, LEAD_STATUSES, leadConvertSchema, type L
 import { type FormEvent, useState } from 'react';
 import { Inbox, Mail, Phone } from 'lucide-react';
 import { Link } from 'react-router';
+import { celebrate } from '@/components/form/celebrate';
 import { DataPanel, PanelFooter, PanelToolbar } from '@/components/data-panel';
 import { EmptyState } from '@/components/empty-state';
 import { FilterPills } from '@/components/filter-pills';
@@ -37,7 +38,15 @@ function ConvertForm({ lead, onDone }: { lead: Lead; onDone: () => void }) {
     const parsed = leadConvertSchema.safeParse(name);
     if (!parsed.success) return setLocal(zodFieldErrors(parsed.error));
     setLocal({});
-    convert.mutate({ id: lead.id, body: parsed.data }, { onSuccess: onDone });
+    convert.mutate(
+      { id: lead.id, body: parsed.data },
+      {
+        onSuccess: () => {
+          celebrate({ title: `¡${parsed.data.firstName} ya es cliente!`, description: 'Quedó como prospecto, listo para su primera consulta.', big: true });
+          onDone();
+        },
+      },
+    );
   }
 
   return (
