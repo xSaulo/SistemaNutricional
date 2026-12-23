@@ -1,5 +1,6 @@
 import {
   ageAt,
+  bmi,
   BMI_CATEGORY_LABELS,
   bmiCategory,
   type BmrFormula,
@@ -14,8 +15,13 @@ import {
   validateCustomFields,
 } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Activity, Calculator, CalendarClock, ChevronDown, Hand, HeartPulse, NotebookPen, Plus, Ruler, Scale } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
+import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceChips } from '@/components/form/choices';
+import { FormSheet, type SheetStep } from '@/components/form/form-sheet';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -34,9 +40,8 @@ import { Loading } from '@/components/loading';
 
 const MetricChart = lazy(() => import('./metric-chart'));
 
-/** Orden de las categorías en el formulario. Las primeras se muestran abiertas. */
+/** Orden de las categorías en el formulario. */
 const FORM_CATEGORIES: MetricCategory[] = ['anthropometry', 'circumference', 'skinfold', 'body_composition', 'vital', 'diameter', 'biochemical', 'performance'];
-const OPEN_CATEGORIES: MetricCategory[] = ['anthropometry', 'circumference'];
 
 interface ClientProfile {
   sex: 'female' | 'male' | null;
@@ -64,13 +69,14 @@ export function MeasurementsSection({ clientId, editable, profile }: { clientId:
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Mediciones</h2>
-        {editable && !creating && (
+        {editable && (
           <Button
             onClick={() => {
               setSaved(null);
               setCreating(true);
             }}
           >
+            <Plus className="size-4" aria-hidden />
             Nueva medición
           </Button>
         )}
@@ -90,7 +96,9 @@ export function MeasurementsSection({ clientId, editable, profile }: { clientId:
       {saved && <SavedNotice saved={saved} byCode={byCode} onClose={() => setSaved(null)} />}
       {(defs.error || latest.error) && <Alert>{(defs.error ?? latest.error)!.message}</Alert>}
       {latest.isPending && <Loading />}
-      {latest.isSuccess && latest.data.length === 0 && !creating && <p className="text-muted-foreground">Todavía no hay mediciones anotadas.</p>}
+      {latest.isSuccess && latest.data.length === 0 && (
+        <EmptyState icon={Ruler} title="Todavía no hay mediciones" description="Con la primera medición se calculan el IMC, el gasto energético y el % de grasa." />
+      )}
       {latest.isSuccess && latest.data.length > 0 && (
         <>
           <LatestSummary latest={latest.data} byCode={byCode} profile={profile} />
@@ -282,8 +290,14 @@ function SessionCard({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
-  if (editing) {
-    return (
+  const weight = s.values.find((v) => v.code === 'weight');
+  const groups = FORM_CATEGORIES.concat('energy')
+    .map((cat) => ({ cat, values: s.values.filter((v) => byCode.get(v.code)?.category === cat) }))
+    .filter((g) => g.values.length);
+
+  return (
+    <>
+    {editing && (
       <MeasurementForm
         clientId={clientId}
         session={s}
@@ -292,14 +306,7 @@ function SessionCard({
           if (result) setSaved(result);
         }}
       />
-    );
-  }
-  const weight = s.values.find((v) => v.code === 'weight');
-  const groups = FORM_CATEGORIES.concat('energy')
-    .map((cat) => ({ cat, values: s.values.filter((v) => byCode.get(v.code)?.category === cat) }))
-    .filter((g) => g.values.length);
-
-  return (
+    )}
     <Card>
       <CardHeader className="pb-3">
         <button type="button" className="flex w-full flex-wrap items-center gap-2 text-left" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
@@ -346,6 +353,7 @@ function SessionCard({
         </CardContent>
       )}
     </Card>
+    </>
   );
 }
 
@@ -370,6 +378,7 @@ function MeasurementForm({ clientId, session, onDone }: { clientId: string; sess
         : api<MeasurementSession>(`/clients/${clientId}/measurements`, { method: 'POST', body }),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: measurementKeys.all(clientId) });
+      celebrate({ title: session ? 'Medición corregida' : 'Medición guardada', description: 'Los cálculos ya están listos.' });
       onDone({ skipped: res.skipped, usedFallbackHeight: res.usedFallbackHeight });
     },
   });
@@ -402,11 +411,11 @@ function MeasurementForm({ clientId, session, onDone }: { clientId: string; sess
     if (parsed.success && custom.ok && Object.keys(next).length === 0) save.mutate(parsed.data);
   }
 
-  const categoryFields = (cat: MetricCategory) => {
+  const fieldsOf = (cat: MetricCategory) => {
     const list = measured.filter((d) => d.category === cat);
     if (!list.length) return null;
-    const content = (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+    return (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {list.map((d) => (
           <FormField key={d.code} id={`med-${d.code}`} label={metricLabel(d)} error={all[`values.${d.code}`]}>
             <Input
@@ -421,68 +430,140 @@ function MeasurementForm({ clientId, session, onDone }: { clientId: string; sess
         ))}
       </div>
     );
-    const filled = list.some((d) => values[d.code]);
-    return (
-      <details key={cat} open={OPEN_CATEGORIES.includes(cat) || filled} className="rounded-md border p-3">
-        <summary className="cursor-pointer font-medium">{METRIC_CATEGORIES[cat]}</summary>
-        <div className="pt-3">{content}</div>
-      </details>
-    );
   };
+  const filledIn = (cats: MetricCategory[]) => measured.some((d) => cats.includes(d.category) && values[d.code]?.trim());
+  const errorIn = (cats: MetricCategory[]) => measured.some((d) => cats.includes(d.category) && all[`values.${d.code}`]);
+  const num = (code: string) => Number((values[code] ?? '').replace(',', '.'));
+  const liveBmi = num('weight') > 0 && num('height') > 0 ? bmi(num('weight'), num('height')) : null;
 
-  return (
-    <form noValidate onSubmit={submit}>
-      <Card>
-        <CardHeader>
-          <CardTitle>{session ? 'Corregir medición' : 'Nueva medición'}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {save.error && <Alert>{save.error.message}</Alert>}
-          {all.values && <Alert>{all.values}</Alert>}
-          {defs.isPending && <Loading />}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="med-measuredAt" label="Fecha y hora" error={all.measuredAt}>
-              <Input
-                id="med-measuredAt"
-                type="datetime-local"
-                value={measuredAt}
-                aria-invalid={!!all.measuredAt}
-                onChange={(e) => setMeasuredAt(e.target.value)}
-              />
-            </FormField>
-            <FormField id="med-bmrFormula" label="Fórmula del gasto basal" error={all.bmrFormula}>
-              <Select id="med-bmrFormula" value={bmrFormula} onChange={(e) => setBmrFormula(e.target.value as BmrFormula)}>
-                {Object.entries(BMR_FORMULAS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
+  const more: MetricCategory[] = ['body_composition', 'vital', 'diameter', 'biochemical', 'performance'];
+  const steps: SheetStep[] = [
+    {
+      key: 'when',
+      title: 'Cuándo',
+      icon: CalendarClock,
+      done: !!measuredAt,
+      hasError: !!(all.measuredAt || all.bmrFormula),
+      content: (
+        <>
+          <FormField id="med-measuredAt" label="Fecha y hora" error={all.measuredAt}>
+            <Input id="med-measuredAt" type="datetime-local" value={measuredAt} aria-invalid={!!all.measuredAt} onChange={(e) => setMeasuredAt(e.target.value)} />
+          </FormField>
+          <FormField id="med-bmrFormula" label="Fórmula del gasto basal" group error={all.bmrFormula}>
+            <ChoiceChips<BmrFormula>
+              name="med-bmrFormula"
+              options={(Object.keys(BMR_FORMULAS) as BmrFormula[]).map((k) => ({ value: k, label: BMR_FORMULAS[k] }))}
+              value={bmrFormula}
+              onChange={(x) => x && setBmrFormula(x)}
+            />
+          </FormField>
+          <div className="flex gap-3 rounded-xl bg-secondary/70 p-3 text-sm text-secondary-foreground">
+            <Calculator aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <p>Anotá solo lo que mediste. El IMC, el gasto energético, el % de grasa por pliegues y los índices se calculan solos al guardar.</p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Anotá solo lo que mediste. El IMC, el gasto energético, el % de grasa por pliegues y los índices se calculan al guardar.
-          </p>
-          {FORM_CATEGORIES.map(categoryFields)}
+        </>
+      ),
+    },
+    {
+      key: 'anthropometry',
+      title: METRIC_CATEGORIES.anthropometry,
+      icon: Scale,
+      done: filledIn(['anthropometry']),
+      hasError: errorIn(['anthropometry']),
+      content: (
+        <>
+          {fieldsOf('anthropometry')}
+          {liveBmi && Number.isFinite(liveBmi) && (
+            <div className="animate-pop flex items-center gap-3 rounded-xl border bg-card p-3">
+              <span className="grid size-10 place-items-center rounded-lg bg-accent-soft text-accent-soft-foreground">
+                <Activity aria-hidden className="size-5" />
+              </span>
+              <div>
+                <p className="text-xs text-muted-foreground">IMC con lo anotado</p>
+                <p className="text-lg font-bold tabular-nums">{formatNumber(liveBmi, 1)}</p>
+              </div>
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'circumference',
+      title: METRIC_CATEGORIES.circumference,
+      icon: Ruler,
+      done: filledIn(['circumference']),
+      hasError: errorIn(['circumference']),
+      content: fieldsOf('circumference'),
+    },
+    {
+      key: 'skinfold',
+      title: METRIC_CATEGORIES.skinfold,
+      icon: Hand,
+      done: filledIn(['skinfold']),
+      hasError: errorIn(['skinfold']),
+      content: (
+        <>
+          <p className="text-sm text-muted-foreground">Con los pliegues se calcula el % de grasa. Se usan los que pide cada fórmula.</p>
+          {fieldsOf('skinfold')}
+        </>
+      ),
+    },
+    {
+      key: 'more',
+      title: 'Más medidas',
+      icon: HeartPulse,
+      done: filledIn(more),
+      hasError: errorIn(more),
+      content: (
+        <>
+          {more.map((cat) => {
+            const f = fieldsOf(cat);
+            if (!f) return null;
+            return (
+              <details key={cat} open={filledIn([cat]) || errorIn([cat])} className="group rounded-xl border bg-card">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold">
+                  {METRIC_CATEGORIES[cat]}
+                  <ChevronDown aria-hidden className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="border-t p-4">{f}</div>
+              </details>
+            );
+          })}
+        </>
+      ),
+    },
+    {
+      key: 'notes',
+      title: 'Notas',
+      icon: NotebookPen,
+      done: !!notes.trim(),
+      hasError: !!all.notes || Object.keys(all).some((k) => k.startsWith('customFields.')),
+      content: (
+        <>
           <FormField id="med-notes" label="Notas" error={all.notes}>
             <Textarea id="med-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </FormField>
-          <CustomFieldInputs
-            definitions={fields.data ?? []}
-            values={customFields}
-            errors={all}
-            onChange={(key, value) => setCustomFields((v) => ({ ...v, [key]: value }))}
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onDone()}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={save.isPending || defs.isPending}>
-              {save.isPending ? 'Guardando…' : 'Guardar'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </form>
+          <CustomFieldInputs definitions={fields.data ?? []} values={customFields} errors={all} onChange={(key, value) => setCustomFields((v) => ({ ...v, [key]: value }))} />
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <FormSheet
+      onClose={() => onDone()}
+      onSubmit={submit}
+      icon={Ruler}
+      tone="bg-warning-soft text-warning-soft-foreground"
+      eyebrow="Mediciones"
+      title={session ? 'Corregir medición' : 'Nueva medición'}
+      description="Andá por partes; las que no mediste se dejan en blanco."
+      steps={defs.isPending ? undefined : steps}
+      pending={save.isPending || defs.isPending}
+      error={save.error?.message ?? all.values ?? null}
+      wide
+    >
+      <Loading />
+    </FormSheet>
   );
 }

@@ -1,6 +1,11 @@
 import { MANUAL_REMINDER_TYPES, REMINDER_ITEM_LABELS, type ReminderRule, type ReminderUpdate, WEEKDAY_SHORT_LABELS } from '@sn/shared';
 import { type FormEvent, useState } from 'react';
+import { Bell, BellPlus, GlassWater } from 'lucide-react';
+import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles } from '@/components/form/choices';
+import { FormSheet } from '@/components/form/form-sheet';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,8 +44,8 @@ function DaysPicker({ value, onChange, disabled, idPrefix }: { value: number; on
               if (next > 0) onChange(next);
             }}
             className={cn(
-              'size-8 rounded-full border text-xs font-medium disabled:opacity-50',
-              on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-card text-muted-foreground',
+              'size-9 rounded-full border text-xs font-semibold transition-[background-color,border-color,color,transform] duration-200 active:scale-90 disabled:opacity-50',
+              on ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-input bg-card text-muted-foreground hover:border-primary/50',
             )}
           >
             {l}
@@ -112,7 +117,10 @@ function RuleRow({ rule, editable, run, pending }: { rule: ReminderRule; editabl
   );
 }
 
-function NewReminderForm({ run, pending, error }: { run: (a: ReminderAction) => void; pending: boolean; error: unknown }) {
+const QUICK_TIMES = ['07:00', '10:00', '13:00', '16:00', '20:00'];
+const SUGGESTIONS = ['Tomar agua', 'Caminar 20 minutos', 'Tomar el suplemento', 'Preparar la merienda'];
+
+function NewReminderForm({ run, pending, error, onClose }: { run: (a: ReminderAction, onSuccess: () => void) => void; pending: boolean; error: unknown; onClose: () => void }) {
   const [itemType, setItemType] = useState<(typeof MANUAL_REMINDER_TYPES)[number]>('water');
   const [title, setTitle] = useState('Tomar agua');
   const [timeOfDay, setTime] = useState('10:00');
@@ -120,42 +128,70 @@ function NewReminderForm({ run, pending, error }: { run: (a: ReminderAction) => 
   const fields = fieldErrorsOf(error);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    run({ kind: 'create', body: { itemType, title, timeOfDay, daysOfWeek, graceMinutes: 0, isActive: true } });
+    run({ kind: 'create', body: { itemType, title, timeOfDay, daysOfWeek, graceMinutes: 0, isActive: true } }, () => {
+      celebrate({ title: 'Recordatorio listo', description: `${title} a las ${timeOfDay}.` });
+      onClose();
+    });
   };
+  const unknown = error && !Object.keys(fields).length ? (error as Error).message : null;
   return (
-    <form onSubmit={submit} className="space-y-3 border-t pt-4">
-      <p className="text-sm font-medium">Agregar un recordatorio</p>
-      <div className="grid gap-3 sm:grid-cols-[auto_1fr_auto]">
-        <FormField id="rem-type" label="Tipo">
-          <Select
-            id="rem-type"
-            value={itemType}
-            onChange={(e) => {
-              const t = e.target.value as typeof itemType;
-              setItemType(t);
-              if (t === 'water' && !title) setTitle('Tomar agua');
-              if (t === 'custom' && title === 'Tomar agua') setTitle('');
-            }}
-          >
-            {MANUAL_REMINDER_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {REMINDER_ITEM_LABELS[t]}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <FormField id="rem-title" label="Qué" error={fields.title}>
-          <Input id="rem-title" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!fields.title} />
-        </FormField>
-        <FormField id="rem-time" label="Hora" error={fields.timeOfDay}>
-          <Input id="rem-time" type="time" className="w-32" value={timeOfDay} onChange={(e) => setTime(e.target.value)} />
-        </FormField>
-      </div>
-      <DaysPicker idPrefix="nuevo" value={daysOfWeek} onChange={setDays} />
-      <Button type="submit" disabled={pending}>
-        Agregar
-      </Button>
-    </form>
+    <FormSheet
+      onClose={onClose}
+      onSubmit={submit}
+      icon={BellPlus}
+      tone="bg-info-soft text-info-soft-foreground"
+      eyebrow="Recordatorios"
+      title="Nuevo recordatorio"
+      description="Llega como aviso a la hora elegida, los días marcados."
+      pending={pending}
+      error={unknown}
+      submitLabel="Agregar"
+    >
+      <FormField id="rem-type" label="Tipo" group>
+        <ChoiceTiles
+          name="rem-type"
+          columns="grid-cols-2"
+          options={MANUAL_REMINDER_TYPES.map((t) => ({ value: t, label: REMINDER_ITEM_LABELS[t], icon: t === 'water' ? GlassWater : Bell, tone: t === 'water' ? 'bg-info-soft text-info-soft-foreground' : 'bg-violet-soft text-violet-soft-foreground' }))}
+          value={itemType}
+          onChange={(t) => {
+            setItemType(t);
+            if (t === 'water' && !title) setTitle('Tomar agua');
+            if (t === 'custom' && title === 'Tomar agua') setTitle('');
+          }}
+        />
+      </FormField>
+      <FormField id="rem-title" label="Qué" error={fields.title}>
+        <Input id="rem-title" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!fields.title} />
+        <QuickPicks values={SUGGESTIONS} current={title} onPick={setTitle} />
+      </FormField>
+      <FormField id="rem-time" label="Hora" error={fields.timeOfDay}>
+        <Input id="rem-time" type="time" className="sm:w-40" value={timeOfDay} onChange={(e) => setTime(e.target.value)} />
+        <QuickPicks values={QUICK_TIMES} current={timeOfDay} onPick={setTime} />
+      </FormField>
+      <FormField id="rem-days" label="Días" group hint={daysOfWeek === 127 ? 'Todos los días.' : undefined}>
+        <DaysPicker idPrefix="nuevo" value={daysOfWeek} onChange={setDays} />
+      </FormField>
+    </FormSheet>
+  );
+}
+
+function QuickPicks({ values, current, onPick }: { values: string[]; current: string; onPick: (v: string) => void }) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {values.map((v) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onPick(v)}
+          className={cn(
+            'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+            current === v ? 'border-primary bg-secondary text-primary' : 'text-muted-foreground hover:border-primary/40 hover:text-foreground',
+          )}
+        >
+          {v}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -168,6 +204,7 @@ export function RemindersCard({ clientId, editable }: { clientId: string | null;
   const actions = useReminderActions(clientId);
   const rules = list.data?.rules ?? [];
   const run = (a: ReminderAction) => actions.mutate(a);
+  const [adding, setAdding] = useState(false);
 
   return (
     <Card>
@@ -188,7 +225,7 @@ export function RemindersCard({ clientId, editable }: { clientId: string | null;
         {list.isLoading ? (
           <Loading />
         ) : rules.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Todavía no hay recordatorios. Aparecen solos cuando el plan o la rutina tienen comidas o sesiones con hora.</p>
+          <EmptyState icon={Bell} title="Todavía no hay recordatorios" description="Aparecen solos cuando el plan o la rutina tienen comidas o sesiones con hora." />
         ) : (
           <ul className="divide-y">
             {rules.map((r) => (
@@ -196,7 +233,22 @@ export function RemindersCard({ clientId, editable }: { clientId: string | null;
             ))}
           </ul>
         )}
-        {editable && <NewReminderForm run={run} pending={actions.isPending} error={actions.error} />}
+        {editable && adding && (
+          <NewReminderForm run={(a, onSuccess) => actions.mutate(a, { onSuccess })} pending={actions.isPending} error={actions.error} onClose={() => setAdding(false)} />
+        )}
+        {editable && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              actions.reset();
+              setAdding(true);
+            }}
+            className="mt-2"
+          >
+            <BellPlus className="size-4" aria-hidden />
+            Agregar un recordatorio
+          </Button>
+        )}
       </CardContent>
     </Card>
   );

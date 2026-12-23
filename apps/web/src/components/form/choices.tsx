@@ -111,6 +111,7 @@ export function ChoiceTiles<T extends string>({
   invalid,
   columns = 'sm:grid-cols-3',
   size = 'md',
+  lead,
 }: {
   name: string;
   options: ChoiceOption<T>[];
@@ -119,6 +120,8 @@ export function ChoiceTiles<T extends string>({
   invalid?: boolean;
   columns?: string;
   size?: 'sm' | 'md';
+  /** Lo que va a la izquierda en lugar del ícono (por ejemplo, iniciales). */
+  lead?: (option: ChoiceOption<T>) => ReactNode;
 }) {
   return (
     <div className={cn('grid grid-cols-2 gap-2', columns)} data-choice-filled={String(value !== '')}>
@@ -136,7 +139,8 @@ export function ChoiceTiles<T extends string>({
                 checked ? 'border-primary bg-secondary shadow-[0_0_0_1px_var(--primary)]' : 'hover:border-primary/40 hover:bg-secondary/40',
               )}
             >
-              {Icon && (
+              {lead?.(o)}
+              {!lead && Icon && (
                 <span className={cn('grid shrink-0 place-items-center rounded-lg transition-transform duration-300', size === 'sm' ? 'size-8' : 'size-10', o.tone ?? 'bg-muted text-muted-foreground', checked && 'scale-105')}>
                   <Icon aria-hidden className={size === 'sm' ? 'size-4' : 'size-5'} />
                 </span>
@@ -281,5 +285,27 @@ export function NumberStepper({
       </button>
       {adornment}
     </div>
+  );
+}
+
+/** Interruptor de sí o no, con su texto al lado. Por dentro es una casilla. */
+export function SwitchField({ id, label, description, checked, onChange, disabled }: { id: string; label: string; description?: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <label htmlFor={id} className={cn('flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors', checked ? 'border-primary/40 bg-secondary/50' : 'bg-card hover:bg-muted/40', disabled && 'cursor-not-allowed opacity-60')}>
+      <input id={id} type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <span
+        aria-hidden
+        className={cn(
+          'relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors duration-200 peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20',
+          checked ? 'bg-primary' : 'bg-input',
+        )}
+      >
+        <span className={cn('absolute left-0.5 top-0.5 size-5 rounded-full bg-card shadow transition-transform duration-200', checked && 'translate-x-5')} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{label}</span>
+        {description && <span className="block text-xs text-muted-foreground">{description}</span>}
+      </span>
+    </label>
   );
 }
