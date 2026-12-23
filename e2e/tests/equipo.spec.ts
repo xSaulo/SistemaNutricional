@@ -49,4 +49,34 @@ test.describe('Panel del equipo', () => {
     const again = await api(page, 'POST', `/clients/${clientId}/consents`, { consentDocumentId: docId, granted: true, method: 'in_person' });
     expect(again.status).toBe(409);
   });
+
+  test('los hábitos se llenan por pasos en la hoja, el error lleva a su paso y al guardar avisa', async ({ page }) => {
+    await login(page, DEMO.owner, /\/app/);
+    const created = await api<{ id: string }>(page, 'POST', '/clients', { firstName: 'Pasos', lastName: uniq('Hoja') });
+    expect(created.status).toBe(201);
+    await page.goto(`/app/clientes/${created.body.id}?seccion=expediente`);
+
+    const card = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Objetivos y hábitos' }) });
+    await card.getByRole('button', { name: 'Completar' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Objetivos y hábitos' });
+    await expect(sheet.getByText('Paso 1 de 5')).toBeVisible();
+    await sheet.getByText('Bajar grasa', { exact: true }).click();
+    await expect(sheet.getByRole('button', { name: /Paso 1: Objetivos, listo/ })).toBeVisible();
+
+    // Enter o «Siguiente» avanzan; un valor fuera de rango devuelve a su paso al guardar.
+    await sheet.getByRole('button', { name: 'Siguiente' }).click();
+    await sheet.getByLabel('Horas de sueño').fill('30');
+    await sheet.getByRole('button', { name: 'Siguiente' }).click();
+    await expect(sheet.getByText('Paso 3 de 5')).toBeVisible();
+    await sheet.getByRole('button', { name: /Guardar/ }).first().click();
+    await expect(sheet.getByText('Paso 2 de 5')).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /Paso 2: .*con errores/ })).toBeVisible();
+
+    await sheet.getByLabel('Horas de sueño').fill('7.5');
+    await sheet.getByRole('button', { name: /Guardar/ }).first().click();
+    await expect(page.getByRole('status').getByText('Hábitos guardados')).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+    await expect(card.getByText('Bajar grasa')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
 });

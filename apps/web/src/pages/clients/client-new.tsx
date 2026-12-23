@@ -1,6 +1,7 @@
 import type { ClientCreateInput, ClientDetail } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import { celebrate } from '@/components/form/celebrate';
 import { PageHeader } from '@/components/page-header';
 import { ClientForm } from '@/features/clients/client-form';
 import { clientKey } from '@/features/clients/queries';
@@ -14,6 +15,7 @@ export function ClientNewPage() {
     onSuccess: (client) => {
       qc.setQueryData(clientKey(client.id), client);
       qc.invalidateQueries({ queryKey: ['clients'] });
+      celebrate({ title: `¡${client.firstName} ya está en la clínica!`, description: 'Seguí la guía de arranque para dejar su plan en marcha.', big: true });
       navigate(`/app/clientes/${client.id}`, { replace: true });
     },
   });

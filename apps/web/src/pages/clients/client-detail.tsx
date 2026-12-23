@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/auth/permissions';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { ClientForm } from '@/features/clients/client-form';
+import { celebrate } from '@/components/form/celebrate';
 import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFields } from '@/features/clients/queries';
 import { ConditionsSection, FoodAlerts, MedicationsSection } from '@/features/records/conditions-section';
 import { ConsentsSection, RecordAlerts } from '@/features/records/consents-section';
@@ -83,6 +84,7 @@ export function ClientDetailPage() {
     mutationFn: (input: ClientUpdateInput) => api<ClientDetail>(`/clients/${id}`, { method: 'PATCH', body: input }),
     onSuccess: (c) => {
       onSaved(c);
+      celebrate({ title: 'Datos guardados' });
       setEditing(false);
     },
   });
