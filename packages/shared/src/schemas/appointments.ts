@@ -335,7 +335,8 @@ export const slotsQuerySchema = z
     to: isoDate(),
   })
   .refine((v) => v.from <= v.to, { error: 'La fecha final es antes de la inicial.', path: ['to'] })
-  .refine((v) => Date.parse(v.to) - Date.parse(v.from) <= 13 * 86_400_000, { error: 'Elegí hasta 2 semanas.', path: ['to'] });
+  // Un mes completo para el calendario del portal (hasta maxDaysAhead).
+  .refine((v) => Date.parse(v.to) - Date.parse(v.from) <= APPOINTMENT_RULES.maxDaysAhead * 86_400_000, { error: 'Elegí hasta un mes.', path: ['to'] });
 export type SlotsQuery = z.infer<typeof slotsQuerySchema>;
 
 export interface Slot {

@@ -41,12 +41,30 @@ test.describe('Horario de atención', () => {
     await login(portal, DEMO.client, /\/portal/);
     await portal.goto('/portal/citas');
     await portal.getByRole('button', { name: 'Pedir una cita' }).first().click();
-    await portal.getByLabel('Con quién').selectOption({ label: 'Laura Mora' });
-    await expect(portal.getByText('Cada cita dura 60 minutos.')).toBeVisible();
-    const times = await portal.getByRole('button', { pressed: false }).filter({ hasText: /m\.$/ }).allTextContents();
-    expect(times.length).toBeGreaterThan(0);
+    // Paso 1: con quién, el día en el calendario y la hora.
+    await portal.getByRole('button', { name: /Laura Mora/ }).click();
+    await expect(portal.getByText('Citas de 60 min').first()).toBeVisible();
+    const freeDays = portal.getByRole('group', { name: /^Días de/ }).getByRole('button', { name: /espacios? libres?/ });
+    await expect(freeDays.first()).toBeVisible();
+    await expectNoHorizontalOverflow(portal);
+    const hours = portal.getByRole('group', { name: 'Horas libres' }).getByRole('button');
+    await expect(hours.first()).toBeVisible();
+    const times = await hours.allTextContents();
     for (const t of times) expect(t).toMatch(/:00\s?[ap]\.\s?m\.$/);
     expect(times.some((t) => /^12:00/.test(t))).toBe(false);
+    await hours.first().click();
+    await portal.getByRole('button', { name: 'Siguiente', exact: true }).click();
+    // Paso 2: el resumen antes de enviar.
+    await expect(portal.getByText('(60 min)')).toBeVisible();
+    await portal.getByRole('button', { name: 'En línea' }).click();
+    await expectNoHorizontalOverflow(portal);
+    await portal.getByRole('button', { name: 'Pedir la cita' }).click();
+    await expect(portal.getByText('Listo, pediste la cita.')).toBeVisible();
+    // Se retira para que la siguiente corrida empiece igual.
+    const mine = await api<{ upcoming: { id: string; status: string }[] }>(portal, 'GET', '/portal/appointments');
+    for (const a of mine.body.upcoming.filter((x) => x.status === 'requested')) {
+      expect((await api(portal, 'POST', `/portal/appointments/${a.id}/cancel`, {})).status).toBe(201);
+    }
     await expectNoHorizontalOverflow(portal);
     await client.close();
   });

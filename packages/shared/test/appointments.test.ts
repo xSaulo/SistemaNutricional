@@ -210,7 +210,8 @@ describe('esquemas de citas', () => {
     expect(agendaQuerySchema.safeParse({ from: '2026-12-01', to: '2027-01-31' }).success).toBe(false);
     expect(agendaQuerySchema.parse({ from: '2026-12-01', to: '2026-12-07' }).membershipIds).toEqual([]);
     expect(agendaQuerySchema.safeParse({ from: '2026-12-01', to: '2026-12-07', membershipIds: 'no-es-un-id' }).success).toBe(false);
-    expect(slotsQuerySchema.safeParse({ membershipId: '0190d1a3-7c1e-7a00-8000-000000000002', from: '2026-12-01', to: '2026-12-20' }).success).toBe(false);
+    expect(slotsQuerySchema.safeParse({ membershipId: '0190d1a3-7c1e-7a00-8000-000000000002', from: '2026-12-01', to: '2026-12-31' }).success).toBe(true);
+    expect(slotsQuerySchema.safeParse({ membershipId: '0190d1a3-7c1e-7a00-8000-000000000002', from: '2026-12-01', to: '2027-01-02' }).success).toBe(false);
   });
 
   it('las reglas del portal son las propuestas', () => {
