@@ -1,8 +1,11 @@
 import { type ClientConsentState, type ConsentDecision, type ConsentDocument, type ConsentKind, CONSENT_KINDS, CONSENT_METHODS, RECORD_CONSENT_KINDS } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Check, ShieldCheck, ShieldQuestion, ShieldX } from 'lucide-react';
 import { Link } from 'react-router';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceChips } from '@/components/form/choices';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/auth/permissions';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { recordKeys, useClientConsents, useConsentDocuments, useDocuments } from './queries';
 import { Loading } from '@/components/loading';
@@ -64,7 +68,15 @@ export function ConsentsSection({ clientId, editable }: { clientId: string; edit
               const outdated = d?.granted && doc && doc.version > d.documentVersion;
               return (
                 <li key={kind} className="space-y-3 p-4">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span
+                      className={cn(
+                        'grid size-10 shrink-0 place-items-center rounded-xl',
+                        !d ? 'bg-muted text-muted-foreground' : d.granted ? 'bg-accent-soft text-accent-soft-foreground' : 'bg-attention-soft text-attention-soft-foreground',
+                      )}
+                    >
+                      {!d ? <ShieldQuestion aria-hidden className="size-5" /> : d.granted ? <ShieldCheck key="ok" aria-hidden className="animate-check size-5" /> : <ShieldX aria-hidden className="size-5" />}
+                    </span>
                     <span className="min-w-0 flex-1 font-medium">
                       {CONSENT_KINDS[kind]}
                       {RECORD_CONSENT_KINDS.includes(kind) && (
@@ -144,14 +156,15 @@ function DecisionForm({
           evidenceDocumentId: evidence || null,
         },
       }),
-    onSuccess: (state) => {
+    onSuccess: (state, granted) => {
       qc.setQueryData(recordKeys.consents(clientId), state);
+      celebrate({ title: granted ? 'Consentimiento registrado' : 'Quedó registrado que no autoriza', description: doc.title });
       onDone();
     },
   });
 
   return (
-    <div className="space-y-4 rounded-md border p-4">
+    <div className="animate-pop space-y-4 rounded-xl bg-muted/50 p-4 sm:ml-[3.25rem]">
       {save.error && <Alert>{save.error.message}</Alert>}
       <details className="text-sm">
         <summary className="cursor-pointer text-primary">
@@ -160,11 +173,16 @@ function DecisionForm({
         <div className="mt-2 max-h-72 overflow-y-auto whitespace-pre-line rounded-md bg-muted p-3">{doc.bodyMd}</div>
       </details>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id={`method-${doc.kind}`} label="Cómo lo dio">
-          <Select id={`method-${doc.kind}`} value={method} onChange={(e) => setMethod(e.target.value as 'in_person' | 'paper')}>
-            <option value="in_person">{CONSENT_METHODS.in_person}</option>
-            <option value="paper">{CONSENT_METHODS.paper}</option>
-          </Select>
+        <FormField id={`method-${doc.kind}`} label="Cómo lo dio" group>
+          <ChoiceChips<'in_person' | 'paper'>
+            name={`method-${doc.kind}`}
+            options={[
+              { value: 'in_person', label: CONSENT_METHODS.in_person },
+              { value: 'paper', label: CONSENT_METHODS.paper },
+            ]}
+            value={method}
+            onChange={(m) => m && setMethod(m)}
+          />
         </FormField>
         {evidenceOptions.length > 0 && (
           <FormField id={`evidence-${doc.kind}`} label="Documento firmado (opcional)">
@@ -191,6 +209,7 @@ function DecisionForm({
           No autoriza
         </Button>
         <Button disabled={save.isPending || already(true)} onClick={() => save.mutate(true)}>
+          <Check aria-hidden className="size-4" />
           Autoriza
         </Button>
       </div>

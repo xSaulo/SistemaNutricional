@@ -12,8 +12,11 @@ import {
 } from '@sn/shared';
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
+import { CalendarClock, CalendarDays, CalendarPlus, CircleDashed, type LucideIcon, MapPin, Search, Stethoscope, UserRound, Users, Video } from 'lucide-react';
 import { FormField } from '@/components/form-field';
-import { Alert } from '@/components/ui/alert';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles, NumberStepper } from '@/components/form/choices';
+import { FormSheet, type SheetStep } from '@/components/form/form-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -38,8 +41,9 @@ function ClientPicker({ value, onChange, error }: { value: { id: string; name: s
 
   if (value) {
     return (
-      <div className="flex items-center gap-2">
-        <p className="font-medium">{value.name}</p>
+      <div className="animate-pop flex items-center gap-3 rounded-xl border border-primary/40 bg-secondary/60 p-3">
+        <UserRound aria-hidden className="size-5 text-primary" />
+        <p className="flex-1 font-semibold">{value.name}</p>
         <Button type="button" size="sm" variant="ghost" onClick={() => onChange(null)}>
           Cambiar
         </Button>
@@ -48,9 +52,12 @@ function ClientPicker({ value, onChange, error }: { value: { id: string; name: s
   }
   return (
     <FormField id="appt-client" label="Cliente" error={error}>
-      <Input id="appt-client" placeholder="Buscá por nombre, código o correo" value={search} onChange={(e) => setSearch(e.target.value)} aria-invalid={!!error} />
+      <div className="relative">
+        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input id="appt-client" className="pl-9" placeholder="Buscá por nombre, código o correo" value={search} onChange={(e) => setSearch(e.target.value)} aria-invalid={!!error} />
+      </div>
       {q.length >= 2 && (
-        <ul className="divide-y rounded-md border">
+        <ul className="animate-pop mt-2 divide-y overflow-hidden rounded-xl border">
           {results.isLoading && <li className="px-3 py-2 text-sm text-muted-foreground">Buscando…</li>}
           {results.data?.items.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">No encontramos clientes con ese nombre.</li>}
           {results.data?.items.map((c) => (
@@ -65,6 +72,11 @@ function ClientPicker({ value, onChange, error }: { value: { id: string; name: s
     </FormField>
   );
 }
+
+const MODE_LOOK: Record<AppointmentMode, { icon: LucideIcon; tone: string }> = {
+  in_person: { icon: MapPin, tone: 'bg-secondary text-primary' },
+  online: { icon: Video, tone: 'bg-info-soft text-info-soft-foreground' },
+};
 
 const hhmmIn = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
@@ -113,6 +125,11 @@ export function AppointmentForm({
   const professionalMinutes = options.professionals.find((p) => p.membershipId === membershipId)?.appointmentMinutes;
   const defaultDuration = bookingDuration(professionalMinutes, service?.durationMin);
 
+  const done = (title: string) => () => {
+    celebrate({ title, description: `${picked?.name ?? ''} · ${new Intl.DateTimeFormat('es-CR', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`))}, ${time}`.replace(/^ · /, '') });
+    onDone();
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const errors: Record<string, string> = {};
@@ -134,99 +151,167 @@ export function AppointmentForm({
       notes,
     };
     if (editing) {
-      update.mutate({ id: editing.id, body: { ...common, durationMin: duration ? Number(duration) : (editingDuration ?? undefined) } }, { onSuccess: onDone });
+      update.mutate({ id: editing.id, body: { ...common, durationMin: duration ? Number(duration) : (editingDuration ?? undefined) } }, { onSuccess: done('Cita cambiada') });
     } else {
-      create.mutate({ ...common, clientId: picked!.id }, { onSuccess: onDone });
+      create.mutate({ ...common, clientId: picked!.id }, { onSuccess: done('Cita agendada') });
     }
   };
 
   const unknownError = mutation.error && !Object.keys(fieldErrorsOf(mutation.error)).length;
+  const few = options.professionals.length <= 6;
+  const initials = (name: string) =>
+    name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join('')
+      .toUpperCase();
+
+  const steps: SheetStep[] = [
+    {
+      key: 'who',
+      title: 'Con quién',
+      icon: Users,
+      done: !!picked && !!membershipId,
+      hasError: !!(fields.clientId || fields.membershipId || fields.serviceId),
+      content: (
+        <>
+          {editing ? (
+            <div className="flex items-center gap-3 rounded-xl bg-secondary/70 p-3 text-sm">
+              <CalendarClock aria-hidden className="size-5 text-primary" />
+              <p>
+                Cita de <span className="font-semibold">{editing.clientName}</span>, ahora a las {sentence(formatTime(editing.startsAt, tz))}
+              </p>
+            </div>
+          ) : client ? (
+            <div className="flex items-center gap-3 rounded-xl bg-secondary/70 p-3 text-sm">
+              <UserRound aria-hidden className="size-5 text-primary" />
+              <p>
+                Cita para <span className="font-semibold">{client.name}</span>
+              </p>
+            </div>
+          ) : (
+            <ClientPicker value={picked} onChange={setPicked} error={fields.clientId} />
+          )}
+          <FormField id="appt-member" label="Con quién es la cita" group={few} error={fields.membershipId}>
+            {few ? (
+              <ChoiceTiles
+                name="appt-member"
+                size="sm"
+                columns="sm:grid-cols-2"
+                options={options.professionals.map((p) => ({ value: p.membershipId, label: p.name, icon: undefined, description: undefined }))}
+                value={membershipId}
+                onChange={setMembershipId}
+                lead={(o) => <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{initials(o.label)}</span>}
+              />
+            ) : (
+              <Select id="appt-member" value={membershipId} onChange={(e) => setMembershipId(e.target.value)}>
+                {options.professionals.map((p) => (
+                  <option key={p.membershipId} value={p.membershipId}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
+          {options.services.length > 0 && (
+            <FormField id="appt-service" label="Servicio" group error={fields.serviceId}>
+              <ChoiceTiles
+                name="appt-service"
+                size="sm"
+                columns="sm:grid-cols-2"
+                options={[
+                  { value: '', label: 'Sin servicio', icon: CircleDashed },
+                  ...options.services.map((sv) => ({ value: sv.id, label: sv.name, icon: Stethoscope, tone: 'bg-secondary text-primary', description: !professionalMinutes && sv.durationMin ? `${sv.durationMin} min` : undefined })),
+                ]}
+                value={serviceId}
+                onChange={setServiceId}
+              />
+            </FormField>
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'when',
+      title: 'Cuándo',
+      icon: CalendarDays,
+      done: !!date && !!time,
+      hasError: !!(fields.date || fields.time || fields.startsAt || fields.durationMin),
+      content: (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField id="appt-date" label="Fecha" error={fields.date}>
+              <Input id="appt-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={!!fields.date} />
+            </FormField>
+            <FormField id="appt-time" label="Hora" error={fields.time ?? fields.startsAt}>
+              <Input id="appt-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-invalid={!!(fields.time ?? fields.startsAt)} />
+            </FormField>
+          </div>
+          <FormField id="appt-duration" label="Duración" hint={duration ? undefined : `Si lo dejás en blanco: ${editingDuration ?? defaultDuration} min.`} error={fields.durationMin}>
+            <NumberStepper
+              id="appt-duration"
+              value={duration}
+              onChange={setDuration}
+              step={5}
+              min={10}
+              max={480}
+              start={editingDuration ?? defaultDuration}
+              unit="min"
+              invalid={!!fields.durationMin}
+            />
+          </FormField>
+          <p className="text-xs text-muted-foreground">Las horas son de la zona de la organización ({tz}).</p>
+        </>
+      ),
+    },
+    {
+      key: 'where',
+      title: 'Dónde',
+      icon: MapPin,
+      done: mode === 'in_person' ? true : !!meetingUrl.trim(),
+      hasError: !!(fields.location || fields.meetingUrl || fields.notes),
+      content: (
+        <>
+          <FormField id="appt-mode" label="Modalidad" group>
+            <ChoiceTiles
+              name="appt-mode"
+              columns="grid-cols-2"
+              options={APPOINTMENT_MODES.map((m) => ({ value: m, label: APPOINTMENT_MODE_LABELS[m], ...MODE_LOOK[m] }))}
+              value={mode}
+              onChange={setMode}
+            />
+          </FormField>
+          {mode === 'in_person' ? (
+            <FormField id="appt-location" label="Lugar (opcional)" error={fields.location}>
+              <Input id="appt-location" maxLength={200} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Por ejemplo: consultorio 2" />
+            </FormField>
+          ) : (
+            <FormField id="appt-url" label="Enlace de la videollamada (opcional)" error={fields.meetingUrl}>
+              <Input id="appt-url" type="url" placeholder="https://" maxLength={500} value={meetingUrl} onChange={(e) => setMeetingUrl(e.target.value)} />
+            </FormField>
+          )}
+          <FormField id="appt-notes" label="Notas" hint="Las ve el cliente." error={fields.notes}>
+            <Textarea id="appt-notes" rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </FormField>
+        </>
+      ),
+    },
+  ];
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
-      {editing ? (
-        <p className="text-sm">
-          Cita de <span className="font-medium">{editing.clientName}</span>, ahora a las {sentence(formatTime(editing.startsAt, tz))}
-        </p>
-      ) : client ? null : (
-        <ClientPicker value={picked} onChange={setPicked} error={fields.clientId} />
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormField id="appt-member" label="Con quién" error={fields.membershipId}>
-          <Select id="appt-member" value={membershipId} onChange={(e) => setMembershipId(e.target.value)}>
-            {options.professionals.map((p) => (
-              <option key={p.membershipId} value={p.membershipId}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <FormField id="appt-service" label="Servicio" error={fields.serviceId}>
-          <Select id="appt-service" value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
-            <option value="">Sin servicio</option>
-            {options.services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-                {s.durationMin ? ` (${s.durationMin} min)` : ''}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <FormField id="appt-date" label="Fecha" error={fields.date}>
-          <Input id="appt-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={!!fields.date} />
-        </FormField>
-        <FormField id="appt-time" label="Hora" error={fields.time ?? fields.startsAt}>
-          <Input id="appt-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-invalid={!!(fields.time ?? fields.startsAt)} />
-        </FormField>
-        <FormField id="appt-duration" label="Duración (min)" error={fields.durationMin}>
-          <Input
-            id="appt-duration"
-            type="number"
-            inputMode="numeric"
-            min={10}
-            max={480}
-            step={5}
-            placeholder={String(editingDuration ?? defaultDuration)}
-            value={duration}
-            onChange={(e) => setDuration(e.target.value)}
-          />
-        </FormField>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
-        <FormField id="appt-mode" label="Modalidad">
-          <Select id="appt-mode" value={mode} onChange={(e) => setMode(e.target.value as AppointmentMode)}>
-            {APPOINTMENT_MODES.map((m) => (
-              <option key={m} value={m}>
-                {APPOINTMENT_MODE_LABELS[m]}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        {mode === 'in_person' ? (
-          <FormField id="appt-location" label="Lugar (opcional)" error={fields.location}>
-            <Input id="appt-location" maxLength={200} value={location} onChange={(e) => setLocation(e.target.value)} />
-          </FormField>
-        ) : (
-          <FormField id="appt-url" label="Enlace de la videollamada (opcional)" error={fields.meetingUrl}>
-            <Input id="appt-url" type="url" placeholder="https://" maxLength={500} value={meetingUrl} onChange={(e) => setMeetingUrl(e.target.value)} />
-          </FormField>
-        )}
-      </div>
-      <FormField id="appt-notes" label="Notas (las ve el cliente)" error={fields.notes}>
-        <Textarea id="appt-notes" rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </FormField>
-      <p className="text-xs text-muted-foreground">Las horas son de la zona de la organización ({tz}).</p>
-      {unknownError && <Alert>{mutation.error!.message}</Alert>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={mutation.isPending}>
-          {editing ? 'Guardar cambios' : 'Agendar cita'}
-        </Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Cancelar
-        </Button>
-      </div>
-    </form>
+    <FormSheet
+      onClose={onDone}
+      onSubmit={submit}
+      icon={CalendarPlus}
+      tone="bg-warning-soft text-warning-soft-foreground"
+      eyebrow="Agenda"
+      title={editing ? 'Cambiar la cita' : 'Nueva cita'}
+      description={editing ? undefined : 'Queda confirmada y le avisamos al cliente si tiene acceso al portal.'}
+      steps={steps}
+      pending={mutation.isPending}
+      error={unknownError ? mutation.error!.message : null}
+      submitLabel={editing ? 'Guardar cambios' : 'Agendar cita'}
+    />
   );
 }

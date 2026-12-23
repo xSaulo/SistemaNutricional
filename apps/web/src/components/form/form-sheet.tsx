@@ -38,6 +38,8 @@ type FrameProps = {
   pending?: boolean;
   error?: string | null;
   submitLabel?: string;
+  /** Guardar no se puede todavía (sin que esté guardando). */
+  submitDisabled?: boolean;
   wide?: boolean;
   extraActions?: ReactNode;
 };
@@ -95,6 +97,7 @@ function FormFrame({
   pending,
   error,
   submitLabel = 'Guardar',
+  submitDisabled,
   wide,
   extraActions,
 }: FrameProps & { layout: 'sheet' | 'page' }) {
@@ -200,7 +203,7 @@ function FormFrame({
           <footer
             className={cn(
               'flex shrink-0 items-center gap-2 border-t bg-card px-5 py-3 sm:px-6',
-              sheet ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'sticky bottom-0 z-10 rounded-b-2xl',
+              sheet ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))]' : cn('rounded-b-2xl', steps && 'sticky bottom-0 z-10'),
             )}
           >
             {steps && index > 0 ? (
@@ -224,7 +227,7 @@ function FormFrame({
                     Siguiente
                     <ArrowRight className="size-4" aria-hidden />
                   </Button>
-                  <Button type="submit" variant="outline" data-save disabled={pending} className="order-1">
+                  <Button type="submit" variant="outline" data-save disabled={pending || submitDisabled} className="order-1">
                     {pending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : null}
                     <span className="sm:hidden">Guardar</span>
                     <span className="hidden sm:inline">Guardar ahora</span>
@@ -232,7 +235,7 @@ function FormFrame({
                 </>
               )}
               {last && (
-                <Button type="submit" data-save disabled={pending} className="min-w-28">
+                <Button type="submit" data-save disabled={pending || submitDisabled} className="min-w-28">
                   {pending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
                   {pending ? 'Guardando…' : submitLabel}
                 </Button>
