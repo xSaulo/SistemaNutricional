@@ -1,33 +1,18 @@
-import {
-  type Appointment,
-  APPOINTMENT_MODE_LABELS,
-  APPOINTMENT_MODES,
-  type AppointmentMode,
-  type PortalAppointmentOptions,
-  addDaysIso,
-  dateInZone,
-} from '@sn/shared';
-import { type FormEvent, useState } from 'react';
-import { CalendarCheck, CalendarDays, LoaderCircle, MapPin, Video } from 'lucide-react';
-import { celebrate } from '@/components/form/celebrate';
-import { ChoiceTiles } from '@/components/form/choices';
+import { type Appointment, type PortalAppointmentOptions } from '@sn/shared';
+import { useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { AppointmentPlace, StatusBadge } from '@/features/appointments/appointment-item';
-import { formatDay, formatTime, formatWhen, groupByDay } from '@/features/appointments/format';
+import { BookingFlow } from '@/features/appointments/booking';
+import { formatWhen } from '@/features/appointments/format';
 import {
   useCancelPortalAppointment,
   usePortalAppointmentOptions,
   usePortalAppointments,
-  usePortalSlots,
-  useRequestAppointment,
 } from '@/features/appointments/queries';
-import { cn } from '@/lib/cn';
 import { Loading } from '@/components/loading';
 
 /** Una cita del cliente, con «Cancelar» cuando las reglas lo permiten. */
@@ -88,135 +73,6 @@ function PortalAppointmentItem({ a, options }: { a: Appointment; options: Portal
   );
 }
 
-/** Pedir una cita: con quién, qué servicio y un espacio libre de las próximas dos semanas. */
-function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; onDone: (sent: boolean) => void }) {
-  const tz = options.timezone;
-  const request = useRequestAppointment();
-  const withSchedule = options.professionals.filter((p) => p.hasAvailability);
-  const visible = options.services.filter((s) => s.isVisible);
-  const [membershipId, setMembershipId] = useState(withSchedule[0]?.membershipId ?? '');
-  const [serviceId, setServiceId] = useState(visible[0]?.id ?? '');
-  const [startsAt, setStartsAt] = useState('');
-  const [mode, setMode] = useState<AppointmentMode>('in_person');
-  const [notes, setNotes] = useState('');
-  // Si la persona definió cuánto dura cada cita, esa duración manda (D146).
-  const proMinutes = withSchedule.find((p) => p.membershipId === membershipId)?.appointmentMinutes ?? null;
-  const today = dateInZone(tz, new Date());
-  const slots = usePortalSlots(membershipId ? { membershipId, serviceId, from: today, to: addDaysIso(today, 13) } : null);
-
-  if (withSchedule.length === 0) {
-    return <p className="text-sm text-muted-foreground">Tu equipo todavía no tiene horario de atención en línea. Escribiles para coordinar la cita.</p>;
-  }
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!startsAt) return;
-    request.mutate(
-      { membershipId, serviceId: serviceId || null, startsAt, mode, notes: notes || null },
-      {
-        onSuccess: () => {
-          celebrate({ title: '¡Cita pedida!', description: `${formatDay(dateInZone(tz, new Date(startsAt)), tz)}, ${formatTime(startsAt, tz)}. Te avisamos cuando la confirmen.`, big: true });
-          onDone(true);
-        },
-        onError: () => setStartsAt(''),
-      },
-    );
-  };
-
-  const days = groupByDay(slots.data?.slots ?? [], tz);
-
-  return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormField id="req-pro" label="Con quién">
-          <Select id="req-pro" value={membershipId} onChange={(e) => { setMembershipId(e.target.value); setStartsAt(''); }}>
-            {withSchedule.map((p) => (
-              <option key={p.membershipId} value={p.membershipId}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        {visible.length > 0 && (
-          <FormField id="req-service" label="Servicio">
-            <Select id="req-service" value={serviceId} onChange={(e) => { setServiceId(e.target.value); setStartsAt(''); }}>
-              {visible.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {proMinutes ? s.name : `${s.name} (${s.durationMin ?? 60} min)`}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-        )}
-      </div>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Elegí un espacio</legend>
-        {slots.data && <p className="text-xs text-muted-foreground">Cada cita dura {slots.data.durationMin} minutos.</p>}
-        {slots.isPending ? (
-          <p className="text-sm text-muted-foreground">Buscando espacios…</p>
-        ) : slots.error ? (
-          <Alert>{slots.error.message}</Alert>
-        ) : days.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No hay espacios libres en las próximas dos semanas. Probá con otra persona o escribile a tu equipo.</p>
-        ) : (
-          <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
-            {days.map(([day, list]) => (
-              <div key={day}>
-                <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
-                  <CalendarDays aria-hidden className="size-4 text-primary" />
-                  {formatDay(day, tz)}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {list.map((s) => (
-                    <button
-                      key={s.startsAt}
-                      type="button"
-                      aria-pressed={startsAt === s.startsAt}
-                      onClick={() => setStartsAt(s.startsAt)}
-                      className={cn(
-                        'rounded-full border px-4 py-2 text-sm font-semibold tabular-nums transition-[background-color,border-color,color,transform] duration-200 active:scale-95',
-                        startsAt === s.startsAt ? 'scale-105 border-primary bg-primary text-primary-foreground shadow-md' : 'bg-card hover:border-primary/40 hover:bg-secondary/50',
-                      )}
-                    >
-                      {formatTime(s.startsAt, tz)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </fieldset>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormField id="req-mode" label="Modalidad" group>
-          <ChoiceTiles
-            name="req-mode"
-            size="sm"
-            columns="grid-cols-2"
-            options={APPOINTMENT_MODES.map((m) => ({ value: m, label: APPOINTMENT_MODE_LABELS[m], icon: m === 'online' ? Video : MapPin, tone: m === 'online' ? 'bg-info-soft text-info-soft-foreground' : 'bg-secondary text-primary' }))}
-            value={mode}
-            onChange={setMode}
-          />
-        </FormField>
-      </div>
-      <FormField id="req-notes" label="Algo que quieras contar (opcional)">
-        <Textarea id="req-notes" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </FormField>
-      {request.error && <Alert>{request.error.message}</Alert>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={!startsAt || request.isPending}>
-          {request.isPending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <CalendarCheck className="size-4" aria-hidden />}
-          Pedir la cita
-        </Button>
-        <Button type="button" variant="ghost" onClick={() => onDone(false)}>
-          Cancelar
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">Tu profesional confirma la solicitud y te llega un aviso.</p>
-    </form>
-  );
-}
-
 /** Citas del cliente en el portal: las próximas, pedir una nueva y las anteriores. */
 export function PortalAppointmentsPage() {
   const options = usePortalAppointmentOptions();
@@ -268,7 +124,7 @@ export function PortalAppointmentsPage() {
               Ya tenés {opts.rules.maxOpenPerClient} citas pendientes. Cuando pase alguna o la canceles, podés pedir otra.
             </p>
           ) : requesting ? (
-            <RequestForm
+            <BookingFlow
               options={opts}
               onDone={(ok) => {
                 setRequesting(false);
