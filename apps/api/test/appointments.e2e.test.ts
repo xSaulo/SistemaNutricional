@@ -275,4 +275,71 @@ describe('Citas', () => {
       expect((await nutri.patch(`/appointments/${betoAppointment}`, { notes: 'x' })).status).toBe(409);
     });
   });
+
+  describe('horario con duración y almuerzo por profesional (D146)', () => {
+    let trainer: Browser;
+    let trainerId: string;
+    let cami: { id: string; portal: Browser };
+    // De 8 a. m. a 5 p. m., citas de 1 hora y almuerzo de 12 a 1 (el ejemplo de Saul).
+    const day = { dayOfWeek: 1, startTime: '08:00', endTime: '17:00' };
+    const lunch = { startTime: '12:00', endTime: '13:00' };
+
+    beforeAll(async () => {
+      const t = await inviteAndAccept(app, owner, slug, 'trainer', `entrena-${slug}@prueba.test`);
+      trainer = t.b;
+      trainerId = t.membershipId;
+      cami = await portalFor(app, owner, slug, 'Cami');
+      expect((await owner.post(`/clients/${cami.id}/care-team`, { membershipId: trainerId })).status).toBeLessThan(300);
+    });
+
+    it('el entrenador pone su horario, su almuerzo y cuánto dura cada cita', async () => {
+      const res = await trainer.put(`/appointments/availability/${trainerId}`, { windows: [day], appointmentMinutes: 60, lunch });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({ appointmentMinutes: 60, lunch, windows: [{ ...day, slotMinutes: 60 }] });
+      // No toca el de otra persona; la dueña sí.
+      expect((await trainer.put(`/appointments/availability/${nutriId}`, { windows: [day], appointmentMinutes: 30 })).status).toBe(403);
+      const byOwner = await owner.put(`/appointments/availability/${trainerId}`, { windows: [day, { ...day, dayOfWeek: 2 }] });
+      expect(byOwner.status, JSON.stringify(byOwner.body)).toBe(200);
+      // Sin mandar duración ni almuerzo, se quedan como estaban.
+      expect(byOwner.body).toMatchObject({ appointmentMinutes: 60, lunch });
+      expect(byOwner.body.windows).toHaveLength(2);
+      const options = await owner.get('/appointments/options');
+      expect(options.body.professionals.find((p: { membershipId: string }) => p.membershipId === trainerId)).toMatchObject({
+        hasAvailability: true,
+        appointmentMinutes: 60,
+      });
+    });
+
+    it('rechaza un almuerzo al revés y un horario donde no cabe una cita', async () => {
+      expect((await trainer.put(`/appointments/availability/${trainerId}`, { windows: [day], lunch: { startTime: '13:00', endTime: '12:00' } })).status).toBe(400);
+      const short = await trainer.put(`/appointments/availability/${trainerId}`, { windows: [day, { dayOfWeek: 3, startTime: '08:00', endTime: '08:30' }] });
+      expect(short.status).toBe(400);
+      expect(short.body.error.fields['windows.1.endTime']).toContain('60 minutos');
+    });
+
+    it('el portal ofrece citas de 8 a 9, de 9 a 10… sin el almuerzo, aunque el servicio dure 30', async () => {
+      const slots = await cami.portal.get(`/portal/appointments/slots?membershipId=${trainerId}&serviceId=${serviceId}&from=${monday}&to=${monday}`);
+      expect(slots.status, JSON.stringify(slots.body)).toBe(200);
+      expect(slots.body.durationMin).toBe(60);
+      expect(slots.body.slots.map((s: { startsAt: string }) => s.startsAt)).toEqual(
+        ['08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'].map((h) => at(h)),
+      );
+      expect((await cami.portal.post('/portal/appointments', { membershipId: trainerId, startsAt: at('12:00') })).status).toBe(409);
+      const ok = await cami.portal.post('/portal/appointments', { membershipId: trainerId, serviceId, startsAt: at('13:00') });
+      expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+      expect(ok.body.endsAt).toBe(at('14:00'));
+    });
+
+    it('una cita que agenda el equipo sin duración toma la del profesional', async () => {
+      const res = await trainer.post('/appointments', { clientId: cami.id, membershipId: trainerId, serviceId, startsAt: at('08:00', addDaysIso(monday, 1)) });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body.endsAt).toBe(at('09:00', addDaysIso(monday, 1)));
+    });
+
+    it('quitar el almuerzo y la duración vuelve al cálculo de antes', async () => {
+      const res = await trainer.put(`/appointments/availability/${trainerId}`, { windows: [day], appointmentMinutes: null, lunch: null });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({ appointmentMinutes: null, lunch: null });
+    });
+  });
 });

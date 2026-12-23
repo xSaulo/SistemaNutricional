@@ -48,6 +48,91 @@ const toMinutes = (t: string) => {
 };
 const toHhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
+/** Minutos desde la medianoche en que empieza cada cita que cabe en una ventana. */
+function windowStarts(w: SlotWindow, durationMin: number): number[] {
+  const out: number[] = [];
+  if (w.slotMinutes <= 0 || durationMin <= 0) return out;
+  const end = toMinutes(w.endTime);
+  for (let start = toMinutes(w.startTime); start + durationMin <= end; start += w.slotMinutes) out.push(start);
+  return out;
+}
+
+/**
+ * Horario de atención de un profesional (D146): las horas de cada día, su
+ * hora de almuerzo y cuánto dura cada cita. Con la duración, las citas van
+ * una detrás de otra desde la hora de entrada (de 8 a 9, de 9 a 10…) y
+ * vuelven a empezar al terminar el almuerzo. Sin duración se usa el paso de
+ * cada ventana (D90), como antes.
+ */
+export interface ProfessionalSchedule {
+  windows: readonly { dayOfWeek: number; startTime: string; endTime: string; slotMinutes?: number }[];
+  /** Minutos de cada cita; null = sin definir (se usa el servicio o 60). */
+  appointmentMinutes: number | null;
+  lunch: { startTime: string; endTime: string } | null;
+}
+
+/** Las ventanas que ofrecen citas: sin la hora de almuerzo y con el paso de la duración. */
+export function scheduleWindows(s: ProfessionalSchedule): SlotWindow[] {
+  const lunchStart = s.lunch ? toMinutes(s.lunch.startTime) : null;
+  const lunchEnd = s.lunch ? toMinutes(s.lunch.endTime) : null;
+  const out: SlotWindow[] = [];
+  for (const w of s.windows) {
+    const slotMinutes = s.appointmentMinutes ?? w.slotMinutes ?? 30;
+    const start = toMinutes(w.startTime);
+    const end = toMinutes(w.endTime);
+    const parts: [number, number][] =
+      lunchStart !== null && lunchEnd !== null && lunchStart < end && start < lunchEnd
+        ? [
+            [start, Math.min(end, lunchStart)],
+            [Math.max(start, lunchEnd), end],
+          ]
+        : [[start, end]];
+    for (const [a, b] of parts) {
+      if (b > a) out.push({ dayOfWeek: w.dayOfWeek, startTime: toHhmm(a), endTime: toHhmm(b), slotMinutes });
+    }
+  }
+  return out;
+}
+
+/** Igual a APPOINTMENT_RULES.defaultDurationMin. */
+const APPOINTMENT_DEFAULT_DURATION_MIN = 60;
+
+/** Cuánto dura una cita con ese profesional: lo que él dice, si no el servicio, si no 60 minutos. */
+export function bookingDuration(professionalMinutes: number | null | undefined, serviceMinutes: number | null | undefined): number {
+  return professionalMinutes ?? serviceMinutes ?? APPOINTMENT_DEFAULT_DURATION_MIN;
+}
+export interface DayBlock {
+  /** "HH:MM" en la zona de la organización. */
+  startTime: string;
+  endTime: string;
+  kind: 'appointment' | 'lunch';
+}
+
+/**
+ * Cómo queda un día de la semana: las citas en orden y el almuerzo en su
+ * lugar. Es la vista previa del horario; no mira citas ni anticipación.
+ */
+export function dayBlocks(s: ProfessionalSchedule, dayOfWeek: number, durationMin: number): DayBlock[] {
+  const blocks: DayBlock[] = [];
+  const seen = new Set<number>();
+  for (const w of scheduleWindows(s)) {
+    if (w.dayOfWeek !== dayOfWeek) continue;
+    for (const start of windowStarts(w, durationMin)) {
+      if (seen.has(start)) continue;
+      seen.add(start);
+      blocks.push({ startTime: toHhmm(start), endTime: toHhmm(start + durationMin), kind: 'appointment' });
+    }
+  }
+  const works = s.windows.some((w) => w.dayOfWeek === dayOfWeek);
+  if (works && s.lunch) {
+    const lunchStart = toMinutes(s.lunch.startTime);
+    const lunchEnd = toMinutes(s.lunch.endTime);
+    const inside = s.windows.some((w) => w.dayOfWeek === dayOfWeek && lunchStart < toMinutes(w.endTime) && toMinutes(w.startTime) < lunchEnd);
+    if (inside) blocks.push({ startTime: s.lunch.startTime, endTime: s.lunch.endTime, kind: 'lunch' });
+  }
+  return blocks.sort((a, b) => a.startTime.localeCompare(b.startTime));
+}
+
 export function availableSlots(req: SlotRequest): ComputedSlot[] {
   const earliest = req.now.getTime() + req.minNoticeHours * 3_600_000;
   const latest = req.now.getTime() + req.maxDaysAhead * 86_400_000;
@@ -56,9 +141,8 @@ export function availableSlots(req: SlotRequest): ComputedSlot[] {
   for (let date = req.from; date <= req.to; date = addDaysIso(date, 1)) {
     const dow = weekdayMondayZero(date) + 1;
     for (const w of req.windows) {
-      if (w.dayOfWeek !== dow || w.slotMinutes <= 0) continue;
-      const end = toMinutes(w.endTime);
-      for (let start = toMinutes(w.startTime); start + req.durationMin <= end; start += w.slotMinutes) {
+      if (w.dayOfWeek !== dow) continue;
+      for (const start of windowStarts(w, req.durationMin)) {
         const startsAt = zonedDateTimeToUtc(date, toHhmm(start), req.timeZone);
         const t = startsAt.getTime();
         if (t < earliest || t > latest || seen.has(t)) continue;

@@ -17,7 +17,9 @@ import {
   AppointmentUpdate,
   Availability,
   AvailabilityInput,
+  LunchBreak,
   availableSlots,
+  bookingDuration,
   dateInZone,
   ERROR_CODES,
   formatAppointmentWhen,
@@ -30,13 +32,14 @@ import {
   sentence,
   zonedDateTimeToUtc,
   organizationAccess,
+  scheduleWindows,
 } from '@sn/shared';
 import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { DatabaseService } from '../../database/database.service';
 import { ExportRow, forExport } from '../../database/export-rows';
-import { appointments, membershipAvailability, services } from '../../database/schema';
+import { appointments, membershipAvailability, membershipBookingSettings, services } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { TeamService } from '../iam/team.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -56,6 +59,7 @@ const invalid = (fields: Record<string, string>, message = 'Revisá los datos ma
   new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, message, fields);
 const notFound = () => ApiError.notFound('No encontramos esa cita.');
 const hhmm = (t: string) => t.slice(0, 5);
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fullName = (m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`.trim();
 
 const serviceDto = (s: ServiceRow): Service => ({
@@ -153,7 +157,15 @@ export class AppointmentsService {
       orgId,
       members.map((m) => m.membershipId),
     );
-    return members.map((m) => ({ ...m, hasAvailability: withAvail.has(m.membershipId) }));
+    const settings = await this.bookingSettings(
+      orgId,
+      members.map((m) => m.membershipId),
+    );
+    return members.map((m) => ({
+      ...m,
+      hasAvailability: withAvail.has(m.membershipId),
+      appointmentMinutes: settings.get(m.membershipId)?.appointmentMinutes ?? null,
+    }));
   }
 
   async options(actor: Actor): Promise<AgendaOptions> {
@@ -233,19 +245,75 @@ export class AppointmentsService {
     return rows.map((r) => ({ dayOfWeek: r.dayOfWeek, startTime: hhmm(r.startTime), endTime: hhmm(r.endTime), slotMinutes: r.slotMinutes }));
   }
 
-  async getAvailability(actor: Actor, membershipId: string): Promise<Availability> {
-    await this.assertManages(actor, membershipId);
-    return { membershipId, timezone: await this.timeZone(actor.orgId), windows: await this.windows(actor.orgId, membershipId) };
+  /** Duración de cita y almuerzo de varias personas, en una consulta (D146). */
+  private async bookingSettings(orgId: string, membershipIds: readonly string[]) {
+    const out = new Map<string, { appointmentMinutes: number | null; lunch: LunchBreak | null }>();
+    if (!membershipIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(membershipBookingSettings)
+      .where(and(eq(membershipBookingSettings.organizationId, orgId), inArray(membershipBookingSettings.membershipId, [...membershipIds])));
+    for (const r of rows) {
+      out.set(r.membershipId, {
+        appointmentMinutes: r.appointmentMinutes,
+        lunch: r.lunchStart && r.lunchEnd ? { startTime: hhmm(r.lunchStart), endTime: hhmm(r.lunchEnd) } : null,
+      });
+    }
+    return out;
   }
 
+  /** Horario completo de una persona: días y horas, duración de cita y almuerzo. */
+  private async schedule(orgId: string, membershipId: string) {
+    const settings = (await this.bookingSettings(orgId, [membershipId])).get(membershipId);
+    return {
+      windows: await this.windows(orgId, membershipId),
+      appointmentMinutes: settings?.appointmentMinutes ?? null,
+      lunch: settings?.lunch ?? null,
+    };
+  }
+
+  async getAvailability(actor: Actor, membershipId: string): Promise<Availability> {
+    await this.assertManages(actor, membershipId);
+    return { membershipId, timezone: await this.timeZone(actor.orgId), ...(await this.schedule(actor.orgId, membershipId)) };
+  }
+
+  /**
+   * Guarda el horario de una persona. Cada quien maneja el suyo; con
+   * appointments.all (dueña y asistente) el de cualquiera del equipo (D146).
+   */
   async setAvailability(actor: Actor, membershipId: string, input: AvailabilityInput): Promise<Availability> {
     await this.assertManages(actor, membershipId);
     const tx = this.db.tx();
+    const current = (await this.bookingSettings(actor.orgId, [membershipId])).get(membershipId);
+    const appointmentMinutes = input.appointmentMinutes === undefined ? (current?.appointmentMinutes ?? null) : input.appointmentMinutes;
+    const lunch = input.lunch === undefined ? (current?.lunch ?? null) : input.lunch;
+    if (input.appointmentMinutes !== undefined || input.lunch !== undefined) {
+      await tx
+        .insert(membershipBookingSettings)
+        .values({ organizationId: actor.orgId, membershipId, appointmentMinutes, lunchStart: lunch?.startTime ?? null, lunchEnd: lunch?.endTime ?? null })
+        .onConflictDoUpdate({
+          target: [membershipBookingSettings.organizationId, membershipBookingSettings.membershipId],
+          set: { appointmentMinutes, lunchStart: lunch?.startTime ?? null, lunchEnd: lunch?.endTime ?? null, updatedAt: new Date() },
+        });
+    }
+    if (appointmentMinutes) {
+      const short = input.windows.findIndex((w) => toMin(w.endTime) - toMin(w.startTime) < appointmentMinutes);
+      if (short >= 0) throw invalid({ [`windows.${short}.endTime`]: `No alcanza para una cita de ${appointmentMinutes} minutos.` });
+    }
     await tx
       .delete(membershipAvailability)
       .where(and(eq(membershipAvailability.organizationId, actor.orgId), eq(membershipAvailability.membershipId, membershipId)));
     if (input.windows.length) {
-      await tx.insert(membershipAvailability).values(input.windows.map((w) => ({ organizationId: actor.orgId, membershipId, ...w })));
+      await tx.insert(membershipAvailability).values(
+        input.windows.map((w) => ({
+          organizationId: actor.orgId,
+          membershipId,
+          ...w,
+          // Con duración, las citas van una detrás de otra.
+          slotMinutes: appointmentMinutes ?? w.slotMinutes,
+        })),
+      );
     }
     return this.getAvailability(actor, membershipId);
   }
@@ -399,11 +467,16 @@ export class AppointmentsService {
   // Cambios del equipo
   // ---------------------------------------------------------------------------
 
-  private async durationFor(orgId: string, serviceId: string | null, explicit: number | null): Promise<number> {
+  /** Minutos de cita que definió la persona (D146), o null. */
+  private async professionalMinutes(orgId: string, membershipId: string): Promise<number | null> {
+    return (await this.bookingSettings(orgId, [membershipId])).get(membershipId)?.appointmentMinutes ?? null;
+  }
+
+  /** La que se escribió; si no, la de la persona que atiende; si no, la del servicio; si no, 60. */
+  private async durationFor(orgId: string, membershipId: string, serviceId: string | null, explicit: number | null): Promise<number> {
     if (explicit) return explicit;
-    if (!serviceId) return APPOINTMENT_RULES.defaultDurationMin;
-    const service = await this.serviceRow(orgId, serviceId);
-    return service?.durationMin ?? APPOINTMENT_RULES.defaultDurationMin;
+    const service = serviceId ? await this.serviceRow(orgId, serviceId) : null;
+    return bookingDuration(await this.professionalMinutes(orgId, membershipId), service?.durationMin);
   }
 
   private async assertService(orgId: string, serviceId: string | null): Promise<void> {
@@ -415,7 +488,7 @@ export class AppointmentsService {
     const member = await this.assertManages(actor, input.membershipId);
     await this.assertService(actor.orgId, input.serviceId);
     const startsAt = new Date(input.startsAt);
-    const duration = await this.durationFor(actor.orgId, input.serviceId, input.durationMin);
+    const duration = await this.durationFor(actor.orgId, input.membershipId, input.serviceId, input.durationMin);
     const [row] = await this.db
       .tx()
       .insert(appointments)
@@ -464,7 +537,7 @@ export class AppointmentsService {
     const startsAt = input.startsAt ? new Date(input.startsAt) : row.startsAt;
     const currentDuration = Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000);
     const duration =
-      input.durationMin ?? (input.serviceId !== undefined && input.serviceId !== row.serviceId ? await this.durationFor(actor.orgId, serviceId, null) : currentDuration);
+      input.durationMin ?? (input.serviceId !== undefined && input.serviceId !== row.serviceId ? await this.durationFor(actor.orgId, membershipId, serviceId, null) : currentDuration);
     const endsAt = new Date(startsAt.getTime() + duration * 60_000);
     const mode = input.mode ?? row.mode;
     const moved = startsAt.getTime() !== row.startsAt.getTime() || endsAt.getTime() !== row.endsAt.getTime() || membershipId !== row.membershipId;
@@ -589,11 +662,15 @@ export class AppointmentsService {
     return pro;
   }
 
-  private async portalDuration(orgId: string, serviceId: string | null | undefined): Promise<number> {
-    if (!serviceId) return APPOINTMENT_RULES.defaultDurationMin;
-    const service = await this.serviceRow(orgId, serviceId);
-    if (!service || !service.isVisible) throw invalid({ serviceId: 'Ese servicio no está disponible.' });
-    return service.durationMin ?? APPOINTMENT_RULES.defaultDurationMin;
+  /** Con duración propia de la persona (D146), esa manda; si no, la del servicio o 60. */
+  private async portalDuration(orgId: string, membershipId: string, serviceId: string | null | undefined): Promise<number> {
+    let serviceMinutes: number | null = null;
+    if (serviceId) {
+      const service = await this.serviceRow(orgId, serviceId);
+      if (!service || !service.isVisible) throw invalid({ serviceId: 'Ese servicio no está disponible.' });
+      serviceMinutes = service.durationMin;
+    }
+    return bookingDuration(await this.professionalMinutes(orgId, membershipId), serviceMinutes);
   }
 
   private async slots(orgId: string, membershipId: string, from: string, to: string, durationMin: number, now: Date) {
@@ -603,7 +680,7 @@ export class AppointmentsService {
     const busy = await this.db.tx().execute<{ starts_at: string; ends_at: string }>(sql`
       SELECT starts_at, ends_at FROM app.professional_busy(${membershipId}::uuid, ${fromAt}::timestamptz, ${toAt}::timestamptz)`);
     const list = availableSlots({
-      windows: await this.windows(orgId, membershipId),
+      windows: scheduleWindows(await this.schedule(orgId, membershipId)),
       busy: busy.rows.map((b) => ({ startsAt: new Date(b.starts_at), endsAt: new Date(b.ends_at) })),
       from,
       to,
@@ -619,7 +696,7 @@ export class AppointmentsService {
   async portalSlots(actor: Actor, query: SlotsQuery): Promise<SlotList> {
     const clientId = this.portalClientId(actor);
     await this.portalProfessional(actor.orgId, clientId, query.membershipId);
-    const durationMin = await this.portalDuration(actor.orgId, query.serviceId);
+    const durationMin = await this.portalDuration(actor.orgId, query.membershipId, query.serviceId);
     const { tz, list } = await this.slots(actor.orgId, query.membershipId, query.from, query.to, durationMin, new Date());
     return {
       timezone: tz,
@@ -636,7 +713,7 @@ export class AppointmentsService {
     if ((await this.openCount(actor.orgId, clientId)) >= APPOINTMENT_RULES.maxOpenPerClient) {
       throw conflict(`Ya tenés ${APPOINTMENT_RULES.maxOpenPerClient} citas pendientes. Esperá a que pase una o cancelá alguna para pedir otra.`);
     }
-    const durationMin = await this.portalDuration(actor.orgId, input.serviceId);
+    const durationMin = await this.portalDuration(actor.orgId, input.membershipId, input.serviceId);
     const startsAt = new Date(input.startsAt);
     const tz = await this.timeZone(actor.orgId);
     const day = dateInZone(tz, startsAt);
