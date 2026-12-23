@@ -9,8 +9,10 @@ import {
   type Slot,
   weekdayMondayZero,
 } from '@sn/shared';
-import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, Video } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, Clock, LoaderCircle, MapPin, Video } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles } from '@/components/form/choices';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Initials } from '@/components/ui/avatar';
@@ -238,7 +240,14 @@ export function BookingFlow({ options, onDone }: { options: PortalAppointmentOpt
     request.mutate(
       { membershipId, serviceId: serviceId || null, startsAt: slot.startsAt, mode, notes: notes || null },
       {
-        onSuccess: () => onDone(true),
+        onSuccess: () => {
+          celebrate({
+            title: '¡Cita pedida!',
+            description: `${formatDay(dayOf(slot.startsAt, tz), tz)}, ${formatTime(slot.startsAt, tz)}. Te avisamos cuando la confirmen.`,
+            big: true,
+          });
+          onDone(true);
+        },
         onError: () => {
           setSlot(null);
           goTo(1);
@@ -272,35 +281,29 @@ export function BookingFlow({ options, onDone }: { options: PortalAppointmentOpt
             </li>
           </ul>
         </div>
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">¿Cómo preferís la cita?</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {APPOINTMENT_MODES.map((m) => {
-              const Icon = m === 'online' ? Video : MapPin;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={mode === m}
-                  onClick={() => setMode(m)}
-                  className={cn(
-                    'flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm transition-colors',
-                    mode === m ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
-                  )}
-                >
-                  <Icon className="size-4" aria-hidden /> {APPOINTMENT_MODE_LABELS[m]}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+        <FormField id="req-mode" label="¿Cómo preferís la cita?" group>
+          <ChoiceTiles
+            name="req-mode"
+            size="sm"
+            columns="grid-cols-2"
+            options={APPOINTMENT_MODES.map((m) => ({
+              value: m,
+              label: APPOINTMENT_MODE_LABELS[m],
+              icon: m === 'online' ? Video : MapPin,
+              tone: m === 'online' ? 'bg-info-soft text-info-soft-foreground' : 'bg-secondary text-primary',
+            }))}
+            value={mode}
+            onChange={setMode}
+          />
+        </FormField>
         <FormField id="req-notes" label="Algo que quieras contar (opcional)">
           <Textarea id="req-notes" rows={3} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </FormField>
         {request.error && <Alert>{request.error.message}</Alert>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={request.isPending}>
-            {request.isPending ? 'Enviando…' : 'Pedir la cita'}
+            {request.isPending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <CalendarCheck className="size-4" aria-hidden />}
+            Pedir la cita
           </Button>
           <Button type="button" variant="ghost" onClick={() => goTo(1)}>
             <ArrowLeft className="size-4" aria-hidden /> Cambiar la hora

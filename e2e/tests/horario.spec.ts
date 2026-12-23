@@ -56,7 +56,7 @@ test.describe('Horario de atención', () => {
     await portal.getByRole('button', { name: 'Siguiente', exact: true }).click();
     // Paso 2: el resumen antes de enviar.
     await expect(portal.getByText('(60 min)')).toBeVisible();
-    await portal.getByRole('button', { name: 'En línea' }).click();
+    await portal.getByText('En línea', { exact: true }).click();
     await expectNoHorizontalOverflow(portal);
     await portal.getByRole('button', { name: 'Pedir la cita' }).click();
     await expect(portal.getByText('Listo, pediste la cita.')).toBeVisible();

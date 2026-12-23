@@ -2,10 +2,10 @@ import { type InvitationInfo, newPasswordSchema, type SessionInfo } from '@sn/sh
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { PasswordInput, PasswordStrength } from '@/components/form/password';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { homeFor, SESSION_KEY } from '@/features/auth/session';
 import { AuthLayout } from '@/layouts/auth-layout';
 import { api } from '@/lib/api';
@@ -77,10 +77,13 @@ export function AcceptInvitationPage() {
         {data.needsPassword ? (
           <>
             <FormField id="password" label="Elegí una contraseña">
-              <Input id="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <PasswordInput id="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <div className="mt-2">
+                <PasswordStrength value={password} />
+              </div>
             </FormField>
             <FormField id="confirm" label="Repetila">
-              <Input id="confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+              <PasswordInput id="confirm" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
             </FormField>
             <p className="text-xs text-muted-foreground">Al menos 10 caracteres. Si ya tenías sesión abierta en otro lado, se cierra.</p>
           </>

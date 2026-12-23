@@ -2,6 +2,7 @@ import { formatMoney, leadInputSchema, type PublicSite, SOCIAL_NETWORK_LABELS, S
 import { Activity, Dumbbell, Salad } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
+import { celebrate } from '@/components/form/celebrate';
 import { FormField } from '@/components/form-field';
 import { FullPageMessage } from '@/components/full-page-message';
 import { Alert } from '@/components/ui/alert';
@@ -59,11 +60,21 @@ function ContactForm({ site }: { site: PublicSite }) {
     const parsed = leadInputSchema.safeParse({ ...form, consentContact: consent || undefined });
     if (!parsed.success) return setLocal(zodFieldErrors(parsed.error));
     setLocal({});
-    send.mutate({ ...form, consentContact: true });
+    send.mutate({ ...form, consentContact: true }, { onSuccess: () => celebrate({ title: '¡Listo, recibimos tus datos!', description: `${site.name} te va a contactar pronto.`, big: true }) });
   }
 
   if (send.isSuccess) {
-    return <Alert tone="info">Gracias. Recibimos tus datos y te vamos a contactar pronto.</Alert>;
+    return (
+      <div className="animate-pop flex flex-col items-center gap-3 rounded-2xl bg-secondary p-6 text-center">
+        <span className="animate-ring grid size-14 place-items-center rounded-full bg-primary text-primary-foreground">
+          <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path className="draw-check" d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </span>
+        <p className="text-lg font-bold">Gracias</p>
+        <p className="text-sm text-muted-foreground">Recibimos tus datos y te vamos a contactar pronto.</p>
+      </div>
+    );
   }
 
   return (
