@@ -243,7 +243,7 @@ export function OnboardingStrip({
   return (
     <div className="animate-enter flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm">
       <Sprout done={done} total={total} className="size-10 shrink-0" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[12rem] flex-1">
         <button type="button" onClick={onOpen} className="text-xs font-semibold uppercase tracking-wider text-primary hover:underline">
           Arranque del plan · {done} de {total}
         </button>
@@ -258,7 +258,7 @@ export function OnboardingStrip({
         </p>
       </div>
       {!here && step.key !== 'portal' && (
-        <Button size="sm" onClick={() => onNext(def.section)}>
+        <Button size="sm" className="w-full sm:w-auto" onClick={() => onNext(def.section)}>
           {def.action}
           <ArrowRight aria-hidden className="size-4" />
         </Button>
