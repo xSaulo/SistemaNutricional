@@ -1,6 +1,7 @@
 import type { MfaEnrollment, MfaRecoveryCodes, MfaStatus } from '@sn/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { PasswordInput } from '@/components/form/password';
 import { celebrate } from '@/components/form/celebrate';
 import { FormField } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
@@ -161,7 +162,7 @@ function DisableForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
       <p className="text-sm text-muted-foreground">Para desactivarlo escribí tu contraseña y un código de la app (o uno de recuperación).</p>
       {disable.error && Object.keys(errors).length === 0 && <Alert>{disable.error.message}</Alert>}
       <FormField id="disable-password" label="Contraseña" error={errors.password}>
-        <Input id="disable-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordInput id="disable-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </FormField>
       <FormField id="disable-code" label="Código" error={errors.code}>
         <Input id="disable-code" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
