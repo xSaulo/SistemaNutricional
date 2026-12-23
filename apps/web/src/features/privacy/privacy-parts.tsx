@@ -11,17 +11,27 @@ import {
   PRIVACY_RULES,
 } from '@sn/shared';
 import { type FormEvent, useState } from 'react';
+import { Ban, Eye, LoaderCircle, type LucideIcon, PackageOpen, PencilLine, Send, Trash2 } from 'lucide-react';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles } from '@/components/form/choices';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { fieldErrorsOf } from '@/lib/api';
 import { formatBytes, formatDate, formatDateTime } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { exportFileUrl, type PrivacyOwner, useClientRequests, useCreateRequest, useExports, useRequestExport } from './queries';
+
+const REQUEST_LOOK: Record<DataRequestType, { icon: LucideIcon; tone: string }> = {
+  access: { icon: Eye, tone: 'bg-info-soft text-info-soft-foreground' },
+  rectification: { icon: PencilLine, tone: 'bg-secondary text-primary' },
+  deletion: { icon: Trash2, tone: 'bg-attention-soft text-attention-soft-foreground' },
+  portability: { icon: PackageOpen, tone: 'bg-violet-soft text-violet-soft-foreground' },
+  consent_revocation: { icon: Ban, tone: 'bg-warning-soft text-warning-soft-foreground' },
+};
 
 function exportTone(s: DataExport['status']) {
   return s === 'ready' ? 'primary' : s === 'failed' ? 'danger' : 'neutral';
@@ -106,6 +116,7 @@ export function RequestForm({ owner, onDone }: { owner: PrivacyOwner; onDone?: (
         setRequestType('');
         setDetails('');
         setSent(true);
+        celebrate({ title: portal ? 'Solicitud enviada' : 'Solicitud registrada', description: portal ? `Te respondemos en ${PRIVACY_RULES.responseBusinessDays} días hábiles como máximo.` : undefined });
         onDone?.();
       },
       onError: (err) => setErrors(fieldErrorsOf(err)),
@@ -113,7 +124,7 @@ export function RequestForm({ owner, onDone }: { owner: PrivacyOwner; onDone?: (
   }
 
   return (
-    <form className="space-y-3" onSubmit={submit} noValidate>
+    <form className="space-y-4" onSubmit={submit} noValidate>
       {sent && (
         <Alert tone="info">
           {portal
@@ -122,15 +133,19 @@ export function RequestForm({ owner, onDone }: { owner: PrivacyOwner; onDone?: (
         </Alert>
       )}
       {create.error && !Object.keys(fieldErrorsOf(create.error)).length && <Alert>{create.error.message}</Alert>}
-      <FormField id="dr-type" label={portal ? '¿Qué querés pedir?' : 'Tipo de solicitud'} error={errors.requestType}>
-        <Select id="dr-type" value={requestType} onChange={(e) => setRequestType(e.target.value as DataRequestType)}>
-          <option value="">Elegí una opción</option>
-          {DATA_REQUEST_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {labels[t]}
-            </option>
-          ))}
-        </Select>
+      <FormField id="dr-type" label={portal ? '¿Qué querés pedir?' : 'Tipo de solicitud'} group error={errors.requestType}>
+        <ChoiceTiles
+          name="dr-type"
+          size="sm"
+          columns="sm:grid-cols-2"
+          invalid={!!errors.requestType}
+          options={DATA_REQUEST_TYPES.map((t) => {
+            const [label, more] = labels[t].split(' (');
+            return { value: t, label: label ?? labels[t], description: more?.replace(/\)$/, ''), ...REQUEST_LOOK[t] };
+          })}
+          value={requestType}
+          onChange={setRequestType}
+        />
       </FormField>
       <FormField
         id="dr-details"
@@ -152,6 +167,7 @@ export function RequestForm({ owner, onDone }: { owner: PrivacyOwner; onDone?: (
         </p>
       )}
       <Button type="submit" disabled={create.isPending}>
+        {create.isPending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />}
         {portal ? 'Enviar la solicitud' : 'Registrar la solicitud'}
       </Button>
     </form>

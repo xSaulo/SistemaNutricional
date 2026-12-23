@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { CalendarPlus } from 'lucide-react';
 import { AppointmentForm } from './appointment-form';
 import { AppointmentItem } from './appointment-item';
 import { useAgendaOptions, useClientAppointments } from './queries';
@@ -39,23 +40,12 @@ export function ClientAppointmentsSection({ client, editable }: { client: { id: 
 
   return (
     <div className="space-y-4">
-      {form ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{form === 'new' ? 'Cita nueva' : 'Cambiar la cita'}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <AppointmentForm
-              options={opts}
-              client={client}
-              editing={form === 'new' ? undefined : form}
-              onDone={() => setForm(null)}
-            />
-          </CardContent>
-        </Card>
-      ) : (
-        editable &&
-        opts.professionals.length > 0 && <Button onClick={() => setForm('new')}>Nueva cita</Button>
+      {form && <AppointmentForm options={opts} client={client} editing={form === 'new' ? undefined : form} onDone={() => setForm(null)} />}
+      {editable && opts.professionals.length > 0 && (
+        <Button onClick={() => setForm('new')}>
+          <CalendarPlus className="size-4" aria-hidden />
+          Nueva cita
+        </Button>
       )}
       <Card>
         <CardHeader>

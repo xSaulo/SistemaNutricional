@@ -71,21 +71,13 @@ export function AgendaPage() {
       )}
 
       {form && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{form.editing ? 'Cambiar la cita' : 'Nueva cita'}</CardTitle>
-            {!form.editing && <CardDescription>Queda confirmada y le avisamos al cliente si tiene acceso al portal.</CardDescription>}
-          </CardHeader>
-          <CardContent>
-            <AppointmentForm
-              key={form.editing?.id ?? 'nueva'}
-              options={opts}
-              editing={form.editing}
-              defaultMembershipId={selected !== ALL ? selected : null}
-              onDone={() => setForm(null)}
-            />
-          </CardContent>
-        </Card>
+        <AppointmentForm
+          key={form.editing?.id ?? 'nueva'}
+          options={opts}
+          editing={form.editing}
+          defaultMembershipId={selected !== ALL ? selected : null}
+          onDone={() => setForm(null)}
+        />
       )}
 
       {requests.data && requests.data.length > 0 && (

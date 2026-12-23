@@ -11,7 +11,11 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { ClipboardList } from 'lucide-react';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles, SwitchField } from '@/components/form/choices';
+import { FormPage } from '@/components/form/form-sheet';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -222,6 +226,7 @@ function ScheduleForm({
     onSuccess: (o) => {
       qc.setQueryData(questionnaireKeys.overview(clientId), o);
       qc.invalidateQueries({ queryKey: ['questionnaire-templates'] });
+      celebrate({ title: s ? 'Envío actualizado' : 'Cuestionario programado', description: 'Le llega en su portal el día y la hora elegidos.' });
       onDone(true);
     },
     onError: (err) => setErrors(fieldErrorsOf(err)),
@@ -238,85 +243,75 @@ function ScheduleForm({
     save.mutate(input);
   };
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  const pick = (value: string, current: string, onPick: (v: string) => void, label: string) => (
+    <button
+      key={value}
+      type="button"
+      aria-pressed={current === value}
+      onClick={() => onPick(value)}
+      className={cn(
+        'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-[background-color,border-color,color,transform] duration-200 active:scale-95',
+        current === value ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground',
+      )}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{s ? 'Cambiar el envío' : 'Programar el cuestionario semanal'}</CardTitle>
-        <CardDescription>El cliente lo ve en su portal desde el día y la hora indicados, y lo contesta dentro del plazo.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit} noValidate>
-          <div className="sm:col-span-2">
-            <FormField id="qs-template" label="Cuestionario" error={errors.templateId}>
-              <Select id="qs-template" value={templateId} onChange={(e) => set({ templateId: e.target.value })}>
-                {published.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                    {t.isPlatform ? ' (de la plataforma)' : ` (versión ${t.version})`}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          </div>
-          <FormField id="qs-day" label="Día" error={errors.dayOfWeek}>
-            <Select id="qs-day" value={form.dayOfWeek} onChange={(e) => set({ dayOfWeek: e.target.value })}>
-              {Object.entries(DAY_OF_WEEK_LABELS).map(([n, label]) => (
-                <option key={n} value={n}>
-                  {label.charAt(0).toUpperCase() + label.slice(1)}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField id="qs-time" label="Hora" error={errors.sendTime}>
-            <Input id="qs-time" type="time" value={form.sendTime} onChange={(e) => set({ sendTime: e.target.value })} />
-          </FormField>
-          <FormField id="qs-every" label="Frecuencia" error={errors.everyNWeeks}>
-            <Select id="qs-every" value={form.everyNWeeks} onChange={(e) => set({ everyNWeeks: e.target.value })}>
-              {[1, 2, 3, 4].map((n) => (
-                <option key={n} value={n}>
-                  {n === 1 ? 'Cada semana' : `Cada ${n} semanas`}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField id="qs-window" label="Plazo para contestar" error={errors.responseWindowHours}>
-            <Select id="qs-window" value={form.responseWindowHours} onChange={(e) => set({ responseWindowHours: e.target.value })}>
-              {!WINDOWS.some((w) => String(w.hours) === form.responseWindowHours) && (
-                <option value={form.responseWindowHours}>{windowLabel(Number(form.responseWindowHours))}</option>
-              )}
-              {WINDOWS.map((w) => (
-                <option key={w.hours} value={w.hours}>
-                  {w.label}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          <FormField id="qs-start" label="Desde (opcional)" error={errors.startsOn}>
-            <Input id="qs-start" type="date" value={form.startsOn} onChange={(e) => set({ startsOn: e.target.value })} />
-          </FormField>
-          <label className="flex items-center gap-2 self-end pb-2 text-sm">
-            <input type="checkbox" checked={form.isActive} onChange={(e) => set({ isActive: e.target.checked })} />
-            Activo
-          </label>
-          {save.error && !Object.keys(errors).length && (
-            <div className="sm:col-span-2">
-              <Alert>{save.error.message}</Alert>
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2 sm:col-span-2">
-            <Button type="submit" disabled={save.isPending || !templateId}>
-              {save.isPending ? 'Guardando…' : 'Guardar'}
-            </Button>
-            {canCancel && (
-              <Button type="button" variant="ghost" onClick={() => onDone(false)}>
-                Cancelar
-              </Button>
-            )}
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+    <FormPage
+      onClose={canCancel ? () => onDone(false) : undefined}
+      onSubmit={submit}
+      icon={ClipboardList}
+      tone="bg-violet-soft text-violet-soft-foreground"
+      eyebrow="Cuestionario semanal"
+      title={s ? 'Cambiar el envío' : 'Programar el cuestionario semanal'}
+      description="El cliente lo ve en su portal desde el día y la hora indicados, y lo contesta dentro del plazo."
+      pending={save.isPending}
+      submitDisabled={!templateId}
+      error={save.error && !Object.keys(errors).length ? save.error.message : null}
+    >
+      <FormField id="qs-template" label="Cuestionario" group error={errors.templateId}>
+        <ChoiceTiles
+          name="qs-template"
+          size="sm"
+          columns="sm:grid-cols-2"
+          options={published.map((t) => ({
+            value: t.id,
+            label: t.name,
+            description: t.isPlatform ? 'De la plataforma' : `Versión ${t.version}`,
+            icon: ClipboardList,
+            tone: 'bg-violet-soft text-violet-soft-foreground',
+          }))}
+          value={templateId}
+          onChange={(id) => set({ templateId: id })}
+        />
+      </FormField>
+      <FormField id="qs-day" label="Día" group error={errors.dayOfWeek}>
+        <div className="flex flex-wrap gap-1.5" data-choice-filled="true">
+          {Object.entries(DAY_OF_WEEK_LABELS).map(([n, label]) => pick(n, form.dayOfWeek, (v) => set({ dayOfWeek: v }), label.charAt(0).toUpperCase() + label.slice(1, 3)))}
+        </div>
+      </FormField>
+      <FormField id="qs-time" label="Hora" error={errors.sendTime}>
+        <Input id="qs-time" type="time" className="sm:w-40" value={form.sendTime} onChange={(e) => set({ sendTime: e.target.value })} />
+      </FormField>
+      <FormField id="qs-every" label="Frecuencia" group error={errors.everyNWeeks}>
+        <div className="flex flex-wrap gap-1.5" data-choice-filled="true">
+          {[1, 2, 3, 4].map((n) => pick(String(n), form.everyNWeeks, (v) => set({ everyNWeeks: v }), n === 1 ? 'Cada semana' : `Cada ${n} semanas`))}
+        </div>
+      </FormField>
+      <FormField id="qs-window" label="Plazo para contestar" group error={errors.responseWindowHours}>
+        <div className="flex flex-wrap gap-1.5" data-choice-filled="true">
+          {!WINDOWS.some((w) => String(w.hours) === form.responseWindowHours) &&
+            pick(form.responseWindowHours, form.responseWindowHours, (v) => set({ responseWindowHours: v }), windowLabel(Number(form.responseWindowHours)))}
+          {WINDOWS.map((w) => pick(String(w.hours), form.responseWindowHours, (v) => set({ responseWindowHours: v }), w.label))}
+        </div>
+      </FormField>
+      <FormField id="qs-start" label="Desde (opcional)" error={errors.startsOn}>
+        <Input id="qs-start" type="date" className="sm:w-56" value={form.startsOn} onChange={(e) => set({ startsOn: e.target.value })} />
+      </FormField>
+      <SwitchField id="qs-active" label="Activo" description="Mientras esté apagado no se envía." checked={form.isActive} onChange={(v) => set({ isActive: v })} />
+    </FormPage>
   );
 }
 

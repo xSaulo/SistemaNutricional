@@ -1,12 +1,16 @@
 import { PHOTO_POSES, type PhotoPose, photoUploadQuerySchema, type ProgressPhoto } from '@sn/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { Camera, type LucideIcon, PersonStanding, RotateCcw, ScanFace, User } from 'lucide-react';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles } from '@/components/form/choices';
+import { FileDrop } from '@/components/form/file-drop';
+import { FormSheet } from '@/components/form/form-sheet';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import { fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
@@ -14,6 +18,8 @@ import { zodFieldErrors } from '@/lib/zod-errors';
 import { preparePhoto } from './prepare';
 import { type PhotoOwner, photoUrl, usePhotos, useRetirePhoto, useUploadPhoto } from './queries';
 import { Loading } from '@/components/loading';
+
+const POSE_ICON: Record<PhotoPose, LucideIcon> = { front: User, side: PersonStanding, back: RotateCcw, other: ScanFace };
 
 const todayLocal = () => new Date().toLocaleDateString('sv-SE');
 
@@ -242,64 +248,69 @@ function UploadForm({ owner, onDone }: { owner: PhotoOwner; onDone: () => void }
     }
     const query: Record<string, string> = { takenOn: parsed.data.takenOn, pose: parsed.data.pose };
     if (parsed.data.notes) query.notes = parsed.data.notes;
-    upload.mutate({ query, blob }, { onSuccess: onDone });
+    upload.mutate(
+      { query, blob },
+      {
+        onSuccess: () => {
+          celebrate({ title: 'Foto subida', description: 'Ya se puede comparar con las anteriores.' });
+          onDone();
+        },
+      },
+    );
   }
 
   const busy = preparing || upload.isPending;
   return (
-    <form noValidate onSubmit={submit}>
-      <Card>
-        <CardHeader>
-          <CardTitle>Subir foto</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {upload.error && !fieldErrorsOf(upload.error).takenOn && <Alert>{upload.error.message}</Alert>}
-          <FormField id="photo-file" label="Foto *" error={all.file}>
-            <input
-              id="photo-file"
-              type="file"
-              accept="image/*"
-              aria-invalid={!!all.file}
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border file:bg-card file:px-3 file:py-2 file:text-sm"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </FormField>
-          {preview && <img src={preview} alt="Vista previa" className="max-h-64 rounded-md object-contain" />}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <FormField id="photo-takenOn" label="Fecha *" error={all.takenOn}>
-              <Input
-                id="photo-takenOn"
-                type="date"
-                max={todayLocal()}
-                value={values.takenOn}
-                aria-invalid={!!all.takenOn}
-                onChange={(e) => setValues((v) => ({ ...v, takenOn: e.target.value }))}
-              />
-            </FormField>
-            <FormField id="photo-pose" label="Pose" error={all.pose}>
-              <Select id="photo-pose" value={values.pose} onChange={(e) => setValues((v) => ({ ...v, pose: e.target.value as PhotoPose }))}>
-                {Object.entries(PHOTO_POSES).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-            <FormField id="photo-notes" label="Nota" error={all.notes}>
-              <Input id="photo-notes" value={values.notes} maxLength={500} onChange={(e) => setValues((v) => ({ ...v, notes: e.target.value }))} />
-            </FormField>
-          </div>
-          <p className="text-xs text-muted-foreground">Antes de subirla se achica y se le quitan la ubicación y los datos del teléfono.</p>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onDone}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {preparing ? 'Preparando…' : upload.isPending ? 'Subiendo…' : 'Subir'}
+    <FormSheet
+      onClose={onDone}
+      onSubmit={submit}
+      icon={Camera}
+      tone="bg-violet-soft text-violet-soft-foreground"
+      eyebrow="Fotos de progreso"
+      title="Subir foto"
+      description="Antes de subirla se achica y se le quitan la ubicación y los datos del teléfono."
+      progress={(file ? 0.5 : 0) + (values.takenOn ? 0.25 : 0) + (values.pose ? 0.25 : 0)}
+      pending={busy}
+      error={upload.error && !fieldErrorsOf(upload.error).takenOn ? upload.error.message : null}
+      submitLabel={preparing ? 'Preparando…' : 'Subir'}
+    >
+      <FormField id="photo-file" label="Foto *" error={all.file}>
+        {preview ? (
+          <div className="animate-pop relative overflow-hidden rounded-2xl border bg-muted">
+            <img src={preview} alt="Vista previa" className="mx-auto max-h-72 object-contain" />
+            <Button type="button" size="sm" variant="secondary" className="absolute right-2 top-2 shadow" onClick={() => setFile(null)}>
+              Cambiar
             </Button>
           </div>
-        </CardContent>
-      </Card>
-    </form>
+        ) : (
+          <FileDrop id="photo-file" accept="image/*" file={file} onPick={setFile} invalid={!!all.file} icon={Camera} title="Tomá o elegí una foto" hint="Del teléfono o la computadora" />
+        )}
+      </FormField>
+      <FormField id="photo-pose" label="Pose" group error={all.pose}>
+        <ChoiceTiles
+          name="photo-pose"
+          size="sm"
+          columns="grid-cols-2 sm:grid-cols-4"
+          options={(Object.keys(PHOTO_POSES) as PhotoPose[]).map((k) => ({ value: k, label: PHOTO_POSES[k], icon: POSE_ICON[k], tone: 'bg-violet-soft text-violet-soft-foreground' }))}
+          value={values.pose}
+          onChange={(k) => setValues((v) => ({ ...v, pose: k }))}
+        />
+      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="photo-takenOn" label="Fecha *" error={all.takenOn}>
+          <Input
+            id="photo-takenOn"
+            type="date"
+            max={todayLocal()}
+            value={values.takenOn}
+            aria-invalid={!!all.takenOn}
+            onChange={(e) => setValues((v) => ({ ...v, takenOn: e.target.value }))}
+          />
+        </FormField>
+        <FormField id="photo-notes" label="Nota" error={all.notes}>
+          <Input id="photo-notes" value={values.notes} maxLength={500} onChange={(e) => setValues((v) => ({ ...v, notes: e.target.value }))} />
+        </FormField>
+      </div>
+    </FormSheet>
   );
 }
