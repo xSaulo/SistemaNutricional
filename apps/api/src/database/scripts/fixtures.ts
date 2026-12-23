@@ -1,7 +1,7 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { DatabaseService } from '../database.service';
-import { clients, organizations } from '../schema';
+import { clientCareTeam, clients, organizations } from '../schema';
 import { IamService } from '../../modules/iam/iam.service';
 import { OrganizationsService } from '../../modules/platform/organizations.service';
 import { PasswordService } from '../../modules/auth/password.service';
@@ -28,6 +28,8 @@ export async function provisionOrganization(
     owner: PersonInput;
     nutritionist?: PersonInput;
     client?: PersonInput;
+    /** El profesional atiende al cliente (queda en su equipo de atención). */
+    nutritionistAttendsClient?: boolean;
   },
 ): Promise<{ orgId: string; ownerId: string; nutritionistId: string | null; clientUserId: string | null; clientId: string | null }> {
   const db = app.get(DatabaseService);
@@ -85,6 +87,15 @@ export async function provisionOrganization(
           })
           .returning({ id: clients.id });
         clientId = row!.id;
+      }
+    }
+    if (input.nutritionistAttendsClient && nutritionistId && clientId) {
+      const membership = await iam.findActiveMembership(nutritionistId, orgId);
+      if (membership) {
+        await tx
+          .insert(clientCareTeam)
+          .values({ organizationId: orgId, clientId, membershipId: membership.membershipId, role: 'primary', specialtyCode: 'nutrition' })
+          .onConflictDoNothing();
       }
     }
     return { orgId, ownerId, nutritionistId, clientUserId, clientId };

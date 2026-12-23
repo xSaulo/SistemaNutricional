@@ -40,6 +40,21 @@ export const membershipAvailability = pgTable(
   (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
 );
 
+/** Duración de cada cita y hora de almuerzo de cada profesional (D146). */
+export const membershipBookingSettings = pgTable(
+  'membership_booking_settings',
+  {
+    organizationId: uuid('organization_id').notNull(),
+    id: uuid('id').notNull().default(newId),
+    membershipId: uuid('membership_id').notNull(),
+    appointmentMinutes: smallint('appointment_minutes'),
+    lunchStart: time('lunch_start'),
+    lunchEnd: time('lunch_end'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
+);
+
 export const appointments = pgTable(
   'appointments',
   {

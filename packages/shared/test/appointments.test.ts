@@ -5,7 +5,10 @@ import {
   appointmentCreateSchema,
   availabilityInputSchema,
   availableSlots,
+  bookingDuration,
+  dayBlocks,
   formatAppointmentWhen,
+  scheduleWindows,
   serviceInputSchema,
   slotsQuerySchema,
   type SlotRequest,
@@ -64,6 +67,100 @@ describe('availableSlots', () => {
 
   it('no ofrece nada si la duración no cabe', () => {
     expect(availableSlots(base({ durationMin: 240 }))).toEqual([]);
+  });
+});
+
+describe('horario por profesional (D146)', () => {
+  // El ejemplo de Saul: de 8 a. m. a 5 p. m., citas de 1 hora, almuerzo de 12 a 1.
+  const schedule = {
+    windows: [
+      { dayOfWeek: 1, startTime: '08:00', endTime: '17:00', slotMinutes: 30 },
+      { dayOfWeek: 6, startTime: '08:00', endTime: '12:00', slotMinutes: 30 },
+    ],
+    appointmentMinutes: 60,
+    lunch: { startTime: '12:00', endTime: '13:00' },
+  };
+
+  it('quita el almuerzo y pone el paso de la duración', () => {
+    expect(scheduleWindows(schedule)).toEqual([
+      { dayOfWeek: 1, startTime: '08:00', endTime: '12:00', slotMinutes: 60 },
+      { dayOfWeek: 1, startTime: '13:00', endTime: '17:00', slotMinutes: 60 },
+      { dayOfWeek: 6, startTime: '08:00', endTime: '12:00', slotMinutes: 60 },
+    ]);
+  });
+
+  it('ofrece citas de 8 a 9, de 9 a 10… sin la hora de almuerzo', () => {
+    const slots = availableSlots(base({ windows: scheduleWindows(schedule), durationMin: 60 }));
+    expect(hours(slots)).toEqual(['08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00']);
+    expect(hours(slots.map((s) => ({ startsAt: s.endsAt })))).toEqual(['09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00']);
+  });
+
+  it('vuelve a empezar al terminar un almuerzo que no cae en punto', () => {
+    const odd = { ...schedule, lunch: { startTime: '12:30', endTime: '13:30' } };
+    expect(hours(availableSlots(base({ windows: scheduleWindows(odd), durationMin: 60 })))).toEqual([
+      '08:00',
+      '09:00',
+      '10:00',
+      '11:00',
+      '13:30',
+      '14:30',
+      '15:30',
+    ]);
+  });
+
+  it('salta las horas ocupadas y respeta citas de 45 minutos', () => {
+    const busy = [{ startsAt: new Date('2026-12-21T15:00:00Z'), endsAt: new Date('2026-12-21T16:00:00Z') }]; // 9:00 a 10:00
+    const s45 = { ...schedule, appointmentMinutes: 45 };
+    expect(hours(availableSlots(base({ windows: scheduleWindows(s45), durationMin: 45, busy })))).toEqual([
+      '08:00',
+      '10:15',
+      '11:00',
+      '13:00',
+      '13:45',
+      '14:30',
+      '15:15',
+      '16:00',
+    ]);
+  });
+
+  it('sin duración ni almuerzo deja las ventanas como estaban', () => {
+    const old = { windows: schedule.windows, appointmentMinutes: null, lunch: null };
+    expect(scheduleWindows(old)).toEqual(schedule.windows);
+  });
+
+  it('la vista previa del día pone el almuerzo en su lugar', () => {
+    const blocks = dayBlocks(schedule, 1, 60);
+    expect(blocks.map((b) => `${b.startTime}-${b.endTime}${b.kind === 'lunch' ? ' almuerzo' : ''}`)).toEqual([
+      '08:00-09:00',
+      '09:00-10:00',
+      '10:00-11:00',
+      '11:00-12:00',
+      '12:00-13:00 almuerzo',
+      '13:00-14:00',
+      '14:00-15:00',
+      '15:00-16:00',
+      '16:00-17:00',
+    ]);
+    // El sábado sale antes del almuerzo y un día sin horario queda vacío.
+    expect(dayBlocks(schedule, 6, 60).some((b) => b.kind === 'lunch')).toBe(false);
+    expect(dayBlocks(schedule, 2, 60)).toEqual([]);
+  });
+
+  it('la duración de la persona manda sobre la del servicio', () => {
+    expect(bookingDuration(60, 30)).toBe(60);
+    expect(bookingDuration(null, 30)).toBe(30);
+    expect(bookingDuration(null, null)).toBe(APPOINTMENT_RULES.defaultDurationMin);
+  });
+
+  it('valida el almuerzo y que cada horario alcance para una cita', () => {
+    const day = { dayOfWeek: 1, startTime: '08:00', endTime: '17:00' };
+    expect(availabilityInputSchema.safeParse({ windows: [day], lunch: { startTime: '13:00', endTime: '12:00' } }).success).toBe(false);
+    const short = availabilityInputSchema.safeParse({ windows: [{ dayOfWeek: 2, startTime: '08:00', endTime: '08:30' }], appointmentMinutes: 60 });
+    expect(short.success).toBe(false);
+    expect(short.error!.issues[0]!.path).toEqual(['windows', 0, 'endTime']);
+    const ok = availabilityInputSchema.parse({ windows: [day], appointmentMinutes: 60, lunch: { startTime: '12:00', endTime: '13:00' } });
+    expect(ok).toMatchObject({ appointmentMinutes: 60, lunch: { startTime: '12:00', endTime: '13:00' } });
+    expect(availabilityInputSchema.parse({ windows: [day] }).appointmentMinutes).toBeUndefined();
   });
 });
 

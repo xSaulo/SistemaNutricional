@@ -52,6 +52,8 @@ const hhmm = (message = 'Escribí la hora como 08:00.') =>
     .trim()
     .refine((v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v), { error: message });
 
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
 const isoDate = () =>
   z
     .string({ error: 'Elegí una fecha.' })
@@ -137,14 +139,34 @@ export interface AvailabilityWindow {
   slotMinutes: number;
 }
 
+export interface LunchBreak {
+  startTime: string;
+  endTime: string;
+}
+
+/** Duraciones que se ofrecen en la pantalla del horario (D146). */
+export const APPOINTMENT_LENGTHS = [15, 20, 30, 45, 60, 75, 90, 120] as const;
+
 export interface Availability {
   membershipId: string;
   timezone: string;
   windows: AvailabilityWindow[];
+  /** Cuánto dura cada cita con esta persona (D146); null = lo que diga el servicio, o 60. */
+  appointmentMinutes: number | null;
+  /** Hora de almuerzo, igual todos los días que atiende; en ella no hay citas. */
+  lunch: LunchBreak | null;
 }
+
+const lunchSchema = z
+  .object({ startTime: hhmm(), endTime: hhmm() })
+  .refine((l) => l.endTime > l.startTime, { error: 'El almuerzo tiene que terminar después de empezar.', path: ['endTime'] });
 
 export const availabilityInputSchema = z
   .object({
+    /** Sin enviarlo, queda como estaba. */
+    appointmentMinutes: minutes(10, 240).nullish(),
+    /** Sin enviarlo, queda como estaba; null lo quita. */
+    lunch: lunchSchema.nullish(),
     windows: z
       .array(
         z
@@ -163,6 +185,11 @@ export const availabilityInputSchema = z
     v.windows.forEach((w, i) => {
       const clash = v.windows.findIndex((o, j) => j < i && o.dayOfWeek === w.dayOfWeek && o.startTime < w.endTime && w.startTime < o.endTime);
       if (clash >= 0) ctx.addIssue({ code: 'custom', message: 'Se traslapa con otro horario del mismo día.', path: ['windows', i, 'startTime'] });
+      // Con la duración definida, cada horario tiene que alcanzar para una cita.
+      const length = toMin(w.endTime) - toMin(w.startTime);
+      if (v.appointmentMinutes && length < v.appointmentMinutes) {
+        ctx.addIssue({ code: 'custom', message: `No alcanza para una cita de ${v.appointmentMinutes} minutos.`, path: ['windows', i, 'endTime'] });
+      }
     });
   });
 export type AvailabilityInput = z.infer<typeof availabilityInputSchema>;
@@ -199,6 +226,8 @@ export interface AgendaProfessional {
   specialtyCode: string | null;
   /** Tiene horario de atención (sin horario, el portal no ofrece espacios). */
   hasAvailability: boolean;
+  /** Cuánto dura cada cita con esta persona (D146), si lo definió. */
+  appointmentMinutes: number | null;
 }
 
 export interface AgendaOptions {

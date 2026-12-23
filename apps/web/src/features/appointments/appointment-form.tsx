@@ -3,8 +3,8 @@ import {
   type Appointment,
   APPOINTMENT_MODE_LABELS,
   APPOINTMENT_MODES,
-  APPOINTMENT_RULES,
   type AppointmentMode,
+  bookingDuration,
   type ClientSummary,
   type Page,
   sentence,
@@ -109,7 +109,9 @@ export function AppointmentForm({
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [local, setLocal] = useState<Record<string, string>>({});
   const fields = { ...fieldErrorsOf(mutation.error), ...local };
-  const defaultDuration = service?.durationMin ?? APPOINTMENT_RULES.defaultDurationMin;
+  // La duración de la persona que atiende manda sobre la del servicio (D146).
+  const professionalMinutes = options.professionals.find((p) => p.membershipId === membershipId)?.appointmentMinutes;
+  const defaultDuration = bookingDuration(professionalMinutes, service?.durationMin);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

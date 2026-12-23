@@ -96,6 +96,8 @@ function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; o
   const [startsAt, setStartsAt] = useState('');
   const [mode, setMode] = useState<AppointmentMode>('in_person');
   const [notes, setNotes] = useState('');
+  // Si la persona definió cuánto dura cada cita, esa duración manda (D146).
+  const proMinutes = withSchedule.find((p) => p.membershipId === membershipId)?.appointmentMinutes ?? null;
   const today = dateInZone(tz, new Date());
   const slots = usePortalSlots(membershipId ? { membershipId, serviceId, from: today, to: addDaysIso(today, 13) } : null);
 
@@ -131,7 +133,7 @@ function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; o
             <Select id="req-service" value={serviceId} onChange={(e) => { setServiceId(e.target.value); setStartsAt(''); }}>
               {visible.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} ({s.durationMin ?? 60} min)
+                  {proMinutes ? s.name : `${s.name} (${s.durationMin ?? 60} min)`}
                 </option>
               ))}
             </Select>
@@ -140,6 +142,7 @@ function RequestForm({ options, onDone }: { options: PortalAppointmentOptions; o
       </div>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Elegí un espacio</legend>
+        {slots.data && <p className="text-xs text-muted-foreground">Cada cita dura {slots.data.durationMin} minutos.</p>}
         {slots.isPending ? (
           <p className="text-sm text-muted-foreground">Buscando espacios…</p>
         ) : slots.error ? (
