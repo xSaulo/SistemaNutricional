@@ -2,7 +2,7 @@ import { PartyPopper } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 /**
- * Celebración al guardar (D146): un aviso con un visto que se dibuja y, cuando
+ * Celebración al guardar (D147): un aviso con un visto que se dibuja y, cuando
  * algo queda completo, confeti. Vive fuera del formulario para verse aunque el
  * formulario se cierre. Con «menos movimiento» solo queda el aviso.
  */

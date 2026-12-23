@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
-/** Anillo de avance del formulario (D146), con el porcentaje en medio. */
+/** Anillo de avance del formulario (D147), con el porcentaje en medio. */
 export function ProgressRing({ value, className, label = 'Avance del formulario' }: { value: number; className?: string; label?: string }) {
   const v = Math.max(0, Math.min(1, value));
   const r = 18;

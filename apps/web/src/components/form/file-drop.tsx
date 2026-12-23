@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 import { formatBytes } from '@/lib/format';
 
 /**
- * Zona para soltar o elegir un archivo (D146). Por dentro es un `<input
+ * Zona para soltar o elegir un archivo (D147). Por dentro es un `<input
  * type="file">` normal; se puede tocar, usar con teclado o soltar el archivo.
  */
 export function FileDrop({

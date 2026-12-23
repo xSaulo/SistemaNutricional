@@ -3,7 +3,7 @@ import { cn } from '@/lib/cn';
 
 /**
  * Campo de texto. El marcador vacío y `data-empty` le dicen al formulario si
- * ya tiene algo, para el visto en vivo de `FormField` (D146).
+ * ya tiene algo, para el visto en vivo de `FormField` (D147).
  */
 export function Input({ className, ref, placeholder, ...props }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   const controlled = props.value !== undefined;

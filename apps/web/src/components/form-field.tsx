@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 import { Label } from './ui/label';
 
 /**
- * Campo con etiqueta y mensaje de error accesible (D146). Muestra un visto
+ * Campo con etiqueta y mensaje de error accesible (D147). Muestra un visto
  * verde en cuanto el control tiene algo y no tiene error, y el error entra con
  * un temblor corto. Con `group` es un grupo de opciones (fieldset y legend).
  */

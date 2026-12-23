@@ -161,7 +161,7 @@ Los alimentos que el cliente no consume (por gusto, religión o ética) van en `
 Además está el esquema `pgboss`, que usa el trabajador para sus colas (lo crea la migración 0009, sin RLS: no guarda datos de las organizaciones).
 
 ### Citas (fase 2, migración 0010)
-`services`, `membership_availability`, `appointments` (ver 4.7).
+`services`, `membership_availability`, `membership_booking_settings`, `appointments` (ver 4.7).
 
 ### Datos del titular (fase 2, migración 0012)
 | Tabla | Para qué |
@@ -225,7 +225,7 @@ Un recordatorio no se guarda por cada día: se guarda la regla y su próxima hor
 Los avisos viven en `notifications`: una fila por aviso, con el canal por el que salió (push, correo o solo bandeja). Al crearlo queda en cola; el envío lo reserva moviendo `scheduled_for` unos minutos, así si el trabajador se cae, otro lo retoma (decisiones D77 a D83).
 
 ### 4.7 Citas
-`services` dice cuánto dura cada cita; `membership_availability` guarda el horario de atención de cada profesional por día de la semana (horas en la zona de la organización); `appointments` guarda las citas. Los espacios libres no se guardan: se calculan con el horario y las citas ocupadas del rango. Dos citas confirmadas del mismo profesional no pueden traslaparse (restricción `appointments_no_overlap`). El cliente pide desde el portal y ve los espacios ocupados con `app.professional_busy()`, que no devuelve datos de otros clientes. El recordatorio de 24 horas se marca en `reminded_at` (decisiones D87 a D93).
+`services` dice cuánto dura cada cita; `membership_availability` guarda el horario de atención de cada profesional por día de la semana (horas en la zona de la organización); `membership_booking_settings` guarda, por profesional, cuánto dura cada cita y su hora de almuerzo (D146): con duración, las citas van una detrás de otra desde la hora de entrada y no hay citas en el almuerzo; `appointments` guarda las citas. Los espacios libres no se guardan: se calculan con el horario y las citas ocupadas del rango. Dos citas confirmadas del mismo profesional no pueden traslaparse (restricción `appointments_no_overlap`). El cliente pide desde el portal y ve los espacios ocupados con `app.professional_busy()`, que no devuelve datos de otros clientes. El recordatorio de 24 horas se marca en `reminded_at` (decisiones D87 a D93).
 
 ### 4.8 Guías para el cliente
 `learning_resources` es un catálogo: las guías de la plataforma (`organization_id` NULL, con `code` estable para la semilla) las ven todas las organizaciones y no se editan; cada organización escribe las suyas o copia una de la plataforma (`based_on_id`), y la copia la reemplaza en su portal. El texto se guarda con formato sencillo en `body_md` y se revisa al guardar con `parseGuide` (decisiones D94 a D97).

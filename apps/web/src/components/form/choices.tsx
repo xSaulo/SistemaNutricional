@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
- * Controles de opción del estilo de formularios (D146). Son radios y casillas
+ * Controles de opción del estilo de formularios (D147). Son radios y casillas
  * de verdad (escondidos a la vista), así que funcionan con teclado y lectores
  * de pantalla; lo que cambia es cómo se ven. Van dentro de `FormField group`.
  */

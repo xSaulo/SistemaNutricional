@@ -1424,6 +1424,22 @@ CREATE TABLE membership_availability (
 COMMENT ON TABLE membership_availability IS 'Fase 2. Horario de atención de cada profesional para ofrecer citas (horas en la zona de la organización; día 1 = lunes).';
 CREATE INDEX membership_availability_member_idx ON membership_availability (organization_id, membership_id, day_of_week);
 
+CREATE TABLE membership_booking_settings (
+  organization_id      uuid NOT NULL,
+  id                   uuid NOT NULL DEFAULT app.uuid_v7(),
+  membership_id        uuid NOT NULL,
+  appointment_minutes  smallint CHECK (appointment_minutes BETWEEN 10 AND 240),
+  lunch_start          time,
+  lunch_end            time,
+  updated_at           timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  UNIQUE (organization_id, membership_id),
+  FOREIGN KEY (organization_id, membership_id) REFERENCES memberships(organization_id, id) ON DELETE CASCADE,
+  CHECK ((lunch_start IS NULL) = (lunch_end IS NULL)),
+  CHECK (lunch_end > lunch_start)
+);
+COMMENT ON TABLE membership_booking_settings IS 'Fase 2. Duración de cada cita y hora de almuerzo de cada profesional (horas en la zona de la organización).';
+
 CREATE TABLE appointments (
   organization_id   uuid NOT NULL,
   id                uuid NOT NULL DEFAULT app.uuid_v7(),
@@ -2025,7 +2041,7 @@ SELECT app.enable_tenant_rls(t::regclass) FROM unnest(ARRAY[
   'subscriptions','subscription_events','organization_domains','organization_sequences','roles',
   'role_permissions','memberships','custom_field_definitions','meal_plan_meals','meal_plan_options',
   'meal_plan_items','meal_plan_supplements','routine_sessions','routine_exercises','workout_log_exercises',
-  'notification_preferences','services','leads','membership_availability','conversation_participants',
+  'notification_preferences','services','leads','membership_availability','membership_booking_settings','conversation_participants',
   'ai_requests','ai_summaries','invoices','payments','audit_log'
 ]) AS t;
 

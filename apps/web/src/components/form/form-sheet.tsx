@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import { ProgressRing } from './progress';
 
 /**
- * Hoja de formulario (D146): se abre encima de la pantalla, a la derecha en la
+ * Hoja de formulario (D147): se abre encima de la pantalla, a la derecha en la
  * computadora y desde abajo en el celular, con su encabezado, su avance y los
  * botones siempre a la vista. Con `steps` el formulario va por pasos: cada paso
  * se marca listo con un brinco y, al guardar con errores, vuelve al primer paso

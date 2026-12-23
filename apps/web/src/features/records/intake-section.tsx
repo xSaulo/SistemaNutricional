@@ -71,7 +71,7 @@ function toValues(i: Intake): Values {
 
 const ACTIVITY_LOOK: Record<string, LucideIcon> = { sedentary: Sofa, light: Footprints, moderate: Bike, active: Dumbbell, very_active: Flame };
 
-/** Partes del formulario de hábitos (D146): cada una es un paso de la hoja. */
+/** Partes del formulario de hábitos (D147): cada una es un paso de la hoja. */
 const PARTS: Array<{ key: string; title: string; icon: LucideIcon; tone: string; fields: Array<keyof Values> }> = [
   { key: 'goals', title: 'Objetivos', icon: Target, tone: 'bg-violet-soft text-violet-soft-foreground', fields: ['goals', 'goalNotes'] },
   { key: 'activity', title: 'Actividad y descanso', icon: Moon, tone: 'bg-info-soft text-info-soft-foreground', fields: ['activityLevel', 'sleepHours', 'stressLevel'] },

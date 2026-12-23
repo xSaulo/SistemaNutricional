@@ -51,7 +51,7 @@ import { recordKeys, useConditions, useMedications } from './queries';
 
 const severityTone = (s: Severity | null) => (s === 'severe' || s === 'life_threatening' ? 'danger' : 'neutral');
 
-/** Ícono y color de cada tipo de condición (D146). */
+/** Ícono y color de cada tipo de condición (D147). */
 const KIND_LOOK: Record<ConditionKind, { icon: LucideIcon; tone: string }> = {
   food_allergy: { icon: Wheat, tone: 'bg-attention-soft text-attention-soft-foreground' },
   intolerance: { icon: Milk, tone: 'bg-warning-soft text-warning-soft-foreground' },
