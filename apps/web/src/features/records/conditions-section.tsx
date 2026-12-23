@@ -13,21 +13,76 @@ import {
   SEVERITY_LABELS,
 } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  Ban,
+  Bandage,
+  CalendarDays,
+  ClipboardPen,
+  HeartPulse,
+  Leaf,
+  type LucideIcon,
+  Milk,
+  Pill,
+  Plus,
+  Scissors,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+  Wheat,
+} from 'lucide-react';
 import { useState } from 'react';
+import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceChips, ChoiceTiles } from '@/components/form/choices';
+import { FormBlock, FormSheet } from '@/components/form/form-sheet';
+import { filledShare } from '@/components/form/progress';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { api, fieldErrorsOf } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { recordKeys, useConditions, useMedications } from './queries';
 
 const severityTone = (s: Severity | null) => (s === 'severe' || s === 'life_threatening' ? 'danger' : 'neutral');
+
+/** Ícono y color de cada tipo de condición (D147). */
+const KIND_LOOK: Record<ConditionKind, { icon: LucideIcon; tone: string }> = {
+  food_allergy: { icon: Wheat, tone: 'bg-attention-soft text-attention-soft-foreground' },
+  intolerance: { icon: Milk, tone: 'bg-warning-soft text-warning-soft-foreground' },
+  restriction: { icon: Ban, tone: 'bg-attention-soft text-attention-soft-foreground' },
+  drug_allergy: { icon: Pill, tone: 'bg-violet-soft text-violet-soft-foreground' },
+  disease: { icon: HeartPulse, tone: 'bg-info-soft text-info-soft-foreground' },
+  personal_history: { icon: ClipboardPen, tone: 'bg-secondary text-secondary-foreground' },
+  family_history: { icon: Users, tone: 'bg-violet-soft text-violet-soft-foreground' },
+  injury: { icon: Bandage, tone: 'bg-warning-soft text-warning-soft-foreground' },
+  surgery: { icon: Scissors, tone: 'bg-info-soft text-info-soft-foreground' },
+};
+
+const MED_LOOK = {
+  medication: { icon: Pill, tone: 'bg-info-soft text-info-soft-foreground' },
+  supplement: { icon: Leaf, tone: 'bg-accent-soft text-accent-soft-foreground' },
+} as const;
+
+const FREQUENCIES = ['Una vez al día', 'Dos veces al día', 'Cada 8 horas', 'Una vez por semana', 'Cuando lo necesita'];
+
+/** Fila de una lista del expediente: ícono del tipo, texto y acciones. */
+function RecordRow({ icon: Icon, tone, inactive, children, actions }: { icon: LucideIcon; tone: string; inactive?: boolean; children: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <li className={cn('flex flex-wrap items-start gap-3 py-3', inactive && 'opacity-60')}>
+      <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', inactive ? 'bg-muted text-muted-foreground' : tone)}>
+        <Icon aria-hidden className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-1">{children}</div>
+      {actions && <div className="flex gap-1">{actions}</div>}
+    </li>
+  );
+}
 
 /** Alergias, intolerancias, enfermedades, antecedentes, lesiones y cirugías. */
 export function ConditionsSection({ clientId, editable }: { clientId: string; editable: boolean }) {
@@ -46,9 +101,15 @@ export function ConditionsSection({ clientId, editable }: { clientId: string; ed
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle>Condiciones y antecedentes</CardTitle>
-        {editable && editing === null && (
+        <CardTitle className="flex items-center gap-2">
+          <span className="grid size-8 place-items-center rounded-lg bg-attention-soft text-attention-soft-foreground">
+            <ShieldAlert aria-hidden className="size-4" />
+          </span>
+          Condiciones y antecedentes
+        </CardTitle>
+        {editable && !!list.data?.length && (
           <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+            <Plus className="size-4" aria-hidden />
             Agregar
           </Button>
         )}
@@ -57,42 +118,59 @@ export function ConditionsSection({ clientId, editable }: { clientId: string; ed
         {list.error && <Alert>{list.error.message}</Alert>}
         {toggle.error && <Alert>{toggle.error.message}</Alert>}
         {editing && <ConditionForm clientId={clientId} condition={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />}
-        {list.data?.length === 0 && editing === null && <p className="text-sm text-muted-foreground">Sin alergias, enfermedades ni antecedentes anotados.</p>}
-        <ul className="divide-y">
+        {list.data?.length === 0 && (
+          <EmptyState
+            icon={ShieldCheck}
+            title="Nada anotado todavía"
+            description="Alergias, intolerancias, enfermedades, antecedentes, lesiones o cirugías. Las alergias avisan al armar los planes."
+            action={
+              editable && (
+                <Button size="sm" onClick={() => setEditing('new')}>
+                  <Plus className="size-4" aria-hidden />
+                  Agregar
+                </Button>
+              )
+            }
+          />
+        )}
+        <ul className="stagger divide-y">
           {list.data?.map((c) => (
-            <li key={c.id} className={`flex flex-wrap items-start gap-2 py-3 ${c.isActive ? '' : 'opacity-60'}`}>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="font-medium">
-                  {c.name}
-                  {c.code && (ALLERGENS[c.code as Allergen] ?? c.code).toLowerCase() !== c.name.trim().toLowerCase() && (
-                    <span className="ml-1 text-sm font-normal text-muted-foreground"> ({ALLERGENS[c.code as Allergen] ?? c.code})</span>
-                  )}
-                </p>
-                <div className="flex flex-wrap gap-1">
-                  <Badge tone={FOOD_ALERT_KINDS.includes(c.kind) ? 'accent' : 'neutral'}>{CONDITION_KINDS[c.kind]}</Badge>
-                  {c.severity && <Badge tone={severityTone(c.severity)}>{SEVERITY_LABELS[c.severity]}</Badge>}
-                  {!c.isActive && <Badge>Inactiva</Badge>}
-                </div>
-                {(c.relationship || c.onsetDate) && (
-                  <p className="text-sm text-muted-foreground">
-                    {[c.relationship, c.onsetDate && `desde ${formatDate(c.onsetDate)}`, c.resolvedAt && `hasta ${formatDate(c.resolvedAt)}`]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
+            <RecordRow
+              key={c.id}
+              icon={KIND_LOOK[c.kind].icon}
+              tone={KIND_LOOK[c.kind].tone}
+              inactive={!c.isActive}
+              actions={
+                editable && (
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(c)}>
+                      Editar
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(c)}>
+                      {c.isActive ? 'Desactivar' : 'Reactivar'}
+                    </Button>
+                  </>
+                )
+              }
+            >
+              <p className="font-medium">
+                {c.name}
+                {c.code && (ALLERGENS[c.code as Allergen] ?? c.code).toLowerCase() !== c.name.trim().toLowerCase() && (
+                  <span className="ml-1 text-sm font-normal text-muted-foreground"> ({ALLERGENS[c.code as Allergen] ?? c.code})</span>
                 )}
-                {c.details && <p className="whitespace-pre-line text-sm">{c.details}</p>}
+              </p>
+              <div className="flex flex-wrap gap-1">
+                <Badge tone={FOOD_ALERT_KINDS.includes(c.kind) ? 'accent' : 'neutral'}>{CONDITION_KINDS[c.kind]}</Badge>
+                {c.severity && <Badge tone={severityTone(c.severity)}>{SEVERITY_LABELS[c.severity]}</Badge>}
+                {!c.isActive && <Badge>Inactiva</Badge>}
               </div>
-              {editable && (
-                <div className="flex gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(c)}>
-                    Editar
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(c)}>
-                    {c.isActive ? 'Desactivar' : 'Reactivar'}
-                  </Button>
-                </div>
+              {(c.relationship || c.onsetDate) && (
+                <p className="text-sm text-muted-foreground">
+                  {[c.relationship, c.onsetDate && `desde ${formatDate(c.onsetDate)}`, c.resolvedAt && `hasta ${formatDate(c.resolvedAt)}`].filter(Boolean).join(' · ')}
+                </p>
               )}
-            </li>
+              {c.details && <p className="whitespace-pre-line text-sm">{c.details}</p>}
+            </RecordRow>
           ))}
         </ul>
       </CardContent>
@@ -124,8 +202,12 @@ function ConditionForm({ clientId, condition, onDone }: { clientId: string; cond
             method: 'POST',
             body,
           }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: recordKeys.conditions(clientId) });
+      celebrate({
+        title: condition ? 'Condición actualizada' : 'Condición agregada',
+        description: FOOD_ALERT_KINDS.includes(saved.kind) ? 'Se avisará al armar sus planes alimenticios.' : undefined,
+      });
       onDone();
     },
   });
@@ -149,71 +231,73 @@ function ConditionForm({ clientId, condition, onDone }: { clientId: string; cond
 
   const familyHistory = values.kind === 'family_history';
   const foodKind = FOOD_ALERT_KINDS.includes(values.kind);
+  const look = KIND_LOOK[values.kind];
   return (
-    <form noValidate onSubmit={submit} className="space-y-4 rounded-md border p-4">
-      {save.error && <Alert>{save.error.message}</Alert>}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id="cond-kind" label="Tipo" error={all.kind}>
-          <Select {...field('kind')} onChange={(e) => setValues((v) => ({ ...v, kind: e.target.value as ConditionKind, code: '' }))}>
-            {Object.entries(CONDITION_KINDS).map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </Select>
+    <FormSheet
+      onClose={onDone}
+      onSubmit={submit}
+      icon={look.icon}
+      tone={look.tone}
+      eyebrow="Expediente"
+      title={condition ? 'Editar condición' : 'Nueva condición'}
+      description={foodKind ? 'Las alergias, intolerancias y restricciones se avisan al armar los planes.' : 'Enfermedades, antecedentes, lesiones y cirugías.'}
+      progress={filledShare([values.name, values.severity, familyHistory ? values.relationship : values.code, values.onsetDate, values.details])}
+      pending={save.isPending}
+      error={save.error?.message}
+      wide
+    >
+      <FormField id="cond-kind" label="¿Qué es?" group error={all.kind}>
+        <ChoiceTiles
+          name="cond-kind"
+          size="sm"
+          options={(Object.keys(CONDITION_KINDS) as ConditionKind[]).map((k) => ({ value: k, label: CONDITION_KINDS[k], ...KIND_LOOK[k] }))}
+          value={values.kind}
+          onChange={(k) => setValues((v) => ({ ...v, kind: k, code: '' }))}
+        />
+      </FormField>
+      <FormField id="cond-name" label="Nombre *" error={all.name}>
+        <Input autoFocus {...field('name')} placeholder={values.kind === 'food_allergy' ? 'Por ejemplo: maní' : undefined} />
+      </FormField>
+      <FormField id="cond-severity" label="Gravedad" group error={all.severity}>
+        <ChoiceChips<Severity | ''>
+          name="cond-severity"
+          options={[{ value: '', label: 'Sin indicar' }, ...(Object.keys(SEVERITY_LABELS) as Severity[]).map((k) => ({ value: k, label: SEVERITY_LABELS[k] }))]}
+          value={values.severity}
+          onChange={(x) => setValues((v) => ({ ...v, severity: x }))}
+        />
+      </FormField>
+      {familyHistory ? (
+        <FormField id="cond-relationship" label="Familiar" error={all.relationship}>
+          <Input {...field('relationship')} placeholder="Por ejemplo: madre" />
         </FormField>
-        <FormField id="cond-name" label="Nombre *" error={all.name}>
-          <Input autoFocus {...field('name')} placeholder={values.kind === 'food_allergy' ? 'Por ejemplo: maní' : undefined} />
+      ) : foodKind ? (
+        <FormField id="cond-code" label="Alérgeno" group hint="Con el alérgeno, el plan avisa si un alimento lo tiene." error={all.code}>
+          <ChoiceChips<Allergen | ''>
+            name="cond-code"
+            options={[{ value: '', label: 'Otro o sin indicar' }, ...(Object.keys(ALLERGENS) as Allergen[]).map((k) => ({ value: k, label: ALLERGENS[k] }))]}
+            value={values.code as Allergen | ''}
+            onChange={(x) => setValues((v) => ({ ...v, code: x }))}
+          />
         </FormField>
-        <FormField id="cond-severity" label="Gravedad" error={all.severity}>
-          <Select {...field('severity')}>
-            <option value="">Sin indicar</option>
-            {Object.entries(SEVERITY_LABELS).map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </Select>
+      ) : (
+        <FormField id="cond-code" label="Código CIE-10 (opcional)" error={all.code}>
+          <Input {...field('code')} />
         </FormField>
-        {familyHistory ? (
-          <FormField id="cond-relationship" label="Familiar" error={all.relationship}>
-            <Input {...field('relationship')} placeholder="Por ejemplo: madre" />
+      )}
+      <FormBlock title="Cuándo" icon={CalendarDays}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField id="cond-onsetDate" label="Desde" error={all.onsetDate}>
+            <Input type="date" {...field('onsetDate')} />
           </FormField>
-        ) : foodKind ? (
-          <FormField id="cond-code" label="Alérgeno (para avisar en los planes)" error={all.code}>
-            <Select {...field('code')}>
-              <option value="">Otro o sin indicar</option>
-              {(Object.keys(ALLERGENS) as Allergen[]).map((k) => (
-                <option key={k} value={k}>
-                  {ALLERGENS[k]}
-                </option>
-              ))}
-            </Select>
+          <FormField id="cond-resolvedAt" label="Hasta (si ya pasó)" error={all.resolvedAt}>
+            <Input type="date" {...field('resolvedAt')} />
           </FormField>
-        ) : (
-          <FormField id="cond-code" label="Código CIE-10 (opcional)" error={all.code}>
-            <Input {...field('code')} />
-          </FormField>
-        )}
-        <FormField id="cond-onsetDate" label="Desde" error={all.onsetDate}>
-          <Input type="date" {...field('onsetDate')} />
-        </FormField>
-        <FormField id="cond-resolvedAt" label="Hasta (si ya pasó)" error={all.resolvedAt}>
-          <Input type="date" {...field('resolvedAt')} />
-        </FormField>
-      </div>
+        </div>
+      </FormBlock>
       <FormField id="cond-details" label="Detalles" error={all.details}>
         <Textarea {...field('details')} />
       </FormField>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? 'Guardando…' : 'Guardar'}
-        </Button>
-      </div>
-    </form>
+    </FormSheet>
   );
 }
 
@@ -234,9 +318,15 @@ export function MedicationsSection({ clientId, editable }: { clientId: string; e
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle>Medicamentos y suplementos</CardTitle>
-        {editable && editing === null && (
+        <CardTitle className="flex items-center gap-2">
+          <span className="grid size-8 place-items-center rounded-lg bg-info-soft text-info-soft-foreground">
+            <Pill aria-hidden className="size-4" />
+          </span>
+          Medicamentos y suplementos
+        </CardTitle>
+        {editable && !!list.data?.length && (
           <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+            <Plus className="size-4" aria-hidden />
             Agregar
           </Button>
         )}
@@ -245,31 +335,48 @@ export function MedicationsSection({ clientId, editable }: { clientId: string; e
         {list.error && <Alert>{list.error.message}</Alert>}
         {toggle.error && <Alert>{toggle.error.message}</Alert>}
         {editing && <MedicationForm clientId={clientId} medication={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />}
-        {list.data?.length === 0 && editing === null && <p className="text-sm text-muted-foreground">No toma medicamentos ni suplementos anotados.</p>}
-        <ul className="divide-y">
+        {list.data?.length === 0 && (
+          <EmptyState
+            icon={Pill}
+            title="No toma nada anotado"
+            description="Medicamentos y suplementos que ya toma, con su dosis y frecuencia."
+            action={
+              editable && (
+                <Button size="sm" onClick={() => setEditing('new')}>
+                  <Plus className="size-4" aria-hidden />
+                  Agregar
+                </Button>
+              )
+            }
+          />
+        )}
+        <ul className="stagger divide-y">
           {list.data?.map((m) => (
-            <li key={m.id} className={`flex flex-wrap items-start gap-2 py-3 ${m.isActive ? '' : 'opacity-60'}`}>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="font-medium">
-                  {m.name} <Badge className="ml-1">{MEDICATION_KIND_LABELS[m.kind]}</Badge>
-                  {!m.isActive && <Badge className="ml-1">Ya no lo toma</Badge>}
-                </p>
-                {(m.dose || m.frequency || m.reason) && (
-                  <p className="text-sm text-muted-foreground">{[m.dose, m.frequency, m.reason].filter(Boolean).join(' · ')}</p>
-                )}
-                {m.notes && <p className="whitespace-pre-line text-sm">{m.notes}</p>}
-              </div>
-              {editable && (
-                <div className="flex gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(m)}>
-                    Editar
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(m)}>
-                    {m.isActive ? 'Ya no lo toma' : 'Lo toma de nuevo'}
-                  </Button>
-                </div>
-              )}
-            </li>
+            <RecordRow
+              key={m.id}
+              icon={MED_LOOK[m.kind].icon}
+              tone={MED_LOOK[m.kind].tone}
+              inactive={!m.isActive}
+              actions={
+                editable && (
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => setEditing(m)}>
+                      Editar
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={toggle.isPending} onClick={() => toggle.mutate(m)}>
+                      {m.isActive ? 'Ya no lo toma' : 'Lo toma de nuevo'}
+                    </Button>
+                  </>
+                )
+              }
+            >
+              <p className="font-medium">
+                {m.name} <Badge className="ml-1">{MEDICATION_KIND_LABELS[m.kind]}</Badge>
+                {!m.isActive && <Badge className="ml-1">Ya no lo toma</Badge>}
+              </p>
+              {(m.dose || m.frequency || m.reason) && <p className="text-sm text-muted-foreground">{[m.dose, m.frequency, m.reason].filter(Boolean).join(' · ')}</p>}
+              {m.notes && <p className="whitespace-pre-line text-sm">{m.notes}</p>}
+            </RecordRow>
           ))}
         </ul>
       </CardContent>
@@ -301,8 +408,9 @@ function MedicationForm({ clientId, medication, onDone }: { clientId: string; me
             method: 'POST',
             body,
           }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: recordKeys.medications(clientId) });
+      celebrate({ title: medication ? 'Cambios guardados' : `${MEDICATION_KIND_LABELS[saved.kind]} agregado` });
       onDone();
     },
   });
@@ -321,47 +429,64 @@ function MedicationForm({ clientId, medication, onDone }: { clientId: string; me
     if (parsed.success) save.mutate(parsed.data);
   }
 
+  const look = MED_LOOK[values.kind];
   return (
-    <form noValidate onSubmit={submit} className="space-y-4 rounded-md border p-4">
-      {save.error && <Alert>{save.error.message}</Alert>}
+    <FormSheet
+      onClose={onDone}
+      onSubmit={submit}
+      icon={look.icon}
+      tone={look.tone}
+      eyebrow="Expediente"
+      title={medication ? `Editar ${MEDICATION_KIND_LABELS[values.kind].toLowerCase()}` : 'Nuevo medicamento o suplemento'}
+      progress={filledShare([values.name, values.dose, values.frequency, values.reason, values.startedOn])}
+      pending={save.isPending}
+      error={save.error?.message}
+    >
+      <FormField id="med-kind" label="Tipo" group error={all.kind}>
+        <ChoiceTiles
+          name="med-kind"
+          columns="grid-cols-2"
+          options={(['medication', 'supplement'] as const).map((k) => ({ value: k, label: MEDICATION_KIND_LABELS[k], ...MED_LOOK[k] }))}
+          value={values.kind}
+          onChange={(k) => setValues((v) => ({ ...v, kind: k }))}
+        />
+      </FormField>
+      <FormField id="med-name" label="Nombre *" error={all.name}>
+        <Input autoFocus {...field('name')} placeholder={values.kind === 'supplement' ? 'Por ejemplo: vitamina D' : 'Por ejemplo: metformina'} />
+      </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id="med-kind" label="Tipo" error={all.kind}>
-          <Select {...field('kind')}>
-            {Object.entries(MEDICATION_KIND_LABELS).map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <FormField id="med-name" label="Nombre *" error={all.name}>
-          <Input autoFocus {...field('name')} />
-        </FormField>
         <FormField id="med-dose" label="Dosis" error={all.dose}>
           <Input {...field('dose')} placeholder="Por ejemplo: 500 mg" />
-        </FormField>
-        <FormField id="med-frequency" label="Frecuencia" error={all.frequency}>
-          <Input {...field('frequency')} placeholder="Por ejemplo: dos veces al día" />
         </FormField>
         <FormField id="med-reason" label="Para qué lo toma" error={all.reason}>
           <Input {...field('reason')} />
         </FormField>
-        <FormField id="med-startedOn" label="Desde" error={all.startedOn}>
-          <Input type="date" {...field('startedOn')} />
-        </FormField>
       </div>
+      <FormField id="med-frequency" label="Frecuencia" error={all.frequency}>
+        <Input {...field('frequency')} placeholder="Por ejemplo: dos veces al día" />
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {FREQUENCIES.map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setValues((v) => ({ ...v, frequency: f }))}
+              className={cn(
+                'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                values.frequency === f ? 'border-primary bg-secondary text-primary' : 'text-muted-foreground hover:border-primary/40 hover:text-foreground',
+              )}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </FormField>
+      <FormField id="med-startedOn" label="Desde" error={all.startedOn}>
+        <Input type="date" {...field('startedOn')} className="sm:max-w-56" />
+      </FormField>
       <FormField id="med-notes" label="Notas" error={all.notes}>
         <Textarea {...field('notes')} />
       </FormField>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? 'Guardando…' : 'Guardar'}
-        </Button>
-      </div>
-    </form>
+    </FormSheet>
   );
 }
 

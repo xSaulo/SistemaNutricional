@@ -56,6 +56,7 @@ import { ExercisesPage } from './pages/training/exercises';
 import { RoutineTemplatesPage } from './pages/training/routine-templates';
 import { VerifyEmailPage } from './pages/verify-email';
 import { registerServiceWorker } from './lib/push';
+import { CelebrationHost } from './components/form/celebrate';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true } },
@@ -164,6 +165,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <OrganizationProvider>
         <RouterProvider router={router} />
+        <CelebrationHost />
       </OrganizationProvider>
     </QueryClientProvider>
   </StrictMode>,

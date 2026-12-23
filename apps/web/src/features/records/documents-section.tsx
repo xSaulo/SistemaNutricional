@@ -7,14 +7,19 @@ import {
   documentUploadQuerySchema,
 } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { Activity, FileSignature, FileText, FileUp, FlaskConical, type LucideIcon, Stethoscope } from 'lucide-react';
+import { useState } from 'react';
 import { FormField } from '@/components/form-field';
+import { celebrate } from '@/components/form/celebrate';
+import { ChoiceTiles } from '@/components/form/choices';
+import { FileDrop } from '@/components/form/file-drop';
+import { FormSheet } from '@/components/form/form-sheet';
+import { filledShare } from '@/components/form/progress';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatBytes, formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
@@ -120,9 +125,16 @@ function DocumentList({ clientId, canRetire }: { clientId: string; canRetire: bo
 
 const ACCEPT = DOCUMENT_MIME_TYPES.join(',');
 
+const CATEGORY_LOOK: Record<DocumentCategory, { icon: LucideIcon; tone: string }> = {
+  lab_result: { icon: FlaskConical, tone: 'bg-info-soft text-info-soft-foreground' },
+  medical_report: { icon: Stethoscope, tone: 'bg-secondary text-secondary-foreground' },
+  consent: { icon: FileSignature, tone: 'bg-violet-soft text-violet-soft-foreground' },
+  device_report: { icon: Activity, tone: 'bg-warning-soft text-warning-soft-foreground' },
+  other: { icon: FileText, tone: 'bg-muted text-muted-foreground' },
+};
+
 function UploadForm({ clientId, onDone }: { clientId: string; onDone: (saved: boolean) => void }) {
   const qc = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [values, setValues] = useState({
     category: 'lab_result' as DocumentCategory,
@@ -136,6 +148,7 @@ function UploadForm({ clientId, onDone }: { clientId: string; onDone: (saved: bo
       api<ClientDocument>(`/clients/${clientId}/documents?${new URLSearchParams(query).toString()}`, { method: 'POST', raw: blob }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: recordKeys.documents(clientId) });
+      celebrate({ title: 'Documento subido', description: 'Quedó guardado en el expediente.' });
       onDone(true);
     },
   });
@@ -171,54 +184,43 @@ function UploadForm({ clientId, onDone }: { clientId: string; onDone: (saved: bo
   }
 
   return (
-    <form noValidate onSubmit={submit}>
-      <Card>
-        <CardHeader>
-          <CardTitle>Subir documento</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {upload.error && !fieldErrorsOf(upload.error).file && <Alert>{upload.error.message}</Alert>}
-          <FormField id="doc-file" label="Archivo (PDF o imagen, hasta 10 MB) *" error={all.file}>
-            <input
-              ref={input}
-              id="doc-file"
-              type="file"
-              accept={ACCEPT}
-              aria-invalid={!!all.file}
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border file:bg-card file:px-3 file:py-2 file:text-sm"
-              onChange={(e) => pick(e.target.files?.[0] ?? null)}
-            />
-          </FormField>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="doc-title" label="Título *" error={all.title}>
-              <Input {...field('title')} />
-            </FormField>
-            <FormField id="doc-category" label="Tipo" error={all.category}>
-              <Select {...field('category')}>
-                {Object.entries(DOCUMENT_CATEGORIES).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-            <FormField id="doc-documentDate" label="Fecha del documento" error={all.documentDate}>
-              <Input type="date" {...field('documentDate')} />
-            </FormField>
-            <FormField id="doc-notes" label="Nota" error={all.notes}>
-              <Input {...field('notes')} />
-            </FormField>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onDone(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={upload.isPending}>
-              {upload.isPending ? 'Subiendo…' : 'Subir'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </form>
+    <FormSheet
+      onClose={() => onDone(false)}
+      onSubmit={submit}
+      icon={FileUp}
+      tone="bg-info-soft text-info-soft-foreground"
+      eyebrow="Expediente"
+      title="Subir documento"
+      description="Exámenes, referencias y otros archivos. Solo lo ve el equipo."
+      progress={filledShare([file, values.title, values.documentDate, values.notes])}
+      pending={upload.isPending}
+      error={upload.error && !fieldErrorsOf(upload.error).file ? upload.error.message : null}
+      submitLabel="Subir"
+    >
+      <FormField id="doc-file" label="Archivo *" error={all.file}>
+        <FileDrop id="doc-file" accept={ACCEPT} file={file} onPick={pick} invalid={!!all.file} hint="PDF o imagen, hasta 10 MB" />
+      </FormField>
+      <FormField id="doc-title" label="Título *" error={all.title}>
+        <Input {...field('title')} />
+      </FormField>
+      <FormField id="doc-category" label="Tipo" group error={all.category}>
+        <ChoiceTiles
+          name="doc-category"
+          size="sm"
+          columns="sm:grid-cols-2"
+          options={(Object.keys(DOCUMENT_CATEGORIES) as DocumentCategory[]).map((k) => ({ value: k, label: DOCUMENT_CATEGORIES[k], ...CATEGORY_LOOK[k] }))}
+          value={values.category}
+          onChange={(k) => setValues((v) => ({ ...v, category: k }))}
+        />
+      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="doc-documentDate" label="Fecha del documento" error={all.documentDate}>
+          <Input type="date" {...field('documentDate')} />
+        </FormField>
+        <FormField id="doc-notes" label="Nota" error={all.notes}>
+          <Input {...field('notes')} />
+        </FormField>
+      </div>
+    </FormSheet>
   );
 }
