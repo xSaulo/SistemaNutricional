@@ -29,8 +29,11 @@ export const APPOINTMENT_MODE_LABELS: Record<AppointmentMode, string> = {
 
 /** Reglas del portal (D89) y del recordatorio (D91). */
 export const APPOINTMENT_RULES = {
-  /** El cliente solicita con al menos esta anticipación. */
-  minNoticeHours: 2,
+  /**
+   * Anticipación mínima por defecto: 0 = se ofrece todo espacio que aún no
+   * empieza, también los de hoy (D150). Cada profesional puede pedir más.
+   */
+  minNoticeHours: 0,
   /** …y hasta esta cantidad de días adelante. */
   maxDaysAhead: 30,
   /** El cliente cancela desde el portal hasta esta cantidad de horas antes. */
@@ -144,6 +147,9 @@ export interface LunchBreak {
   endTime: string;
 }
 
+/** Anticipación mínima que se puede pedir, en minutos (D150): 0 = sin anticipación. */
+export const BOOKING_NOTICE_OPTIONS = [0, 30, 60, 120, 240, 1440] as const;
+
 /** Duraciones que se ofrecen en la pantalla del horario (D146). */
 export const APPOINTMENT_LENGTHS = [15, 20, 30, 45, 60, 75, 90, 120] as const;
 
@@ -155,6 +161,8 @@ export interface Availability {
   appointmentMinutes: number | null;
   /** Hora de almuerzo, igual todos los días que atiende; en ella no hay citas. */
   lunch: LunchBreak | null;
+  /** Con cuántos minutos de anticipación se puede pedir una cita (D150); 0 = hasta que empiece. */
+  minNoticeMinutes: number;
 }
 
 const lunchSchema = z
@@ -167,6 +175,8 @@ export const availabilityInputSchema = z
     appointmentMinutes: minutes(10, 240).nullish(),
     /** Sin enviarlo, queda como estaba; null lo quita. */
     lunch: lunchSchema.nullish(),
+    /** Sin enviarlo, queda como estaba. */
+    minNoticeMinutes: z.number().int().min(0, { error: 'No puede ser negativo.' }).max(10_080, { error: 'Máximo una semana.' }).optional(),
     windows: z
       .array(
         z
@@ -228,6 +238,8 @@ export interface AgendaProfessional {
   hasAvailability: boolean;
   /** Cuánto dura cada cita con esta persona (D146), si lo definió. */
   appointmentMinutes: number | null;
+  /** Anticipación mínima para pedirle una cita, en minutos (D150). */
+  minNoticeMinutes: number;
 }
 
 export interface AgendaOptions {
