@@ -59,6 +59,8 @@ const invalid = (fields: Record<string, string>, message = 'Revisá los datos ma
   new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, message, fields);
 const notFound = () => ApiError.notFound('No encontramos esa cita.');
 const hhmm = (t: string) => t.slice(0, 5);
+/** Anticipación mínima cuando la persona no la definió (D152). */
+const DEFAULT_NOTICE_MIN = APPOINTMENT_RULES.minNoticeHours * 60;
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fullName = (m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`.trim();
 
@@ -165,6 +167,7 @@ export class AppointmentsService {
       ...m,
       hasAvailability: withAvail.has(m.membershipId),
       appointmentMinutes: settings.get(m.membershipId)?.appointmentMinutes ?? null,
+      minNoticeMinutes: settings.get(m.membershipId)?.minNoticeMinutes ?? DEFAULT_NOTICE_MIN,
     }));
   }
 
@@ -247,7 +250,7 @@ export class AppointmentsService {
 
   /** Duración de cita y almuerzo de varias personas, en una consulta (D146). */
   private async bookingSettings(orgId: string, membershipIds: readonly string[]) {
-    const out = new Map<string, { appointmentMinutes: number | null; lunch: LunchBreak | null }>();
+    const out = new Map<string, { appointmentMinutes: number | null; lunch: LunchBreak | null; minNoticeMinutes: number }>();
     if (!membershipIds.length) return out;
     const rows = await this.db
       .tx()
@@ -258,6 +261,7 @@ export class AppointmentsService {
       out.set(r.membershipId, {
         appointmentMinutes: r.appointmentMinutes,
         lunch: r.lunchStart && r.lunchEnd ? { startTime: hhmm(r.lunchStart), endTime: hhmm(r.lunchEnd) } : null,
+        minNoticeMinutes: r.minNoticeMinutes ?? DEFAULT_NOTICE_MIN,
       });
     }
     return out;
@@ -270,6 +274,7 @@ export class AppointmentsService {
       windows: await this.windows(orgId, membershipId),
       appointmentMinutes: settings?.appointmentMinutes ?? null,
       lunch: settings?.lunch ?? null,
+      minNoticeMinutes: settings?.minNoticeMinutes ?? DEFAULT_NOTICE_MIN,
     };
   }
 
@@ -288,13 +293,15 @@ export class AppointmentsService {
     const current = (await this.bookingSettings(actor.orgId, [membershipId])).get(membershipId);
     const appointmentMinutes = input.appointmentMinutes === undefined ? (current?.appointmentMinutes ?? null) : input.appointmentMinutes;
     const lunch = input.lunch === undefined ? (current?.lunch ?? null) : input.lunch;
-    if (input.appointmentMinutes !== undefined || input.lunch !== undefined) {
+    const minNoticeMinutes = input.minNoticeMinutes ?? current?.minNoticeMinutes ?? DEFAULT_NOTICE_MIN;
+    if (input.appointmentMinutes !== undefined || input.lunch !== undefined || input.minNoticeMinutes !== undefined) {
+      const values = { appointmentMinutes, lunchStart: lunch?.startTime ?? null, lunchEnd: lunch?.endTime ?? null, minNoticeMinutes };
       await tx
         .insert(membershipBookingSettings)
-        .values({ organizationId: actor.orgId, membershipId, appointmentMinutes, lunchStart: lunch?.startTime ?? null, lunchEnd: lunch?.endTime ?? null })
+        .values({ organizationId: actor.orgId, membershipId, ...values })
         .onConflictDoUpdate({
           target: [membershipBookingSettings.organizationId, membershipBookingSettings.membershipId],
-          set: { appointmentMinutes, lunchStart: lunch?.startTime ?? null, lunchEnd: lunch?.endTime ?? null, updatedAt: new Date() },
+          set: { ...values, updatedAt: new Date() },
         });
     }
     if (appointmentMinutes) {
@@ -673,21 +680,23 @@ export class AppointmentsService {
     return bookingDuration(await this.professionalMinutes(orgId, membershipId), serviceMinutes);
   }
 
-  private async slots(orgId: string, membershipId: string, from: string, to: string, durationMin: number, now: Date, minNoticeHours: number = APPOINTMENT_RULES.minNoticeHours) {
+  private async slots(orgId: string, membershipId: string, from: string, to: string, durationMin: number, now: Date, noticeOverrideHours?: number) {
     const tz = await this.timeZone(orgId);
     const fromAt = zonedDateTimeToUtc(from, '00:00', tz);
     const toAt = zonedDateTimeToUtc(addDaysIso(to, 1), '00:00', tz);
     const busy = await this.db.tx().execute<{ starts_at: string; ends_at: string }>(sql`
       SELECT starts_at, ends_at FROM app.professional_busy(${membershipId}::uuid, ${fromAt}::timestamptz, ${toAt}::timestamptz)`);
+    const schedule = await this.schedule(orgId, membershipId);
     const list = availableSlots({
-      windows: scheduleWindows(await this.schedule(orgId, membershipId)),
+      windows: scheduleWindows(schedule),
       busy: busy.rows.map((b) => ({ startsAt: new Date(b.starts_at), endsAt: new Date(b.ends_at) })),
       from,
       to,
       durationMin,
       timeZone: tz,
       now,
-      minNoticeHours,
+      // El equipo agenda sin la anticipación que pide cada profesional al portal.
+      minNoticeHours: noticeOverrideHours ?? schedule.minNoticeMinutes / 60,
       maxDaysAhead: APPOINTMENT_RULES.maxDaysAhead,
     });
     return { tz, list };

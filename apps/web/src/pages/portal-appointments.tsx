@@ -115,7 +115,7 @@ export function PortalAppointmentsPage() {
         <CardHeader>
           <CardTitle>Pedir una cita</CardTitle>
           <CardDescription>
-            Con al menos {opts.rules.minNoticeHours} horas de anticipación y hasta {opts.rules.maxDaysAhead} días adelante.
+            Elegí un espacio libre, también de hoy, hasta {opts.rules.maxDaysAhead} días adelante.
           </CardDescription>
         </CardHeader>
         <CardContent>

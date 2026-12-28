@@ -375,7 +375,10 @@ export function BookingFlow({ options, onDone }: { options: PortalAppointmentOpt
           />
           <div ref={timesRef} className="space-y-2 scroll-mt-4">
             <p className="text-sm font-medium">{shownDay ? formatDay(shownDay, tz) : 'Elegí un día'}</p>
-            <p className="text-xs text-muted-foreground">Citas de {duration} min</p>
+            <p className="text-xs text-muted-foreground">
+              Citas de {duration} min
+              {(pro.minNoticeMinutes ?? 0) > 0 && ` · con ${pro.minNoticeMinutes >= 60 ? `${Math.round(pro.minNoticeMinutes / 60)} h` : `${pro.minNoticeMinutes} min`} de anticipación`}
+            </p>
             <div key={`${membershipId}-${shownDay}`} className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-1" role="group" aria-label="Horas libres">
               {times.map((s, i) => {
                 const chosen = slot?.startsAt === s.startsAt;
