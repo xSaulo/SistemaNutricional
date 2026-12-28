@@ -55,7 +55,8 @@ test.describe('Interesados', () => {
     await page.getByRole('radio', { name: 'Clientes', exact: true }).click();
     await expect(page.getByRole('link', { name: fullName })).toBeVisible();
 
-    // Se cancela para no llenar la agenda en cada corrida.
+    // Se cancela la cita y se archiva el cliente para no llenar la agenda ni la lista en cada corrida.
     expect((await api(page, 'POST', `/appointments/${appts.body.upcoming[0]!.id}/status`, { action: 'cancel', reason: 'Prueba' })).status).toBe(201);
+    expect((await api(page, 'POST', `/clients/${clientId}/archive`)).status).toBeLessThan(300);
   });
 });
