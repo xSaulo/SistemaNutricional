@@ -40,8 +40,14 @@ type FrameProps = {
   submitLabel?: string;
   /** Guardar no se puede todavía (sin que esté guardando). */
   submitDisabled?: boolean;
+  /** Ícono del botón de guardar (un visto si no se da). */
+  submitIcon?: LucideIcon;
+  /** Texto del botón para salir sin guardar («Cancelar» si no se da). */
+  cancelLabel?: string;
   wide?: boolean;
   extraActions?: ReactNode;
+  /** Otro botón de guardar junto al principal, en el último paso (va antes que él). */
+  altSubmit?: ReactNode;
 };
 
 export function FormSheet(props: FrameProps & { onClose: () => void }) {
@@ -98,8 +104,11 @@ function FormFrame({
   error,
   submitLabel = 'Guardar',
   submitDisabled,
+  submitIcon: SubmitIcon = Check,
+  cancelLabel = 'Cancelar',
   wide,
   extraActions,
+  altSubmit,
 }: FrameProps & { layout: 'sheet' | 'page' }) {
   const ref = useRef<HTMLFormElement>(null);
   const [index, setIndex] = useState(0);
@@ -214,7 +223,7 @@ function FormFrame({
             ) : (
               onClose && (
                 <Button type="button" variant="ghost" className="px-3" onClick={onClose}>
-                  Cancelar
+                  {cancelLabel}
                 </Button>
               )
             )}
@@ -235,10 +244,14 @@ function FormFrame({
                 </>
               )}
               {last && (
-                <Button type="submit" data-save disabled={pending || submitDisabled} className="min-w-28">
-                  {pending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
-                  {pending ? 'Guardando…' : submitLabel}
-                </Button>
+                <>
+                  {/* data-final: se guardó desde el final, no a medio camino. */}
+                  <Button type="submit" data-save data-final disabled={pending || submitDisabled} className="order-2 min-w-28">
+                    {pending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <SubmitIcon className="size-4" aria-hidden />}
+                    {pending ? 'Guardando…' : submitLabel}
+                  </Button>
+                  {altSubmit}
+                </>
               )}
             </div>
           </footer>

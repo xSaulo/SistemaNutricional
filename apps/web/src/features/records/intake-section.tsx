@@ -1,6 +1,7 @@
 import { ACTIVITY_LEVELS, ALCOHOL_LABELS, type Goal, GOALS, type Intake, intakeInputSchema, SMOKING_LABELS, validateCustomFields } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowRight,
   Bike,
   Cigarette,
   Dumbbell,
@@ -17,7 +18,7 @@ import {
   Utensils,
   Wine,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { celebrate } from '@/components/form/celebrate';
 import { ChoiceChips, ChoiceTiles, MultiChips, NumberStepper, ScalePicker } from '@/components/form/choices';
@@ -32,6 +33,7 @@ import { CustomFieldInputs } from '@/features/clients/custom-field-inputs';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { ConditionForm } from './conditions-section';
 import { recordKeys, useCustomFieldsFor, useIntake } from './queries';
 import { Loading } from '@/components/loading';
 
@@ -101,6 +103,8 @@ export function IntakeSection({ clientId, editable }: { clientId: string; editab
   const intake = useIntake(clientId);
   const fields = useCustomFieldsFor('client_intake');
   const [editing, setEditing] = useState(false);
+  // Al terminar los hábitos sigue de una «Condiciones y antecedentes» (D147).
+  const [next, setNext] = useState<{ added: number; round: number } | null>(null);
 
   if (intake.isPending) return <Loading />;
   if (intake.error) return <Alert>{intake.error.message}</Alert>;
@@ -138,7 +142,25 @@ export function IntakeSection({ clientId, editable }: { clientId: string; editab
 
   return (
     <>
-      {editing && <IntakeForm clientId={clientId} intake={i} onDone={() => setEditing(false)} />}
+      {editing && (
+        <IntakeForm
+          clientId={clientId}
+          intake={i}
+          onDone={(finished) => {
+            setEditing(false);
+            if (finished) setNext({ added: 0, round: 0 });
+          }}
+        />
+      )}
+      {next && (
+        <ConditionForm
+          key={next.round}
+          clientId={clientId}
+          chained
+          another={{ added: next.added, onAnother: () => setNext((n) => n && { added: n.added + 1, round: n.round + 1 }) }}
+          onDone={() => setNext(null)}
+        />
+      )}
       <Card className="overflow-hidden">
         <CardHeader className="flex flex-row items-center gap-4 space-y-0 bg-gradient-to-br from-secondary/70 via-card to-card">
           <ProgressRing value={done / parts.length} label="Hábitos anotados" />
@@ -193,8 +215,10 @@ export function IntakeSection({ clientId, editable }: { clientId: string; editab
 const options = <K extends string>(labels: Record<K, string>, icons?: Partial<Record<K, LucideIcon>>) =>
   (Object.keys(labels) as K[]).map((k) => ({ value: k, label: labels[k], icon: icons?.[k] }));
 
-function IntakeForm({ clientId, intake, onDone }: { clientId: string; intake: Intake; onDone: () => void }) {
+function IntakeForm({ clientId, intake, onDone }: { clientId: string; intake: Intake; onDone: (finished: boolean) => void }) {
   const qc = useQueryClient();
+  // Se guardó desde el último paso (no con «Guardar ahora» a medio camino).
+  const finished = useRef(false);
   const fields = useCustomFieldsFor('client_intake');
   const [values, setValues] = useState<Values>(() => toValues(intake));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -203,8 +227,13 @@ function IntakeForm({ clientId, intake, onDone }: { clientId: string; intake: In
     onSuccess: (saved) => {
       qc.setQueryData(recordKeys.intake(clientId), saved);
       const complete = PARTS.every((p) => partDone(p.key, toValues(saved)));
-      celebrate(complete ? { title: '¡Hábitos completos!', description: 'Ya está todo lo que hace falta para armar su plan.', big: true } : { title: 'Hábitos guardados' });
-      onDone();
+      const then = finished.current ? 'Sigue: condiciones y antecedentes.' : undefined;
+      celebrate(
+        complete
+          ? { title: '¡Hábitos completos!', description: then ?? 'Ya está todo lo que hace falta para armar su plan.', big: true }
+          : { title: 'Hábitos guardados', description: then },
+      );
+      onDone(finished.current);
     },
   });
   const all = { ...fieldErrorsOf(save.error), ...errors };
@@ -218,6 +247,7 @@ function IntakeForm({ clientId, intake, onDone }: { clientId: string; intake: In
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    finished.current = ((e.nativeEvent as SubmitEvent).submitter as HTMLElement | null)?.dataset.final !== undefined;
     const payload = {
       ...values,
       activityLevel: values.activityLevel || null,
@@ -339,8 +369,10 @@ function IntakeForm({ clientId, intake, onDone }: { clientId: string; intake: In
 
   return (
     <FormSheet
-      onClose={onDone}
+      onClose={() => onDone(false)}
       onSubmit={submit}
+      submitLabel="Guardar y seguir"
+      submitIcon={ArrowRight}
       icon={Target}
       tone="bg-violet-soft text-violet-soft-foreground"
       eyebrow="Expediente"
