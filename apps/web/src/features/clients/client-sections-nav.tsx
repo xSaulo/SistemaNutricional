@@ -19,7 +19,6 @@ import {
   MessageCircle,
   MessagesSquare,
   NotebookPen,
-  Pill,
   Ruler,
   Salad,
   ShieldCheck,
@@ -45,7 +44,7 @@ type Group = { key: string; label: string; icon: LucideIcon; sections: string[] 
 
 const GROUPS: Group[] = [
   { key: 'salud', label: 'Salud', icon: Stethoscope, sections: ['expediente', 'consultas', 'mediciones'] },
-  { key: 'plan', label: 'Plan y rutina', icon: Salad, sections: ['plan', 'medicamentos', 'entrenamiento', 'recordatorios'] },
+  { key: 'plan', label: 'Plan y rutina', icon: Salad, sections: ['plan', 'entrenamiento', 'recordatorios'] },
   { key: 'seguimiento', label: 'Seguimiento', icon: TrendingUp, sections: ['cumplimiento', 'cuestionario', 'avance', 'fotos', 'ia'] },
   { key: 'contacto', label: 'Contacto', icon: MessagesSquare, sections: ['citas', 'mensajes'] },
   { key: 'archivo', label: 'Documentos', icon: ShieldCheck, sections: ['documentos', 'consentimientos', 'privacidad'] },
@@ -56,8 +55,7 @@ const LOOK: Record<string, { icon: LucideIcon; hint: string }> = {
   expediente: { icon: ClipboardList, hint: 'Objetivos, hábitos y antecedentes' },
   consultas: { icon: NotebookPen, hint: 'Notas de cada consulta' },
   mediciones: { icon: Ruler, hint: 'Peso, pliegues e indicadores' },
-  plan: { icon: Apple, hint: 'Plan alimenticio y sus versiones' },
-  medicamentos: { icon: Pill, hint: 'Lo que toma y sus suplementos' },
+  plan: { icon: Apple, hint: 'Plan, medicamentos y suplementos' },
   entrenamiento: { icon: Dumbbell, hint: 'Rutinas y lo que ha entrenado' },
   recordatorios: { icon: BellRing, hint: 'Avisos del plan, la rutina y el agua' },
   cumplimiento: { icon: ListChecks, hint: 'Lo que marca cada día' },

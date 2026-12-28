@@ -80,6 +80,39 @@ test.describe('Panel del equipo', () => {
     await expectNoHorizontalOverflow(page);
   });
 
+  test('al terminar los hábitos sigue condiciones y antecedentes; los medicamentos van con el plan', async ({ page }) => {
+    await login(page, DEMO.owner, /\/app/);
+    const created = await api<{ id: string }>(page, 'POST', '/clients', { firstName: 'Sigue', lastName: uniq('Cadena') });
+    expect(created.status).toBe(201);
+    await page.goto(`/app/clientes/${created.body.id}?seccion=expediente`);
+
+    const card = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Objetivos y hábitos' }) });
+    await card.getByRole('button', { name: 'Completar' }).click();
+    const habits = page.getByRole('dialog', { name: 'Objetivos y hábitos' });
+    await habits.getByText('Bajar grasa', { exact: true }).click();
+    for (let i = 0; i < 4; i++) await habits.getByRole('button', { name: 'Siguiente' }).click();
+    await expect(habits.getByText('Paso 5 de 5')).toBeVisible();
+    await habits.getByRole('button', { name: 'Guardar y seguir' }).click();
+
+    // Se abre de una la hoja de condiciones; se puede agregar varias seguidas.
+    const conditions = page.getByRole('dialog', { name: 'Condiciones y antecedentes' });
+    await expect(conditions).toBeVisible();
+    await expect(habits).toHaveCount(0);
+    await conditions.getByLabel('Nombre *').fill('Lactosa');
+    await conditions.getByRole('button', { name: /agregar otra|^Otra$/ }).click();
+    await expect(conditions.getByText('Una agregada')).toBeVisible();
+    await expect(conditions.getByLabel('Nombre *')).toHaveValue('');
+    await conditions.getByRole('button', { name: 'Terminar' }).click();
+    await expect(conditions).toHaveCount(0);
+    const list = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Condiciones y antecedentes' }) });
+    await expect(list.getByText('Lactosa', { exact: true })).toBeVisible();
+
+    // Medicamentos y suplementos ya no están en el expediente, sino junto al plan.
+    await expect(page.getByRole('heading', { name: 'Medicamentos y suplementos' })).toHaveCount(0);
+    await page.goto(`/app/clientes/${created.body.id}?seccion=plan`);
+    await expect(page.getByRole('heading', { name: 'Medicamentos y suplementos' })).toBeVisible();
+  });
+
   test('las secciones de la ficha van por categoría y se abren desde su menú', async ({ page, isMobile }) => {
     await login(page, DEMO.owner, /\/app/);
     const created = await api<{ id: string }>(page, 'POST', '/clients', { firstName: 'Menu', lastName: uniq('Secciones') });

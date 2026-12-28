@@ -242,8 +242,9 @@ export function ClientDetailPage() {
           <div className="lg:col-span-2">
             <IntakeSection clientId={id} editable={recordsEditable} />
           </div>
-          <ConditionsSection clientId={id} editable={recordsEditable} />
-          <MedicationsSection clientId={id} editable={recordsEditable} />
+          <div className="lg:col-span-2">
+            <ConditionsSection clientId={id} editable={recordsEditable} />
+          </div>
         </div>
       )}
       {tab === 'consultas' && <ConsultationsSection clientId={id} editable={recordsEditable} />}
@@ -255,7 +256,13 @@ export function ClientDetailPage() {
       {tab === 'avance' && <ProgressSection clientId={id} />}
       {tab === 'recordatorios' && <RemindersCard clientId={id} editable={!archived} />}
       {tab === 'citas' && <ClientAppointmentsSection client={{ id, name: `${c.firstName} ${c.lastName}` }} editable={!archived && c.status !== 'discharged'} />}
-      {tab === 'plan' && <MealPlansSection clientId={id} editable={can('nutrition.plans.write') && !archived} />}
+      {tab === 'plan' && (
+        <div className="space-y-6">
+          <MealPlansSection clientId={id} editable={can('nutrition.plans.write') && !archived} />
+          {/* Medicamentos y suplementos van con la dieta (Saul, 28 dic). */}
+          {can('records.read') && <MedicationsSection clientId={id} editable={recordsEditable} />}
+        </div>
+      )}
       {tab === 'entrenamiento' && <RoutinesSection clientId={id} editable={can('training.routines.write') && !archived} />}
       {tab === 'documentos' && (
         <DocumentsSection clientId={id} canRead={can('records.read')} canUpload={can('files.upload') && !archived} canRetire={recordsEditable} />
