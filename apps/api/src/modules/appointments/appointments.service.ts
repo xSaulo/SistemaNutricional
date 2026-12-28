@@ -59,7 +59,7 @@ const invalid = (fields: Record<string, string>, message = 'Revisá los datos ma
   new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, message, fields);
 const notFound = () => ApiError.notFound('No encontramos esa cita.');
 const hhmm = (t: string) => t.slice(0, 5);
-/** Anticipación mínima cuando la persona no la definió (D151). */
+/** Anticipación mínima cuando la persona no la definió (D152). */
 const DEFAULT_NOTICE_MIN = APPOINTMENT_RULES.minNoticeHours * 60;
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fullName = (m: { firstName: string; lastName: string }) => `${m.firstName} ${m.lastName}`.trim();

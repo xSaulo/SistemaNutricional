@@ -146,7 +146,7 @@ describe('horario por profesional (D146)', () => {
     expect(dayBlocks(schedule, 2, 60)).toEqual([]);
   });
 
-  it('hoy a las 3:26 p. m. ofrece la cita de 4 sin anticipación, y nada con 2 horas (D151)', () => {
+  it('hoy a las 3:26 p. m. ofrece la cita de 4 sin anticipación, y nada con 2 horas (D152)', () => {
     // Lunes 21 dic, 3:26 p. m. en Costa Rica (21:26 UTC).
     const now = new Date('2026-12-21T21:26:00Z');
     const today = { windows: scheduleWindows(schedule), durationMin: 60, now };

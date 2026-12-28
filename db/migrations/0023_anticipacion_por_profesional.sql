@@ -1,5 +1,5 @@
 -- =============================================================================
--- Anticipación mínima por profesional (D151)
+-- Anticipación mínima por profesional (D152)
 --
 -- Antes el portal pedía siempre 2 horas de anticipación (D89), así que por la
 -- tarde el día de hoy quedaba sin espacios aunque faltaran citas. Ahora se
