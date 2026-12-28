@@ -154,13 +154,24 @@ describe('Recordatorios y avisos', () => {
       expect((await nutri.post(`/clients/${ana.id}/meal-plans/${draft.body.id}/publish`)).status).toBe(201);
 
       rules = (await ana.portal.get('/portal/reminders')).body.rules;
+      // El suplemento ya no depende del plan: vive en «Medicamentos y suplementos» (D156).
       expect(rules.map((r) => [r.title, r.timeOfDay, r.isActive])).toEqual([
         ['Desayuno', '06:45', true],
+        ['Vitamina D', '08:00', true],
         ['Almuerzo', '12:30', false],
         ['Cena', '19:00', true],
         ['Estirar', '21:00', true],
       ]);
       expect(rule('Desayuno').graceMinutes).toBe(30);
+
+      // «Ya no lo toma» quita su recordatorio; volver a tomarlo a otra hora lo trae a esa hora.
+      const [vitamin] = (await nutri.get(`/clients/${ana.id}/medications`)).body;
+      expect((await nutri.patch(`/clients/${ana.id}/medications/${vitamin.id}`, { isActive: false })).status).toBe(200);
+      rules = (await ana.portal.get('/portal/reminders')).body.rules;
+      expect(rules.some((r) => r.title === 'Vitamina D')).toBe(false);
+      expect((await nutri.patch(`/clients/${ana.id}/medications/${vitamin.id}`, { isActive: true, scheduledTime: '09:00' })).status).toBe(200);
+      rules = (await ana.portal.get('/portal/reminders')).body.rules;
+      expect(rule('Vitamina D')).toMatchObject({ itemType: 'supplement', timeOfDay: '09:00', source: 'plan' });
     });
 
     it('el equipo necesita el permiso y otra organización no los ve', async () => {

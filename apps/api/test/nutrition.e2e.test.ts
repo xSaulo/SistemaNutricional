@@ -204,7 +204,12 @@ describe('Alimentos y planes alimenticios', () => {
       exchanges: { energyKcal: 285, proteinG: 17, carbsG: 40, fatG: 7 },
       firstOptions: { energyKcal: 348.4, proteinG: 16.9, carbsG: 45.3, fatG: 10 },
     });
-    expect(plan.supplements).toEqual([expect.objectContaining({ name: 'Vitamina D', scheduledTime: '07:00', daysOfWeek: 127 })]);
+    // Los suplementos pasan a «Medicamentos y suplementos» y van en el checklist (D156).
+    expect(plan.supplements).toEqual([]);
+    const meds = await nutri.get(`/clients/${clientId}/medications`);
+    expect(meds.body).toEqual([
+      expect.objectContaining({ kind: 'supplement', name: 'Vitamina D', dose: '1000 UI', timingNote: 'con el desayuno', scheduledTime: '07:00', daysOfWeek: 127, isActive: true }),
+    ]);
     expect(plan.warnings).toEqual([{ allergen: 'egg', foodName: 'Huevo entero', mealName: 'Desayuno', optionLabel: 'Opción 1' }]);
   });
 
@@ -297,7 +302,9 @@ describe('Alimentos y planes alimenticios', () => {
     expect(v2.status, JSON.stringify(v2.body)).toBe(201);
     expect(v2.body).toMatchObject({ status: 'draft', version: 2, basedOnPlanId: planId, title: 'Plan de enero', validFrom: null });
     expect(v2.body.meals[0].options[0].items).toHaveLength(2);
-    expect(v2.body.supplements).toHaveLength(1);
+    expect(v2.body.supplements).toHaveLength(0);
+    // Copiar la versión no repite el suplemento que ya está anotado.
+    expect((await nutri.get(`/clients/${clientId}/medications`)).body).toHaveLength(1);
     expect(v2.body.warnings).toHaveLength(1);
 
     const pub = await nutri.post(`/clients/${clientId}/meal-plans/${v2.body.id}/publish`);

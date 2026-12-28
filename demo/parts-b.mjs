@@ -224,7 +224,10 @@ async function loadPlans() {
     const active = plans.find((p) => p.status === 'active');
     const routines = await api(OWNER, 'GET', `/clients/${client}/routines`);
     const routine = routines.find((p) => p.status === 'active');
+    // Los suplementos del checklist viven en «Medicamentos y suplementos» (D156).
+    const medications = await api(OWNER, 'GET', `/clients/${client}/medications`);
     out[key] = {
+      supplements: medications.filter((m) => m.isActive && m.daysOfWeek != null),
       plan: active ? await api(OWNER, 'GET', `/clients/${client}/meal-plans/${active.id}`) : null,
       routine: routine ? await api(OWNER, 'GET', `/clients/${client}/routines/${routine.id}`) : null,
     };
@@ -242,7 +245,7 @@ function historySqlDaily(structures) {
   for (const [key, prof] of Object.entries(PROFILES)) {
     const client = ctx.c[key];
     const user = sql(`SELECT user_id FROM clients WHERE organization_id = '${ctx.orgId}' AND id = '${client}'`) || null;
-    const { plan, routine } = structures[key];
+    const { plan, routine, supplements } = structures[key];
     const r = rng(`hist-${key}`);
     const start = prof.from > (plan?.validFrom ?? prof.from) ? prof.from : plan?.validFrom ?? prof.from;
     const from = prof.from > start ? prof.from : start;
@@ -271,7 +274,7 @@ function historySqlDaily(structures) {
             rows.push(`('${ctx.orgId}', '${date}', '${client}', 'meal', '${meal.id}', '${plan.id}', 'skipped', NULL, NULL, ${q(note)}, '${utc(date, meal.scheduledTime ?? '12:00', 90)}', ${user ? `'${user}'` : 'NULL'})`);
           }
         }
-        for (const s of plan.supplements ?? []) {
+        for (const s of supplements) {
           if (!mask(s.daysOfWeek, date)) continue;
           if (isToday && s.scheduledTime && s.scheduledTime > now) continue;
           if (r() < lerp(prof.supp, t) * factor) rows.push(`('${ctx.orgId}', '${date}', '${client}', 'supplement', '${s.id}', '${plan.id}', 'done', NULL, NULL, NULL, '${utc(date, s.scheduledTime ?? '12:00', 10)}', ${user ? `'${user}'` : 'NULL'})`);

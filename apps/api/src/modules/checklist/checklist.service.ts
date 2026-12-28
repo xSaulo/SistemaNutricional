@@ -35,6 +35,7 @@ import { checklistEntries, dailyAdherence } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { MealPlansService, type PlanSchedule, type PublishedPlanSpan } from '../nutrition/meal-plans.service';
 import { OrganizationsService } from '../platform/organizations.service';
+import { medicationOnDay, RecordsService, type ScheduledMedication } from '../records/records.service';
 import { type WorkoutDayCounts, WorkoutsService } from '../training/workouts.service';
 
 type EntryRow = Pick<typeof checklistEntries.$inferSelect, 'id' | 'itemType' | 'refId' | 'status' | 'mealOptionId' | 'quantityMl' | 'note' | 'recordedAt'>;
@@ -48,6 +49,8 @@ interface DayPlan {
   nextPlanFrom: string | null;
   /** Sesiones de entrenamiento planificadas y hechas ese día (D68). */
   workouts: WorkoutDayCounts;
+  /** Medicamentos y suplementos que van ese día, con o sin plan (D156). */
+  supplements: ScheduledMedication[];
 }
 
 const invalid = (fields: Record<string, string>) => new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
@@ -79,6 +82,7 @@ export class ChecklistService implements OnModuleInit {
     private readonly plans: MealPlansService,
     private readonly organizations: OrganizationsService,
     private readonly workouts: WorkoutsService,
+    private readonly records: RecordsService,
   ) {}
 
   onModuleInit(): void {
@@ -123,7 +127,8 @@ export class ChecklistService implements OnModuleInit {
 
   async mark(actor: Actor, input: ChecklistMark): Promise<ChecklistDay> {
     const clientId = this.clientOf(actor);
-    const dayPlan = await this.editableDay(actor.orgId, clientId, input.date);
+    // Los suplementos y medicamentos no dependen del plan (D156); las comidas sí.
+    const dayPlan = await this.editableDay(actor.orgId, clientId, input.date, { requirePlan: input.itemType === 'meal' });
     const ref = this.findRef(dayPlan, input.itemType, input.refId);
     if (input.optionId && !ref.optionIds.includes(input.optionId)) throw invalid({ optionId: 'Esa opción no es de esta comida.' });
 
@@ -138,7 +143,7 @@ export class ChecklistService implements OnModuleInit {
         clientId,
         itemType: input.itemType,
         refId: input.refId,
-        planId: dayPlan.span!.id,
+        planId: dayPlan.span?.id ?? null,
         status: input.status,
         mealOptionId: optionId,
         note: input.note ?? null,
@@ -151,7 +156,7 @@ export class ChecklistService implements OnModuleInit {
           status: input.status,
           mealOptionId: optionId,
           note: input.note ?? null,
-          planId: dayPlan.span!.id,
+          planId: dayPlan.span?.id ?? null,
           recordedAt: sql`now()`,
           recordedBy: actor.userId,
         },
@@ -332,7 +337,8 @@ export class ChecklistService implements OnModuleInit {
           .map((s) => s.validFrom)
           .sort()[0] ?? null);
     const workouts = (await this.workouts.adherenceCounts(orgId, clientId, day, day, timeZone)).get(day)!;
-    return { date: day, today, span: plan ? span : null, plan, nextPlanFrom: next, workouts };
+    const supplements = (await this.records.scheduledMedications(orgId, clientId, day, day)).filter((m) => medicationOnDay(m, day));
+    return { date: day, today, span: plan ? span : null, plan, nextPlanFrom: next, workouts, supplements };
   }
 
   /** Un día que el cliente puede completar: hoy o hasta CHECKLIST_BACKFILL_DAYS atrás. */
@@ -345,17 +351,15 @@ export class ChecklistService implements OnModuleInit {
     return dayPlan;
   }
 
-  /** La comida o el suplemento del plan de ese día (y las opciones de la comida). */
+  /** La comida del plan o el suplemento de ese día (y las opciones de la comida). */
   private findRef(dayPlan: DayPlan, itemType: ChecklistItemType, refId: string): { optionIds: string[] } {
     const wd = weekdayMondayZero(dayPlan.date);
-    const plan = dayPlan.plan!;
     if (itemType === 'meal') {
-      const meal = plan.meals.find((m) => m.id === refId && hasWeekday(m.daysOfWeek, wd));
+      const meal = dayPlan.plan!.meals.find((m) => m.id === refId && hasWeekday(m.daysOfWeek, wd));
       if (!meal) throw ApiError.notFound('Esa comida no está en tu plan de ese día.');
       return { optionIds: meal.options.map((o) => o.id) };
     }
-    const supplement = plan.supplements.find((s) => s.id === refId && hasWeekday(s.daysOfWeek, wd));
-    if (!supplement) throw ApiError.notFound('Ese suplemento no está en tu plan de ese día.');
+    if (!dayPlan.supplements.some((s) => s.id === refId)) throw ApiError.notFound('Ese suplemento no te toca ese día.');
     return { optionIds: [] };
   }
 
@@ -399,12 +403,10 @@ export class ChecklistService implements OnModuleInit {
           entry: e ? entryOf(e) : null,
         };
       });
-    const supplements = (plan?.supplements ?? [])
-      .filter((s) => hasWeekday(s.daysOfWeek, wd))
-      .map((s) => {
-        const e = byRef.get(`supplement:${s.id}`);
-        return { id: s.id, name: s.name, dose: s.dose, timingNote: s.timingNote, scheduledTime: s.scheduledTime, entry: e ? entryOf(e) : null };
-      });
+    const supplements = dayPlan.supplements.map((s) => {
+      const e = byRef.get(`supplement:${s.id}`);
+      return { id: s.id, kind: s.kind, name: s.name, dose: s.dose, timingNote: s.timingNote, scheduledTime: s.scheduledTime, entry: e ? entryOf(e) : null };
+    });
     const water = entries
       .filter((e) => e.itemType === 'water')
       .map((e) => ({ id: e.id, quantityMl: e.quantityMl ?? 0, recordedAt: e.recordedAt.toISOString() }));
@@ -507,6 +509,7 @@ export class ChecklistService implements OnModuleInit {
       spans.map((s) => s.id),
     );
     const workouts = await this.workouts.adherenceCounts(orgId, clientId, query.from, to, timeZone);
+    const medications = await this.records.scheduledMedications(orgId, clientId, query.from, to);
 
     const days: AdherenceDay[] = [];
     for (let day = query.from; day <= to; day = addDaysIso(day, 1)) {
@@ -537,7 +540,7 @@ export class ChecklistService implements OnModuleInit {
       const counts: DayCounts = {
         mealsPlanned: schedule ? schedule.mealDays.filter((m) => hasWeekday(m, wd)).length : 0,
         mealsDone: 0,
-        supplementsPlanned: schedule ? schedule.supplementDays.filter((m) => hasWeekday(m, wd)).length : 0,
+        supplementsPlanned: medications.filter((m) => medicationOnDay(m, day)).length,
         supplementsDone: 0,
         waterGoalMl: span?.waterGoalMl ?? 0,
         waterMl: 0,

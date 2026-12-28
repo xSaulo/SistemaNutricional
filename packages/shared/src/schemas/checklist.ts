@@ -75,7 +75,9 @@ export interface ChecklistMeal extends Pick<MealPlanMeal, 'id' | 'name' | 'mealT
   entry: ChecklistEntry | null;
 }
 
+/** Un suplemento o medicamento de «Medicamentos y suplementos» que va ese día (D156). */
 export interface ChecklistSupplement extends Pick<MealPlanSupplement, 'id' | 'name' | 'dose' | 'timingNote' | 'scheduledTime'> {
+  kind: 'medication' | 'supplement';
   entry: ChecklistEntry | null;
 }
 

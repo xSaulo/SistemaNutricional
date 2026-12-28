@@ -17,6 +17,7 @@ import {
   Ban,
   Bandage,
   CalendarDays,
+  ListChecks,
   ClipboardPen,
   HeartPulse,
   Leaf,
@@ -34,7 +35,8 @@ import { useRef, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
 import { celebrate } from '@/components/form/celebrate';
-import { ChoiceChips, ChoiceTiles } from '@/components/form/choices';
+import { DaysPicker } from '@/components/board/editor-toolbar';
+import { ChoiceChips, ChoiceTiles, SwitchField } from '@/components/form/choices';
 import { FormBlock, FormSheet } from '@/components/form/form-sheet';
 import { filledShare } from '@/components/form/progress';
 import { Alert } from '@/components/ui/alert';
@@ -47,6 +49,7 @@ import { api, fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { daysLabel } from '@/features/nutrition/plan-view';
 import { recordKeys, useConditions, useMedications } from './queries';
 
 const severityTone = (s: Severity | null) => (s === 'severe' || s === 'life_threatening' ? 'danger' : 'neutral');
@@ -389,7 +392,7 @@ export function MedicationsSection({ clientId, editable }: { clientId: string; e
           <EmptyState
             icon={Pill}
             title="No toma nada anotado"
-            description="Medicamentos y suplementos que ya toma, con su dosis y frecuencia."
+            description="Medicamentos y suplementos que toma o que le indicás, con su dosis. Los que van en su checklist le llegan como recordatorio."
             action={
               editable && (
                 <Button size="sm" onClick={() => setEditing('new')}>
@@ -425,6 +428,15 @@ export function MedicationsSection({ clientId, editable }: { clientId: string; e
                 {!m.isActive && <Badge className="ml-1">Ya no lo toma</Badge>}
               </p>
               {(m.dose || m.frequency || m.reason) && <p className="text-sm text-muted-foreground">{[m.dose, m.frequency, m.reason].filter(Boolean).join(' · ')}</p>}
+              {m.daysOfWeek != null && (
+                <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                  <Badge tone="accent">
+                    <ListChecks aria-hidden className="size-3" />
+                    En el checklist
+                  </Badge>
+                  {[m.timingNote, m.scheduledTime, m.daysOfWeek !== 127 && daysLabel(m.daysOfWeek)].filter(Boolean).join(' · ')}
+                </p>
+              )}
               {m.notes && <p className="whitespace-pre-line text-sm">{m.notes}</p>}
             </RecordRow>
           ))}
@@ -442,10 +454,14 @@ function MedicationForm({ clientId, medication, onDone }: { clientId: string; me
     dose: medication?.dose ?? '',
     frequency: medication?.frequency ?? '',
     reason: medication?.reason ?? '',
+    timingNote: medication?.timingNote ?? '',
+    scheduledTime: medication?.scheduledTime ?? '',
     startedOn: medication?.startedOn ?? '',
     endedOn: medication?.endedOn ?? '',
     notes: medication?.notes ?? '',
   });
+  // Con días, va en su checklist diario y sus recordatorios (D156).
+  const [days, setDays] = useState<number | null>(medication ? medication.daysOfWeek : null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
     mutationFn: (body: unknown) =>
@@ -474,7 +490,12 @@ function MedicationForm({ clientId, medication, onDone }: { clientId: string; me
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = medicationInputSchema.safeParse(values);
+    const parsed = medicationInputSchema.safeParse({
+      ...values,
+      daysOfWeek: days,
+      timingNote: days == null ? null : values.timingNote,
+      scheduledTime: days == null ? null : values.scheduledTime,
+    });
     setErrors(parsed.success ? {} : zodFieldErrors(parsed.error));
     if (parsed.success) save.mutate(parsed.data);
   }
@@ -488,7 +509,7 @@ function MedicationForm({ clientId, medication, onDone }: { clientId: string; me
       tone={look.tone}
       eyebrow="Plan alimenticio"
       title={medication ? `Editar ${MEDICATION_KIND_LABELS[values.kind].toLowerCase()}` : 'Nuevo medicamento o suplemento'}
-      progress={filledShare([values.name, values.dose, values.frequency, values.reason, values.startedOn])}
+      progress={filledShare([values.name, values.dose, values.frequency, values.reason, days == null ? values.startedOn : values.timingNote])}
       pending={save.isPending}
       error={save.error?.message}
     >
@@ -530,6 +551,28 @@ function MedicationForm({ clientId, medication, onDone }: { clientId: string; me
           ))}
         </div>
       </FormField>
+      <SwitchField
+        id="med-checklist"
+        label="Va en su checklist diario"
+        description="Lo marca cada día que le toca y le llega un recordatorio a la hora que pongás."
+        checked={days != null}
+        onChange={(on) => setDays(on ? 127 : null)}
+      />
+      {days != null && (
+        <FormBlock title="Cuándo lo toma" icon={CalendarDays}>
+          <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
+            <FormField id="med-timingNote" label="Cuándo tomarlo" error={all.timingNote}>
+              <Input {...field('timingNote')} placeholder="Por ejemplo: después de almorzar" />
+            </FormField>
+            <FormField id="med-scheduledTime" label="Hora del recordatorio" error={all.scheduledTime}>
+              <Input type="time" {...field('scheduledTime')} />
+            </FormField>
+          </div>
+          <FormField id="med-days" label="Días" group error={all.daysOfWeek}>
+            <DaysPicker id="med-days" value={days} onChange={(v) => setDays(v || days)} />
+          </FormField>
+        </FormBlock>
+      )}
       <FormField id="med-startedOn" label="Desde" error={all.startedOn}>
         <Input type="date" {...field('startedOn')} className="sm:max-w-56" />
       </FormField>

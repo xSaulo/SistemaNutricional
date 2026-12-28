@@ -4,8 +4,10 @@ import { useEffect } from 'react';
 import { useParams } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { useCan } from '@/features/auth/permissions';
 import { useClient } from '@/features/clients/queries';
-import { PlanView } from '@/features/nutrition/plan-view';
+import { useMedications } from '@/features/records/queries';
+import { checklistMedications, PlanView } from '@/features/nutrition/plan-view';
 import { useMealPlan, useTemplate } from '@/features/nutrition/queries';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
 import { formatDate } from '@/lib/format';
@@ -19,7 +21,19 @@ const PAGE_CSS = '@page { size: A4 landscape; margin: 0; }';
  * horizontal con los tiempos de comida lado a lado. Va fuera del marco del
  * panel para que la hoja salga limpia.
  */
-function PrintSheet({ plan, clientName, error, pending }: { plan: MealPlan | undefined; clientName: string | null; error: Error | null; pending: boolean }) {
+function PrintSheet({
+  plan,
+  clientName,
+  error,
+  pending,
+  supplements,
+}: {
+  plan: MealPlan | undefined;
+  clientName: string | null;
+  error: Error | null;
+  pending: boolean;
+  supplements?: ReturnType<typeof checklistMedications>;
+}) {
   const org = useOrganization();
   const orgName = org.branding.displayName ?? org.name;
   useEffect(() => {
@@ -82,7 +96,7 @@ function PrintSheet({ plan, clientName, error, pending }: { plan: MealPlan | und
                     <dd>{formatDate(today)}</dd>
                   </dl>
                 </header>
-                <PlanView plan={plan} print />
+                <PlanView plan={plan} print supplements={plan.isTemplate || plan.status === 'archived' ? undefined : supplements} />
               </td>
             </tr>
           </tbody>
@@ -111,8 +125,18 @@ export function PrintClientPlanPage() {
   const { clientId = '', planId = '' } = useParams();
   const client = useClient(clientId);
   const plan = useMealPlan(clientId, planId);
+  const can = useCan();
+  const medications = useMedications(clientId, can('records.read'));
   const name = client.data ? `${client.data.firstName} ${client.data.lastName}` : null;
-  return <PrintSheet plan={plan.data} clientName={name} error={plan.error ?? client.error} pending={plan.isPending || client.isPending} />;
+  return (
+    <PrintSheet
+      plan={plan.data}
+      clientName={name}
+      error={plan.error ?? client.error}
+      pending={plan.isPending || client.isPending || medications.isLoading}
+      supplements={checklistMedications(medications.data)}
+    />
+  );
 }
 
 export function PrintTemplatePage() {
