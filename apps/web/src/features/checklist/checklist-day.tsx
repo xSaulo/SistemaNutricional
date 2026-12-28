@@ -382,7 +382,7 @@ export function ChecklistDayView({
             : `${you ? 'No tenés' : 'No tiene'} un plan alimenticio vigente este día.`}
         </Alert>
       )}
-      {(day.plan || day.summary.workoutsPlanned > 0) && <DaySummary day={day} />}
+      {(day.plan || day.summary.workoutsPlanned > 0 || day.supplements.length > 0) && <DaySummary day={day} />}
       {you && !day.editable && day.date < day.today && day.plan && <p className="text-sm text-muted-foreground">Este día ya no se puede cambiar.</p>}
       {you && !day.editable && day.date > day.today && <p className="text-sm text-muted-foreground">Podés marcar este día cuando llegue.</p>}
 
@@ -393,7 +393,7 @@ export function ChecklistDayView({
       {day.supplements.length > 0 && (
         <Card>
           <CardHeader className="pb-0">
-            <CardTitle className="text-base">Suplementos</CardTitle>
+            <CardTitle className="text-base">{day.supplements.some((s) => s.kind === 'medication') ? 'Suplementos y medicamentos' : 'Suplementos'}</CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="divide-y text-sm">

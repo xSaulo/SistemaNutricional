@@ -575,7 +575,10 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
         reordenan y pasan de un tiempo a otro arrastrando su agarradera; con el teclado: espacio para tomar, flechas para mover y espacio para soltar.
       </p>
 
-      <SupplementsEditor items={draft.supplements} errors={errors} onChange={(supplements) => update((d) => ({ ...d, supplements }))} />
+      {/* En el plan de un cliente los suplementos van en «Medicamentos y suplementos» (D153). */}
+      {kind === 'template' && (
+        <SupplementsEditor items={draft.supplements} errors={errors} onChange={(supplements) => update((d) => ({ ...d, supplements }))} />
+      )}
     </div>
   );
 }
@@ -1195,6 +1198,7 @@ function SupplementsEditor({
     <Card>
       <CardHeader>
         <CardTitle>Suplementos</CardTitle>
+        <p className="text-sm text-muted-foreground">Al usar la plantilla con un cliente se agregan a sus «Medicamentos y suplementos».</p>
       </CardHeader>
       <CardContent className="space-y-3">
         {items.length === 0 && <p className="text-sm text-muted-foreground">Sin suplementos.</p>}

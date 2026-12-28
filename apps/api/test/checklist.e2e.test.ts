@@ -237,4 +237,28 @@ describe('Checklist diario y adherencia', () => {
     expect(y.body.plan).toMatchObject({ id: planId, version: 1 });
     expect(y.body.summary.mealsDone, JSON.stringify(y.body)).toBe(1);
   });
+  it('los medicamentos y suplementos con días van en el checklist; sin días solo quedan anotados (D153)', async () => {
+    // El suplemento del plan quedó en «Medicamentos y suplementos».
+    const meds = (await nutri.get(`/clients/${ana.id}/medications`)).body as { id: string; name: string; daysOfWeek: number | null }[];
+    expect(meds.map((m) => [m.name, m.daysOfWeek])).toEqual([['Vitamina D', 127]]);
+    const noted = await nutri.post(`/clients/${ana.id}/medications`, { kind: 'medication', name: 'Loratadina' });
+    expect(noted.body.daysOfWeek).toBeNull();
+    const med = await nutri.post(`/clients/${ana.id}/medications`, { kind: 'medication', name: 'Metformina', dose: '500 mg', timingNote: 'con la cena', daysOfWeek: 127 });
+    expect(med.status, JSON.stringify(med.body)).toBe(201);
+
+    let res = await ana.portal.get('/portal/checklist');
+    expect(res.body.supplements.map((s: { name: string; kind: string }) => [s.name, s.kind])).toEqual([
+      ['Metformina', 'medication'],
+      ['Vitamina D', 'supplement'],
+    ]);
+    res = await ana.portal.post('/portal/checklist/marks', { date: today, itemType: 'supplement', refId: med.body.id, status: 'done' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    res = await ana.portal.post('/portal/checklist/unmark', { date: today, itemType: 'supplement', refId: med.body.id });
+    expect(res.status).toBe(200);
+
+    // «Ya no lo toma» lo saca desde hoy.
+    expect((await nutri.patch(`/clients/${ana.id}/medications/${med.body.id}`, { isActive: false })).status).toBe(200);
+    res = await ana.portal.get('/portal/checklist');
+    expect(res.body.supplements.map((s: { name: string }) => s.name)).toEqual(['Vitamina D']);
+  });
 });

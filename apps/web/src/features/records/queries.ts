@@ -27,10 +27,11 @@ export function useConditions(clientId: string, enabled = true) {
   });
 }
 
-export function useMedications(clientId: string) {
+export function useMedications(clientId: string, enabled = true) {
   return useQuery({
     queryKey: recordKeys.medications(clientId),
     queryFn: () => api<Medication[]>(`/clients/${clientId}/medications`),
+    enabled,
   });
 }
 

@@ -1,15 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import {
   Condition,
   ConditionInput,
   ConditionUpdate,
   FOOD_ALERT_KINDS,
+  hasWeekday,
   Intake,
   IntakeInput,
   Medication,
   MedicationInput,
   MedicationUpdate,
+  type MealPlanSupplementInput,
+  weekdayMondayZero,
 } from '@sn/shared';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
@@ -45,6 +48,9 @@ function toMedication(r: typeof clientMedications.$inferSelect): Medication {
     dose: r.dose ?? null,
     frequency: r.frequency ?? null,
     reason: r.reason ?? null,
+    timingNote: r.timingNote ?? null,
+    scheduledTime: r.scheduledTime ? r.scheduledTime.slice(0, 5) : null,
+    daysOfWeek: r.daysOfWeek ?? null,
     startedOn: r.startedOn ?? null,
     endedOn: r.endedOn ?? null,
     isActive: r.isActive,
@@ -61,7 +67,24 @@ function pick<T extends object, K extends keyof T>(input: T, keys: readonly K[])
 }
 
 const CONDITION_KEYS = ['kind', 'name', 'code', 'severity', 'relationship', 'details', 'onsetDate', 'resolvedAt', 'isActive'] as const;
-const MEDICATION_KEYS = ['kind', 'name', 'dose', 'frequency', 'reason', 'startedOn', 'endedOn', 'isActive', 'notes'] as const;
+const MEDICATION_KEYS = ['kind', 'name', 'dose', 'frequency', 'reason', 'timingNote', 'scheduledTime', 'daysOfWeek', 'startedOn', 'endedOn', 'isActive', 'notes'] as const;
+
+/** Medicamento o suplemento que va en el checklist (tiene días). */
+export type ScheduledMedication = Medication & { daysOfWeek: number };
+
+/**
+ * ¿Va en el checklist ese día? Tiene que tocar ese día de la semana, haber
+ * empezado y no haber terminado; uno desactivado cuenta hasta su fecha de fin
+ * (así los días pasados se siguen viendo como fueron).
+ */
+export function medicationOnDay(m: ScheduledMedication, day: string): boolean {
+  if (!hasWeekday(m.daysOfWeek, weekdayMondayZero(day))) return false;
+  if (m.startedOn && m.startedOn > day) return false;
+  if (m.endedOn) return m.endedOn >= day;
+  return m.isActive;
+}
+
+type MedicationsChangedListener = (orgId: string, clientId: string) => Promise<void>;
 
 /**
  * Expediente clínico: objetivos y hábitos, condiciones y medicamentos.
@@ -71,6 +94,17 @@ const MEDICATION_KEYS = ['kind', 'name', 'dose', 'frequency', 'reason', 'started
  */
 @Injectable()
 export class RecordsService {
+  private readonly medicationListeners: MedicationsChangedListener[] = [];
+
+  /** Otros módulos (recordatorios) se enteran cuando cambian los medicamentos y suplementos de un cliente. */
+  onMedicationsChanged(listener: MedicationsChangedListener): void {
+    this.medicationListeners.push(listener);
+  }
+
+  private async medicationsChanged(orgId: string, clientId: string): Promise<void> {
+    for (const l of this.medicationListeners) await l(orgId, clientId);
+  }
+
   constructor(
     private readonly db: DatabaseService,
     private readonly clients: ClientsService,
@@ -288,6 +322,9 @@ export class RecordsService {
         dose: input.dose ?? null,
         frequency: input.frequency ?? null,
         reason: input.reason ?? null,
+        timingNote: input.timingNote ?? null,
+        scheduledTime: input.scheduledTime ?? null,
+        daysOfWeek: input.daysOfWeek ?? null,
         startedOn: input.startedOn ?? null,
         endedOn: input.endedOn ?? null,
         isActive: input.isActive ?? true,
@@ -295,19 +332,96 @@ export class RecordsService {
         recordedBy: actor.userId,
       })
       .returning();
+    await this.medicationsChanged(actor.orgId, clientId);
     return toMedication(row!);
   }
 
   async updateMedication(actor: Actor, clientId: string, id: string, input: MedicationUpdate): Promise<Medication> {
     await this.clients.assertAccess(actor, clientId, { writable: true });
-    const set = pick(input, MEDICATION_KEYS);
+    const set: Record<string, unknown> = pick(input, MEDICATION_KEYS);
+    // «Ya no lo toma» lo cierra ayer (en la zona de la organización): sale del checklist
+    // desde hoy y los días pasados siguen como fueron. Reactivarlo quita esa fecha de fin.
+    const localToday = sql`(SELECT (now() AT TIME ZONE o.timezone)::date FROM organizations o WHERE o.id = ${clientMedications.organizationId})`;
+    if (input.isActive === false && input.endedOn === undefined) set.endedOn = sql`coalesce(${clientMedications.endedOn}, ${localToday} - 1)`;
+    if (input.isActive === true && input.endedOn === undefined)
+      set.endedOn = sql`CASE WHEN ${clientMedications.endedOn} <= ${localToday} THEN NULL ELSE ${clientMedications.endedOn} END`;
     const where = and(eq(clientMedications.organizationId, actor.orgId), eq(clientMedications.clientId, clientId), eq(clientMedications.id, id));
     const [row] =
       Object.keys(set).length > 0
         ? await this.db.tx().update(clientMedications).set(set).where(where).returning()
         : await this.db.tx().select().from(clientMedications).where(where).limit(1);
     if (!row) throw ApiError.notFound('No encontramos ese medicamento.');
+    if (Object.keys(set).length > 0) await this.medicationsChanged(actor.orgId, clientId);
     return toMedication(row);
+  }
+
+  /**
+   * Lo que va en el checklist de un cliente entre dos fechas: los medicamentos
+   * y suplementos con días que se cruzan con el rango. Uso interno (checklist y
+   * recordatorios): quien llama ya verificó el acceso.
+   */
+  async scheduledMedications(orgId: string, clientId: string, from: string, to: string): Promise<ScheduledMedication[]> {
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(clientMedications)
+      .where(
+        and(
+          eq(clientMedications.organizationId, orgId),
+          eq(clientMedications.clientId, clientId),
+          isNotNull(clientMedications.daysOfWeek),
+          sql`(${clientMedications.startedOn} IS NULL OR ${clientMedications.startedOn} <= ${to}::date)`,
+          sql`(${clientMedications.endedOn} IS NULL OR ${clientMedications.endedOn} >= ${from}::date)`,
+          sql`(${clientMedications.isActive} OR ${clientMedications.endedOn} IS NOT NULL)`,
+        ),
+      )
+      .orderBy(asc(clientMedications.scheduledTime), asc(clientMedications.name));
+    return rows.map((r) => toMedication(r) as ScheduledMedication);
+  }
+
+  /**
+   * Los suplementos que traía un plan (de una plantilla o una versión vieja)
+   * pasan a «Medicamentos y suplementos»: los que no estén anotados se agregan
+   * y a los que ya estén sin días se les ponen (D153). Uso interno.
+   */
+  async adoptPlanSupplements(orgId: string, clientId: string, supplements: readonly MealPlanSupplementInput[], userId: string | null): Promise<void> {
+    if (!supplements.length) return;
+    const tx = this.db.tx();
+    const current = await tx
+      .select()
+      .from(clientMedications)
+      .where(and(eq(clientMedications.organizationId, orgId), eq(clientMedications.clientId, clientId), eq(clientMedications.isActive, true)));
+    const byName = new Map(current.map((m) => [m.name.trim().toLowerCase(), m]));
+    for (const s of supplements) {
+      const key = s.name.trim().toLowerCase();
+      const same = byName.get(key);
+      if (same) {
+        if (same.daysOfWeek == null) {
+          await tx
+            .update(clientMedications)
+            .set({ timingNote: same.timingNote ?? s.timingNote ?? null, scheduledTime: same.scheduledTime ?? s.scheduledTime ?? null, daysOfWeek: s.daysOfWeek })
+            .where(and(eq(clientMedications.organizationId, orgId), eq(clientMedications.id, same.id)));
+        }
+        continue;
+      }
+      const [row] = await tx
+        .insert(clientMedications)
+        .values({
+          organizationId: orgId,
+          clientId,
+          kind: 'supplement',
+          name: s.name.trim(),
+          dose: s.dose ?? null,
+          timingNote: s.timingNote ?? null,
+          scheduledTime: s.scheduledTime ?? null,
+          daysOfWeek: s.daysOfWeek,
+          startedOn: sql`current_date`,
+          recordedBy: userId,
+        })
+        .returning();
+      byName.set(key, row!);
+    }
+    await this.medicationsChanged(orgId, clientId);
   }
 
   /** Arranque (D144): si cada cliente tiene objetivos y nivel de actividad. Uso interno. */

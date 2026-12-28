@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
+  dateInZone,
   ERROR_CODES,
   nextReminderFire,
   organizationAccess,
@@ -21,6 +22,7 @@ import { ClientsService } from '../clients/clients.service';
 import { MealPlansService } from '../nutrition/meal-plans.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { OrganizationsService } from '../platform/organizations.service';
+import { RecordsService } from '../records/records.service';
 import { RoutinesService } from '../training/routines.service';
 import { WorkoutsService } from '../training/workouts.service';
 
@@ -98,6 +100,7 @@ export class RemindersService implements OnModuleInit {
     private readonly workouts: WorkoutsService,
     private readonly checklist: ChecklistService,
     private readonly notifications: NotificationsService,
+    private readonly records: RecordsService,
   ) {}
 
   onModuleInit(): void {
@@ -105,6 +108,8 @@ export class RemindersService implements OnModuleInit {
       await this.syncFromPlans(orgId, clientId);
       if (published) await this.announce(orgId, clientId, 'Tenés un plan alimenticio nuevo', 'Ya podés verlo en tu portal.', '/portal');
     });
+    // Los suplementos y medicamentos del checklist viven en el expediente (D153).
+    this.records.onMedicationsChanged((orgId, clientId) => this.syncFromPlans(orgId, clientId));
     this.routines.onActiveRoutineChanged(async (orgId, clientId, published) => {
       await this.syncFromPlans(orgId, clientId);
       if (published) await this.announce(orgId, clientId, 'Tenés una rutina nueva', 'Ya podés verla en tu portal.', '/portal/entrenamiento');
@@ -250,8 +255,10 @@ export class RemindersService implements OnModuleInit {
     const plan = await this.plans.activeFor(orgId, clientId);
     for (const m of plan?.meals ?? [])
       if (m.scheduledTime) items.push({ itemType: 'meal', refId: m.id, title: m.name, timeOfDay: m.scheduledTime, daysOfWeek: m.daysOfWeek });
-    for (const s of plan?.supplements ?? [])
-      if (s.scheduledTime) items.push({ itemType: 'supplement', refId: s.id, title: s.name, timeOfDay: s.scheduledTime, daysOfWeek: s.daysOfWeek });
+    const today = dateInZone(await this.timeZone(orgId));
+    for (const s of await this.records.scheduledMedications(orgId, clientId, today, today))
+      if (s.scheduledTime && s.isActive && (!s.endedOn || s.endedOn >= today))
+        items.push({ itemType: 'supplement', refId: s.id, title: s.name, timeOfDay: s.scheduledTime, daysOfWeek: s.daysOfWeek });
     const routine = await this.routines.activeFor(orgId, clientId);
     for (const s of routine?.sessions ?? [])
       if (s.scheduledTime && s.daysOfWeek > 0) items.push({ itemType: 'workout', refId: s.id, title: s.name, timeOfDay: s.scheduledTime, daysOfWeek: s.daysOfWeek });

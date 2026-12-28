@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, date, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, date, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { inet } from './types';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -64,6 +64,9 @@ export const clientMedications = pgTable(
     dose: text('dose'),
     frequency: text('frequency'),
     reason: text('reason'),
+    timingNote: text('timing_note'),
+    scheduledTime: time('scheduled_time'),
+    daysOfWeek: smallint('days_of_week'),
     startedOn: date('started_on'),
     endedOn: date('ended_on'),
     isActive: boolean('is_active').notNull().default(true),

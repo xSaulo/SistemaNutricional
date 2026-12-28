@@ -9,11 +9,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/auth/permissions';
 import { useLatestMeasurements } from '@/features/measurements/queries';
-import { useConditions } from '@/features/records/queries';
+import { useConditions, useMedications } from '@/features/records/queries';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { PlanEditor } from './plan-editor';
-import { PlanTargets, PlanView, WarningsAlert } from './plan-view';
+import { checklistMedications, PlanTargets, PlanView, WarningsAlert } from './plan-view';
 import { nutritionKeys, useMealPlan, useMealPlans, useTemplates } from './queries';
 import { Loading } from '@/components/loading';
 
@@ -34,6 +34,7 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
   const qc = useQueryClient();
   const plans = useMealPlans(clientId);
   const conditions = useConditions(clientId, can('records.read'));
+  const medications = useMedications(clientId, can('records.read'));
   const latest = useLatestMeasurements(clientId);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -215,7 +216,8 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
                 </div>
                 <WarningsAlert warnings={plan.warnings} />
                 <PlanTargets plan={plan} />
-                <PlanView plan={plan} />
+                {/* Una versión vieja muestra lo que tenía; la vigente y el borrador, lo de «Medicamentos y suplementos». */}
+                <PlanView plan={plan} supplements={plan.status === 'archived' ? undefined : checklistMedications(medications.data)} />
               </>
             )}
           </div>

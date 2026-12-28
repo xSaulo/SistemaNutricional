@@ -5,6 +5,8 @@ import {
   macroDistribution,
   type MealPlan,
   type MealPlanItem,
+  type MealPlanSupplement,
+  type Medication,
   type Nutrients,
   PLAN_TYPES,
   WEEKDAY_BITS,
@@ -101,8 +103,20 @@ export function PlanTargets({ plan }: { plan: MealPlan }) {
   );
 }
 
-/** El plan completo para leer o imprimir. */
-export function PlanView({ plan, showNutrients = true }: { plan: MealPlan; showNutrients?: boolean }) {
+type SupplementLine = Pick<MealPlanSupplement, 'id' | 'name' | 'dose' | 'timingNote' | 'scheduledTime' | 'daysOfWeek'>;
+
+/** Lo de «Medicamentos y suplementos» que va en el checklist: es lo que sale con el plan (D153). */
+export function checklistMedications(meds: readonly Medication[] | undefined): SupplementLine[] {
+  return (meds ?? []).filter((m): m is Medication & { daysOfWeek: number } => m.isActive && m.daysOfWeek != null);
+}
+
+/**
+ * El plan completo para leer o imprimir. En el plan de un cliente los
+ * suplementos vienen de «Medicamentos y suplementos» (`supplements`); sin ese
+ * dato se muestran los que guardaba el plan (plantillas y versiones viejas).
+ */
+export function PlanView({ plan, showNutrients = true, supplements }: { plan: MealPlan; showNutrients?: boolean; supplements?: readonly SupplementLine[] }) {
+  const lines = supplements ?? plan.supplements;
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">
@@ -147,11 +161,11 @@ export function PlanView({ plan, showNutrients = true }: { plan: MealPlan; showN
           </div>
         </section>
       ))}
-      {plan.supplements.length > 0 && (
+      {lines.length > 0 && (
         <section className="break-inside-avoid space-y-1">
-          <h3 className="border-b pb-1 font-semibold">Suplementos</h3>
+          <h3 className="border-b pb-1 font-semibold">{supplements ? 'Suplementos y medicamentos' : 'Suplementos'}</h3>
           <ul className="space-y-0.5 text-sm">
-            {plan.supplements.map((s) => (
+            {lines.map((s) => (
               <li key={s.id}>
                 <span className="font-medium">{s.name}</span>
                 {s.dose && `, ${s.dose}`}

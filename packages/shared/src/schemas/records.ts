@@ -197,6 +197,18 @@ export const medicationInputSchema = z.object({
   dose: optionalText(80),
   frequency: optionalText(80),
   reason: optionalText(200),
+  /** Cuándo tomarlo, como lo diría el profesional ("después de almorzar"). */
+  timingNote: optionalText(200),
+  /** Hora del recordatorio (HH:MM). */
+  scheduledTime: z
+    .string()
+    .trim()
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional()
+    .refine((v) => v == null || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), { error: 'Escribí la hora como 07:30.' }),
+  /** Días en que va en el checklist (bits de lunes a domingo); null = solo queda anotado (D153). */
+  daysOfWeek: z.number({ error: 'Elegí al menos un día.' }).int().min(1, { error: 'Elegí al menos un día.' }).max(127).nullable().optional(),
   startedOn: isoDate(),
   endedOn: isoDate(),
   isActive: z.boolean().optional(),
@@ -213,6 +225,10 @@ export interface Medication {
   dose: string | null;
   frequency: string | null;
   reason: string | null;
+  timingNote: string | null;
+  scheduledTime: string | null;
+  /** Días en que va en el checklist; null = solo queda anotado. */
+  daysOfWeek: number | null;
   startedOn: string | null;
   endedOn: string | null;
   isActive: boolean;

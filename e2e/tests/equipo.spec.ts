@@ -111,6 +111,21 @@ test.describe('Panel del equipo', () => {
     await expect(page.getByRole('heading', { name: 'Medicamentos y suplementos' })).toHaveCount(0);
     await page.goto(`/app/clientes/${created.body.id}?seccion=plan`);
     await expect(page.getByRole('heading', { name: 'Medicamentos y suplementos' })).toBeVisible();
+
+    // El suplemento lleva días y hora para el checklist; el editor del plan ya no tiene su propia lista (D153).
+    const meds = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Medicamentos y suplementos' }) });
+    await meds.getByRole('button', { name: 'Agregar' }).click();
+    const med = page.getByRole('dialog', { name: 'Nuevo medicamento o suplemento' });
+    await med.getByText('Suplemento', { exact: true }).click();
+    await med.getByLabel('Nombre *').fill('Creatina');
+    await med.getByText('Va en su checklist diario').click();
+    await med.getByLabel('Cuándo tomarlo').fill('Después de almorzar');
+    await med.getByRole('button', { name: 'Guardar' }).click();
+    await expect(med).toHaveCount(0);
+    await expect(meds.getByText('En el checklist')).toBeVisible();
+    await expect(meds.getByText('Después de almorzar')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Suplementos', exact: true })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
   });
 
   test('las secciones de la ficha van por categoría y se abren desde su menú', async ({ page, isMobile }) => {

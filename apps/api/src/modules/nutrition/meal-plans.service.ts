@@ -551,7 +551,12 @@ export class MealPlansService {
       .from(mealPlans)
       .where(and(eq(mealPlans.organizationId, actor.orgId), eq(mealPlans.clientId, clientId)));
     const title = input.title ?? from?.title ?? 'Plan alimenticio';
-    const content = from ? contentOf(from, title) : null;
+    let content = from ? contentOf(from, title) : null;
+    // Los suplementos de la plantilla o de la versión anterior van a «Medicamentos y suplementos» (D153).
+    if (content?.supplements.length) {
+      await this.records.adoptPlanSupplements(actor.orgId, clientId, content.supplements, actor.userId);
+      content = { ...content, supplements: [] };
+    }
     const [row] = await this.db
       .tx()
       .insert(mealPlans)
@@ -573,6 +578,10 @@ export class MealPlansService {
   async saveForClient(actor: Actor, clientId: string, id: string, content: MealPlanContent): Promise<MealPlan> {
     const row = await this.clientPlanRow(actor, clientId, id, { writable: true });
     if (row.status !== 'draft') throw conflict('Este plan ya se publicó y no se cambia. Creá una versión nueva para corregirlo.');
+    if (content.supplements.length) {
+      await this.records.adoptPlanSupplements(actor.orgId, clientId, content.supplements, actor.userId);
+      content = { ...content, supplements: [] };
+    }
     await this.writeContent(actor.orgId, id, content);
     const [updated] = await this.db
       .tx()
