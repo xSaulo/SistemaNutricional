@@ -14,7 +14,7 @@ let data: Record<DemoRole, Store> = { owner: {}, nutritionist: {}, trainer: {}, 
 const ROLE_KEY = 'sn-demo-role';
 let role: DemoRole | null = null;
 const overlay = new Map<string, unknown>();
-/** Clientes creados en esta visita (D153): sus listas empiezan vacías. */
+/** Clientes creados en esta visita (D154): sus listas empiezan vacías. */
 const freshClients = new Set<string>();
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
@@ -104,7 +104,7 @@ function respond(entry: Entry): Response {
 const newId = () => crypto.randomUUID?.() ?? `${Date.now().toString(16)}-0000-4000-8000-000000000000`;
 
 /**
- * Espacios libres del equipo (D153) que no se grabaron: salen del horario
+ * Espacios libres del equipo (D154) que no se grabaron: salen del horario
  * grabado de esa persona (o de cualquiera), sin citas ocupadas.
  */
 function demoTeamSlots(path: string): Response {
@@ -134,7 +134,7 @@ function demoTeamSlots(path: string): Response {
   return json({ timezone: tz, durationMin, slots: slots.map((s) => ({ startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() })) });
 }
 
-/** Cerrar y agendar (D153): arma el cliente, la cita y la solicitud convertida, y deja la ficha nueva a mano. */
+/** Cerrar y agendar (D154): arma el cliente, la cita y la solicitud convertida, y deja la ficha nueva a mano. */
 function demoConvertLead(path: string, body: Record<string, unknown>): Response {
   const leadId = path.split('/')[2] ?? '';
   const lists = ['new', 'contacted', 'discarded', 'all'].flatMap((st) => ((lookup(`GET /leads?status=${st}`)?.j as { items?: Record<string, unknown>[] })?.items ?? []));

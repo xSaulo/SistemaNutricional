@@ -34,7 +34,7 @@ import { useConvertLead, useTeamSlots } from './queries';
 const SPECIALTY_LABELS: Record<string, string> = { nutrition: 'Nutrición', training: 'Entrenamiento' };
 
 /**
- * Cerrar con un interesado (D153): la negociación ya se dio y va a tener cita.
+ * Cerrar con un interesado (D154): la negociación ya se dio y va a tener cita.
  * En una sola hoja se revisan sus datos, se elige con quién, el día y la hora
  * libres del horario de esa persona (D146) y se confirma. El cliente queda
  * como prospecto hasta su primera consulta y la cita, confirmada. Sin permiso

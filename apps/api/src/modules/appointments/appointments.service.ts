@@ -703,7 +703,7 @@ export class AppointmentsService {
   }
 
   /**
-   * Espacios libres para el equipo (D153): mismo horario y horas ocupadas que
+   * Espacios libres para el equipo (D154): mismo horario y horas ocupadas que
    * en el portal, sin la anticipación mínima del cliente (solo lo que no pasó).
    */
   async teamSlots(actor: Actor, query: SlotsQuery): Promise<SlotList> {

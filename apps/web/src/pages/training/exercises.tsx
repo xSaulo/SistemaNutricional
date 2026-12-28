@@ -28,10 +28,11 @@ import { trainingKeys, useExercise, useExerciseSearch, useMuscleGroups } from '@
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
-import { ArrowLeft, Dumbbell, ImageIcon, PlayCircle, Search } from 'lucide-react';
+import { Dumbbell, ImageIcon, PlayCircle, Search } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { Loading } from '@/components/loading';
 import { DataPanel, PanelFooter, PanelToolbar, SearchField } from '@/components/data-panel';
+import { BackButton } from '@/components/back-button';
 
 export function muscleLine(e: Pick<Exercise, 'primaryMuscleGroup' | 'secondaryMuscleGroups'>): string {
   return [e.primaryMuscleGroup?.name, ...e.secondaryMuscleGroups.map((m) => m.name)].filter(Boolean).join(', ');
@@ -212,10 +213,7 @@ function ExerciseDetail({
   });
 
   const back = (
-    <button type="button" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline" onClick={onBack}>
-      <ArrowLeft className="size-4" aria-hidden />
-      Ejercicios
-    </button>
+    <BackButton onClick={onBack} where="a Ejercicios" />
   );
   if (exercise.isPending) return <Loading />;
   if (exercise.error) {

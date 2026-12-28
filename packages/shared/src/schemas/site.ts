@@ -186,7 +186,7 @@ export type LeadStatusInput = z.infer<typeof leadStatusSchema>;
 
 /**
  * Pasar la solicitud a cliente. El correo y el teléfono, si no vienen, son los
- * de la solicitud. Con `appointment` es el cierre (D153): el cliente queda
+ * de la solicitud. Con `appointment` es el cierre (D154): el cliente queda
  * activo y con su primera cita confirmada, todo en un solo paso.
  */
 export const leadConvertSchema = z.object({

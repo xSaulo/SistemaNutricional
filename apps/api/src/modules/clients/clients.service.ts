@@ -542,7 +542,7 @@ export class ClientsService {
   }
 
   /**
-   * Un prospecto pasa a activo con su primera consulta (D153). Quien llama ya
+   * Un prospecto pasa a activo con su primera consulta (D154). Quien llama ya
    * verificó que puede escribir en el expediente.
    */
   async activateProspect(actor: Actor, clientId: string): Promise<void> {

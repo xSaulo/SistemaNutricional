@@ -57,7 +57,7 @@ export class AppointmentsController {
     return this.appointments.requests(actor);
   }
 
-  /** Espacios libres de alguien del equipo, para agendar desde Interesados (D153). */
+  /** Espacios libres de alguien del equipo, para agendar desde Interesados (D154). */
   @Get('slots')
   slots(@CurrentActor() actor: Actor, @Query(new ZodBody(slotsQuerySchema)) query: SlotsQuery): Promise<SlotList> {
     return this.appointments.teamSlots(actor, query);

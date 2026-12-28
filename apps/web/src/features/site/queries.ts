@@ -76,7 +76,7 @@ export function useConvertLead() {
   });
 }
 
-/** Espacios libres de alguien del equipo para agendar al cerrar con un interesado (D153). */
+/** Espacios libres de alguien del equipo para agendar al cerrar con un interesado (D154). */
 export function useTeamSlots(q: { membershipId: string; serviceId: string; from: string; to: string } | null) {
   return useQuery({
     queryKey: ['appointments', 'slots', q],

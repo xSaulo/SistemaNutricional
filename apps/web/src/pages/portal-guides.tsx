@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { GuideBody } from '@/features/learning/guide-body';
 import { usePortalGuide, usePortalGuides } from '@/features/learning/queries';
 import { Loading } from '@/components/loading';
+import { BackButton } from '@/components/back-button';
 
 /** Guías en el portal: cómo pesar alimentos, medir porciones y el agua del día. */
 export function PortalGuidesPage() {
@@ -51,9 +52,7 @@ export function PortalGuidePage() {
   const guide = usePortalGuide(id);
   return (
     <div className="space-y-4">
-      <Link to="/portal/guias" className="text-sm text-primary hover:underline">
-        ← Guías
-      </Link>
+      <BackButton to="/portal/guias" where="a Guías" />
       {guide.isPending ? (
         <Loading />
       ) : guide.error ? (

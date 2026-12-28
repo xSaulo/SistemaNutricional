@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { api, DEMO, expectNoHorizontalOverflow, login, uniq } from './helpers';
 
-/** Cerrar y agendar (D153): el interesado pasa a cliente con su primera cita en un solo paso. */
+/** Cerrar y agendar (D154): el interesado pasa a cliente con su primera cita en un solo paso. */
 test.describe('Interesados', () => {
   test('la dueña cierra con un interesado: queda prospecto con su cita confirmada y sin acceso al portal', async ({ page }) => {
     await login(page, DEMO.owner, /\/app/);

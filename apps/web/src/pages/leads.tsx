@@ -112,7 +112,7 @@ export function LeadsPage() {
   const [status, setStatus] = useState<LeadStatus | 'all'>('new');
   const list = useLeads(status);
   const can = useCan();
-  // Para cerrar y agendar (D153): con quién se puede agendar y sus servicios.
+  // Para cerrar y agendar (D154): con quién se puede agendar y sus servicios.
   const agenda = useAgendaOptions(can('appointments.manage'));
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
 

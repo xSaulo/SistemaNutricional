@@ -7,7 +7,7 @@ import { dayOf, formatDay, formatTime } from './format';
 
 /**
  * Calendario del mes con los espacios libres de una persona y las horas del
- * día elegido, para que el equipo agende (D153). Mismo aspecto que «Pedir una
+ * día elegido, para que el equipo agende (D154). Mismo aspecto que «Pedir una
  * cita» del portal (D148), pero sin pasos propios: quien lo usa decide qué
  * pasa al elegir la hora.
  */

@@ -331,7 +331,7 @@ export class SiteService {
   /**
    * Crea el cliente con los datos de la solicitud y deja la solicitud ligada a
    * él, como prospecto (pasa a activo con su primera consulta). Con cita
-   * (D153) es el cierre: quien atiende la cita queda como su profesional
+   * (D154) es el cierre: quien atiende la cita queda como su profesional
    * principal si quien cierra ve a todos los clientes, y la cita queda
    * confirmada. Todo va en la misma transacción: si la hora ya no está libre,
    * no se crea nada.
