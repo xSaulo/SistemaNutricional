@@ -60,6 +60,8 @@ Secciones de la ficha por categoría (D151), pedidas por Saul el 28 dic: Resumen
 
 Botón «Volver» (D153), pedido por Saul el 28 dic: flecha a la izquierda y la palabra «Volver», igual en todas las pantallas (`components/back-button.tsx`). Toda pantalla nueva con vuelta atrás usa `BackButton`.
 
+Plan alimenticio en tabla y «Editar versión» (D155), pedido por Saul el 28 dic: el plan se ve como tabla horizontal (una fila por tiempo de comida con su ícono, hora, días e intercambios, y sus opciones lado a lado con cada alimento, su medida, gramos y kcal), con el resumen del día arriba; el PDF sale en hoja A4 horizontal. «Editar versión» abre la versión siguiente del plan vigente en el editor y «Publicar» la deja vigente; la anterior pasa al historial. La medida se escribe ya multiplicada («2 tazas», no «1 × 1 taza», `portion-text.ts`), las líneas iguales se juntan al mostrarlas y el editor suma la cantidad si se agrega un alimento que ya está en la opción.
+
 Demo sin servidor (D149), pedida por Saul el 27 dic para mostrar y vender el sistema desde el teléfono: la web real con respuestas grabadas, ver «Cómo está armado».
 
 Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.

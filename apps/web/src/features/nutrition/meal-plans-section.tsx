@@ -1,5 +1,6 @@
 import { FOOD_ALERT_KINDS, type MealPlan, type MealPlanContent, type MealPlanSummary, PLAN_STATUS_LABELS } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Apple, Copy, PencilLine, Plus, Printer, Send } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
@@ -11,9 +12,10 @@ import { useCan } from '@/features/auth/permissions';
 import { useLatestMeasurements } from '@/features/measurements/queries';
 import { useConditions } from '@/features/records/queries';
 import { api } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { PlanEditor } from './plan-editor';
-import { PlanTargets, PlanView, WarningsAlert } from './plan-view';
+import { PlanView, WarningsAlert } from './plan-view';
 import { nutritionKeys, useMealPlan, useMealPlans, useTemplates } from './queries';
 import { Loading } from '@/components/loading';
 
@@ -86,7 +88,18 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
   });
   const error = create.error ?? action.error ?? toTemplate.error;
 
+  /** Editar la versión vigente: abre el borrador que ya salió de ella o crea uno nuevo con su contenido. */
+  const editVersion = (p: MealPlanSummary) => {
+    setNotice(null);
+    const pending = drafts.find((d) => d.basedOnPlanId === p.id);
+    if (pending) {
+      setSelected(pending.id);
+      setEditing(pending.id);
+    } else create.mutate(p.id);
+  };
+
   if (editing && shown.data && shown.data.id === editing) {
+    const base = list.find((p) => p.id === shown.data.basedOnPlanId && p.status === 'active');
     return (
       <PlanEditor
         key={editing}
@@ -94,29 +107,44 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
         kind="client"
         alertCodes={alertCodes}
         referenceKcal={tdee}
+        baseVersion={base?.version ?? null}
         onSave={async (content: MealPlanContent) => {
           const plan = await api<MealPlan>(`/clients/${clientId}/meal-plans/${editing}`, { method: 'PUT', body: content });
           await refresh(plan);
           return plan;
         }}
+        onPublish={
+          editable
+            ? async () => {
+                const plan = await api<MealPlan>(`/clients/${clientId}/meal-plans/${editing}/publish`, { method: 'POST' });
+                await refresh(plan);
+                setEditing(null);
+                setSelected(plan.id);
+                setNotice(`Versión ${plan.version} publicada. Es la que ve el cliente desde hoy${base ? `; la versión ${base.version} quedó en el historial` : ''}.`);
+              }
+            : undefined
+        }
         onClose={() => setEditing(null)}
       />
     );
   }
 
   const plan = shown.data;
+  const pendingDraft = plan?.status === 'active' ? drafts.find((d) => d.basedOnPlanId === plan.id) : undefined;
+  const versions = [...drafts, ...(active ? [active] : []), ...history];
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Plan alimenticio</h2>
         {editable && !creating && (
           <Button
+            variant="outline"
             onClick={() => {
               setNotice(null);
               setCreating(true);
             }}
           >
-            Nuevo plan
+            <Plus className="size-4" aria-hidden /> Nuevo plan
           </Button>
         )}
       </div>
@@ -133,35 +161,38 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
       )}
 
       {list.length > 0 && (
-        <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
-          <nav aria-label="Planes del cliente" className="space-y-4">
-            <PlanList title="Vigente" items={active ? [active] : []} current={shownId} onSelect={setSelected} empty="Ninguno publicado." />
-            {drafts.length > 0 && <PlanList title="Borradores" items={drafts} current={shownId} onSelect={setSelected} />}
-            {history.length > 0 && <PlanList title="Historial" items={history} current={shownId} onSelect={setSelected} />}
-          </nav>
+        <div className="space-y-4">
+          <VersionStrip items={versions} current={shownId} onSelect={setSelected} />
 
-          <div className="min-w-0 space-y-4">
-            {shown.isPending && shownId && <p className="text-muted-foreground">Cargando el plan…</p>}
-            {shown.error && <Alert>{shown.error.message}</Alert>}
-            {plan && (
-              <>
+          {shown.isPending && shownId && <Loading />}
+          {shown.error && <Alert>{shown.error.message}</Alert>}
+          {plan && (
+            <div className="animate-enter space-y-4">
+              <div className="rounded-2xl border bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-lg font-semibold">
-                      {plan.title} <span className="text-sm font-normal text-muted-foreground">· versión {plan.version}</span>
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      <Badge tone={statusTone(plan.status)} className="mr-2">
-                        {PLAN_STATUS_LABELS[plan.status]}
-                      </Badge>
-                      {period(plan)}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary" aria-hidden>
+                      <Apple className="size-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-lg leading-tight font-semibold">{plan.title}</h3>
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                        <Badge tone={statusTone(plan.status)}>{PLAN_STATUS_LABELS[plan.status]}</Badge>
+                        <span>Versión {plan.version}</span>
+                        {period(plan) && <span>{period(plan)}</span>}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {editable && plan.status === 'active' && (
+                      <Button disabled={create.isPending} onClick={() => editVersion(plan)}>
+                        <PencilLine className="size-4" aria-hidden /> {create.isPending ? 'Abriendo…' : 'Editar versión'}
+                      </Button>
+                    )}
                     {editable && plan.status === 'draft' && (
                       <>
                         <Button variant="outline" onClick={() => setEditing(plan.id)}>
-                          Editar
+                          <PencilLine className="size-4" aria-hidden /> Editar
                         </Button>
                         <Button
                           disabled={action.isPending}
@@ -172,17 +203,17 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
                             if (window.confirm(msg)) action.mutate({ id: plan.id, kind: 'publish' });
                           }}
                         >
-                          Publicar
+                          <Send className="size-4" aria-hidden /> Publicar
                         </Button>
                       </>
                     )}
-                    {editable && plan.status !== 'draft' && (
+                    {editable && plan.status === 'archived' && (
                       <Button variant="outline" disabled={create.isPending} onClick={() => create.mutate(plan.id)}>
-                        Nueva versión
+                        <Copy className="size-4" aria-hidden /> Nueva versión desde esta
                       </Button>
                     )}
                     <Link to={printPlanPath(clientId, plan.id)} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline' })}>
-                      Imprimir o PDF
+                      <Printer className="size-4" aria-hidden /> Imprimir o PDF
                     </Link>
                     {can('nutrition.plans.write') && (
                       <Button
@@ -213,55 +244,68 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
                     )}
                   </div>
                 </div>
-                <WarningsAlert warnings={plan.warnings} />
-                <PlanTargets plan={plan} />
-                <PlanView plan={plan} />
-              </>
-            )}
-          </div>
+                {editable && plan.status === 'active' && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {pendingDraft
+                      ? `Tenés cambios sin publicar en la versión ${pendingDraft.version}. «Editar versión» los abre de nuevo.`
+                      : 'Al editar se arma la versión siguiente con este contenido. El cliente sigue viendo esta hasta que publiqués los cambios, y esta queda en el historial.'}
+                  </p>
+                )}
+              </div>
+              <WarningsAlert warnings={plan.warnings} />
+              <PlanView plan={plan} />
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-function PlanList({
-  title,
-  items,
-  current,
-  onSelect,
-  empty,
-}: {
-  title: string;
-  items: MealPlanSummary[];
-  current: string | null;
-  onSelect: (id: string) => void;
-  empty?: string;
-}) {
+const STATUS_DOT: Record<MealPlanSummary['status'], string> = {
+  active: 'bg-primary',
+  draft: 'bg-warning-soft-foreground',
+  archived: 'bg-muted-foreground/50',
+};
+
+/** Las versiones del plan en una fila: borradores, la vigente y el historial. */
+function VersionStrip({ items, current, onSelect }: { items: MealPlanSummary[]; current: string | null; onSelect: (id: string) => void }) {
   return (
-    <div>
-      <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</p>
-      {items.length === 0 && empty && <p className="text-sm text-muted-foreground">{empty}</p>}
-      <ul className="space-y-1">
-        {items.map((p) => (
-          <li key={p.id}>
-            <button
-              type="button"
-              aria-current={current === p.id ? 'true' : undefined}
-              onClick={() => onSelect(p.id)}
-              className={`w-full rounded-2xl px-3 py-2.5 text-left text-sm transition-colors ${current === p.id ? 'bg-secondary font-semibold text-secondary-foreground' : 'hover:bg-muted'}`}
-            >
-              <span className="block truncate">{p.title}</span>
-              <span className="block text-xs text-muted-foreground">
-                Versión {p.version}
-                {p.status === 'archived' && p.validTo ? ` · hasta ${formatDate(p.validTo)}` : ''}
-                {p.status === 'draft' ? ` · creado ${formatDate(p.createdAt)}` : ''}
+    <nav aria-label="Versiones del plan" className="board-scroll -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      {items.map((p) => {
+        const on = current === p.id;
+        const when =
+          p.status === 'active'
+            ? p.validFrom
+              ? `Desde ${formatDate(p.validFrom)}`
+              : 'Vigente'
+            : p.status === 'draft'
+              ? 'Sin publicar'
+              : p.validTo
+                ? `Hasta ${formatDate(p.validTo)}`
+                : 'Archivado';
+        return (
+          <button
+            key={p.id}
+            type="button"
+            aria-current={on ? 'true' : undefined}
+            onClick={() => onSelect(p.id)}
+            className={cn(
+              'flex shrink-0 items-center gap-2.5 rounded-2xl border px-3 py-2 text-left text-sm transition-colors',
+              on ? 'border-primary bg-secondary text-secondary-foreground' : 'bg-card hover:border-primary/40',
+            )}
+          >
+            <span className={cn('size-2.5 rounded-full', STATUS_DOT[p.status])} aria-hidden />
+            <span>
+              <span className="block font-semibold">
+                Versión {p.version} · {PLAN_STATUS_LABELS[p.status]}
               </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+              <span className="block text-xs text-muted-foreground">{when}</span>
+            </span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 

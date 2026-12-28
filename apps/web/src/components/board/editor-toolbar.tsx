@@ -14,6 +14,7 @@ export function EditorToolbar({
   message,
   onSave,
   onClose,
+  extra,
 }: {
   title: string;
   subtitle?: ReactNode;
@@ -22,6 +23,8 @@ export function EditorToolbar({
   message: { tone: 'info' | 'error'; text: string } | null;
   onSave: () => void;
   onClose: () => void;
+  /** Otro botón junto a Guardar, como «Publicar». */
+  extra?: ReactNode;
 }) {
   return (
     <div className="sticky top-0 z-30 -mx-1 space-y-2 bg-background/85 px-1 pt-1 pb-3 backdrop-blur-md">
@@ -46,13 +49,14 @@ export function EditorToolbar({
             )}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={onClose}>
             Cerrar
           </Button>
-          <Button onClick={onSave} disabled={saving}>
+          <Button variant={extra ? 'outline' : 'default'} onClick={onSave} disabled={saving}>
             {saving ? 'Guardando…' : 'Guardar'}
           </Button>
+          {extra}
         </div>
       </div>
       {message?.tone === 'error' && <Alert tone="error">{message.text}</Alert>}
