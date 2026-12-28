@@ -10,3 +10,5 @@ coverage/
 apps/api/storage/
 e2e/results/
 e2e/report/
+apps/web/dist-demo/
+demo/_probe.mjs
