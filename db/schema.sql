@@ -578,6 +578,7 @@ CREATE TABLE client_medications (
 );
 COMMENT ON TABLE client_medications IS 'Fase 1. Medicamentos y suplementos del cliente. Con days_of_week van en su checklist diario y sus recordatorios (D153).';
 CREATE INDEX client_medications_client_idx ON client_medications (organization_id, client_id) WHERE is_active;
+CREATE INDEX client_medications_checklist_idx ON client_medications (organization_id, client_id) WHERE days_of_week IS NOT NULL;
 
 CREATE TABLE custom_field_definitions (
   organization_id  uuid NOT NULL REFERENCES organizations(id),
