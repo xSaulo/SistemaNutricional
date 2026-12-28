@@ -1,3 +1,5 @@
+import { addDaysIso, type AgendaOptions, availableSlots, type Availability, bookingDuration, buildOnboarding, scheduleWindows } from '@sn/shared';
+
 /**
  * Demo sin servidor: responde a /api/... con lo que la API real respondió al
  * grabar cada pantalla con cada rol (demo/record.mjs). Lo que se escribe
@@ -12,6 +14,8 @@ let data: Record<DemoRole, Store> = { owner: {}, nutritionist: {}, trainer: {}, 
 const ROLE_KEY = 'sn-demo-role';
 let role: DemoRole | null = null;
 const overlay = new Map<string, unknown>();
+/** Clientes creados en esta visita (D153): sus listas empiezan vacías. */
+const freshClients = new Set<string>();
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 export function demoRole(): DemoRole | null {
@@ -21,6 +25,7 @@ export function demoRole(): DemoRole | null {
 export function setDemoRole(next: DemoRole | null) {
   role = next;
   overlay.clear();
+  freshClients.clear();
   try {
     if (next) sessionStorage.setItem(ROLE_KEY, next);
     else sessionStorage.removeItem(ROLE_KEY);
@@ -98,6 +103,112 @@ function respond(entry: Entry): Response {
 
 const newId = () => crypto.randomUUID?.() ?? `${Date.now().toString(16)}-0000-4000-8000-000000000000`;
 
+/**
+ * Espacios libres del equipo (D153) que no se grabaron: salen del horario
+ * grabado de esa persona (o de cualquiera), sin citas ocupadas.
+ */
+function demoTeamSlots(path: string): Response {
+  const q = new URLSearchParams(path.split('?')[1] ?? '');
+  const membershipId = q.get('membershipId') ?? '';
+  const options = lookup('GET /appointments/options')?.j as AgendaOptions | undefined;
+  const avail = lookup(`GET /appointments/availability/${membershipId}`)?.j as Availability | undefined;
+  const tz = options?.timezone ?? 'America/Costa_Rica';
+  const pro = options?.professionals.find((p) => p.membershipId === membershipId);
+  const service = options?.services.find((s) => s.id === q.get('serviceId'));
+  const durationMin = bookingDuration(avail?.appointmentMinutes ?? pro?.appointmentMinutes, service?.durationMin);
+  const windows = avail?.windows.length
+    ? avail.windows
+    : [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, startTime: '08:00', endTime: '17:00', slotMinutes: 60 }));
+  const from = q.get('from') ?? '';
+  const slots = availableSlots({
+    windows: scheduleWindows({ windows, appointmentMinutes: durationMin, lunch: avail?.lunch ?? { startTime: '12:00', endTime: '13:00' } }),
+    busy: [],
+    from,
+    to: q.get('to') ?? addDaysIso(from, 30),
+    durationMin,
+    timeZone: tz,
+    now: new Date(),
+    minNoticeHours: 0,
+    maxDaysAhead: 30,
+  });
+  return json({ timezone: tz, durationMin, slots: slots.map((s) => ({ startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() })) });
+}
+
+/** Cerrar y agendar (D153): arma el cliente, la cita y la solicitud convertida, y deja la ficha nueva a mano. */
+function demoConvertLead(path: string, body: Record<string, unknown>): Response {
+  const leadId = path.split('/')[2] ?? '';
+  const lists = ['new', 'contacted', 'discarded', 'all'].flatMap((st) => ((lookup(`GET /leads?status=${st}`)?.j as { items?: Record<string, unknown>[] })?.items ?? []));
+  const lead = lists.find((l) => l.id === leadId) ?? {};
+  const store = data[role ?? 'owner'];
+  const sampleKey = Object.keys(store).find((k) => /^GET \/clients\/[0-9a-f-]{36}$/i.test(k) && store[k]?.s === 200);
+  const sample = sampleKey ? (store[sampleKey]?.j as Record<string, unknown>) : undefined;
+  const clientId = newId();
+  const now = new Date().toISOString();
+  const client = {
+    ...(sample ?? {}),
+    id: clientId,
+    code: '00042',
+    firstName: body.firstName,
+    lastName: body.lastName,
+    email: body.email ?? lead.email ?? null,
+    phone: body.phone ?? lead.phone ?? null,
+    status: 'prospect',
+    hasPortalAccess: false,
+    birthDate: null,
+    city: null,
+    occupation: null,
+    tags: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+  overlay.set(`/clients/${clientId}`, client);
+  freshClients.add(clientId);
+  const appt = body.appointment as Record<string, unknown> | null | undefined;
+  const options = lookup('GET /appointments/options')?.j as AgendaOptions | undefined;
+  let appointment: unknown = null;
+  if (appt) {
+    const pro = options?.professionals.find((p) => p.membershipId === appt.membershipId);
+    const service = options?.services.find((s) => s.id === appt.serviceId);
+    const minutes = bookingDuration(pro?.appointmentMinutes, service?.durationMin);
+    appointment = {
+      id: newId(),
+      clientId,
+      clientName: `${body.firstName} ${body.lastName}`,
+      membershipId: appt.membershipId,
+      professionalName: pro?.name ?? 'Tu equipo',
+      serviceId: appt.serviceId ?? null,
+      serviceName: service?.name ?? null,
+      startsAt: appt.startsAt,
+      endsAt: new Date(Date.parse(String(appt.startsAt)) + minutes * 60_000).toISOString(),
+      status: 'confirmed',
+      mode: appt.mode ?? 'in_person',
+      location: appt.location ?? null,
+      meetingUrl: appt.meetingUrl ?? null,
+      notes: appt.notes ?? null,
+      cancelledReason: null,
+      requestedByClient: false,
+      createdAt: now,
+    };
+  }
+  const a = appointment as { startsAt: string } | null;
+  overlay.set(
+    `/clients/${clientId}/onboarding`,
+    buildOnboarding({
+      consents: { granted: 0, required: 2 },
+      intake: { hasGoals: false, hasActivity: false, started: false },
+      consultations: { count: 0, lastAt: null },
+      measurements: { count: 0, lastAt: null },
+      mealPlan: 'none',
+      routine: 'none',
+      portal: { access: false, hasEmail: !!client.email },
+      questionnaire: { active: false },
+      appointment: a ? { startsAt: a.startsAt, status: 'confirmed' } : null,
+    }),
+  );
+  if (appointment) overlay.set(`/clients/${clientId}/appointments`, { upcoming: [appointment], items: [], nextCursor: null });
+  return json({ lead: { ...lead, status: 'converted', convertedClientId: clientId }, client, appointment });
+}
+
 async function handle(path: string, method: string, body: unknown): Promise<Response> {
   const key = `${method} ${path}`;
   const pathOnly = path.split('?')[0] ?? path;
@@ -112,6 +223,14 @@ async function handle(path: string, method: string, body: unknown): Promise<Resp
         .map((id) => lookup(`GET ${pathOnly}/${id}`, true)?.j)
         .filter(Boolean);
       return json({ items, nextCursor: null });
+    }
+    if (pathOnly === '/appointments/slots' && !lookup(key, true)) return demoTeamSlots(path);
+    const fresh = /^\/clients\/([0-9a-f-]{36})\//i.exec(pathOnly)?.[1];
+    if (fresh && freshClients.has(fresh)) {
+      // Un cliente recién creado no tiene nada todavía: la forma de otro cliente, vacía.
+      const like = lookup(key)?.j;
+      if (Array.isArray(like)) return json([]);
+      if (like && typeof like === 'object' && 'items' in like) return json({ ...(like as object), items: [], nextCursor: null });
     }
     if (!lookup(key, true)) console.warn('[demo] sin grabar', key);
     const hit = lookup(key);
@@ -135,6 +254,7 @@ async function handle(path: string, method: string, body: unknown): Promise<Resp
     return me ? respond(me) : notFound();
   }
   if (method === 'DELETE') return new Response(null, { status: 204 });
+  if (method === 'POST' && /^\/leads\/[^/]+\/convert$/.test(pathOnly)) return demoConvertLead(pathOnly, (body ?? {}) as Record<string, unknown>);
   // Escrituras: se responde con lo grabado de esa misma ruta, con lo enviado encima.
   const current = overlay.get(pathOnly) ?? lookup(`GET ${pathOnly}`)?.j;
   const sent = body && typeof body === 'object' && !(body instanceof Blob) ? (body as Record<string, unknown>) : {};
