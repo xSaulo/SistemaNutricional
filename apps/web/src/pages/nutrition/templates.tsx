@@ -11,7 +11,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useCan } from '@/features/auth/permissions';
 import { PlanEditor } from '@/features/nutrition/plan-editor';
-import { PlanTargets, PlanView } from '@/features/nutrition/plan-view';
+import { PlanView } from '@/features/nutrition/plan-view';
 import { nutritionKeys, useTemplate, useTemplates } from '@/features/nutrition/queries';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/format';
@@ -184,7 +184,6 @@ export function TemplatesPage() {
                 </Card>
               ) : (
                 <>
-                  <PlanTargets plan={t} />
                   <PlanView plan={t} />
                 </>
               )}
