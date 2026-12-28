@@ -30,7 +30,7 @@ import {
   Users,
   Wheat,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
 import { celebrate } from '@/components/form/celebrate';
@@ -89,6 +89,8 @@ export function ConditionsSection({ clientId, editable }: { clientId: string; ed
   const qc = useQueryClient();
   const list = useConditions(clientId);
   const [editing, setEditing] = useState<Condition | 'new' | null>(null);
+  // Al agregar, «Guardar y agregar otra» vuelve a abrir la hoja en blanco.
+  const [round, setRound] = useState({ added: 0, n: 0 });
   const toggle = useMutation({
     mutationFn: (c: Condition) =>
       api<Condition>(`/clients/${clientId}/conditions/${c.id}`, {
@@ -117,7 +119,18 @@ export function ConditionsSection({ clientId, editable }: { clientId: string; ed
       <CardContent className="space-y-4">
         {list.error && <Alert>{list.error.message}</Alert>}
         {toggle.error && <Alert>{toggle.error.message}</Alert>}
-        {editing && <ConditionForm clientId={clientId} condition={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />}
+        {editing && (
+          <ConditionForm
+            key={round.n}
+            clientId={clientId}
+            condition={editing === 'new' ? undefined : editing}
+            another={editing === 'new' ? { added: round.added, onAnother: () => setRound((r) => ({ added: r.added + 1, n: r.n + 1 })) } : undefined}
+            onDone={() => {
+              setEditing(null);
+              setRound((r) => ({ added: 0, n: r.n + 1 }));
+            }}
+          />
+        )}
         {list.data?.length === 0 && (
           <EmptyState
             icon={ShieldCheck}
@@ -178,8 +191,25 @@ export function ConditionsSection({ clientId, editable }: { clientId: string; ed
   );
 }
 
-function ConditionForm({ clientId, condition, onDone }: { clientId: string; condition?: Condition; onDone: () => void }) {
+/**
+ * Hoja de una condición. Con `another` (al agregar) tiene «Guardar y agregar
+ * otra»; con `chained` viene de terminar los hábitos y se puede saltar (D147).
+ */
+export function ConditionForm({
+  clientId,
+  condition,
+  onDone,
+  another,
+  chained,
+}: {
+  clientId: string;
+  condition?: Condition;
+  onDone: () => void;
+  another?: { added: number; onAnother: () => void };
+  chained?: boolean;
+}) {
   const qc = useQueryClient();
+  const again = useRef(false);
   const [values, setValues] = useState({
     kind: (condition?.kind ?? 'food_allergy') as ConditionKind,
     name: condition?.name ?? '',
@@ -208,7 +238,8 @@ function ConditionForm({ clientId, condition, onDone }: { clientId: string; cond
         title: condition ? 'Condición actualizada' : 'Condición agregada',
         description: FOOD_ALERT_KINDS.includes(saved.kind) ? 'Se avisará al armar sus planes alimenticios.' : undefined,
       });
-      onDone();
+      if (again.current && another) another.onAnother();
+      else onDone();
     },
   });
   const all = { ...fieldErrorsOf(save.error), ...errors };
@@ -221,6 +252,7 @@ function ConditionForm({ clientId, condition, onDone }: { clientId: string; cond
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    again.current = ((e.nativeEvent as SubmitEvent).submitter as HTMLElement | null)?.dataset.another !== undefined;
     const parsed = conditionInputSchema.safeParse({
       ...values,
       severity: values.severity || null,
@@ -238,9 +270,27 @@ function ConditionForm({ clientId, condition, onDone }: { clientId: string; cond
       onSubmit={submit}
       icon={look.icon}
       tone={look.tone}
-      eyebrow="Expediente"
-      title={condition ? 'Editar condición' : 'Nueva condición'}
-      description={foodKind ? 'Las alergias, intolerancias y restricciones se avisan al armar los planes.' : 'Enfermedades, antecedentes, lesiones y cirugías.'}
+      eyebrow={chained ? 'Expediente · sigue' : 'Expediente'}
+      title={condition ? 'Editar condición' : chained ? 'Condiciones y antecedentes' : 'Nueva condición'}
+      description={
+        another && another.added > 0
+          ? `${another.added === 1 ? 'Una agregada' : `${another.added} agregadas`}. ¿Tiene alguna más?`
+          : chained
+            ? '¿Tiene alergias, enfermedades, antecedentes, lesiones o cirugías? Si no, podés saltar este paso.'
+            : foodKind
+              ? 'Las alergias, intolerancias y restricciones se avisan al armar los planes.'
+              : 'Enfermedades, antecedentes, lesiones y cirugías.'
+      }
+      cancelLabel={chained || (another && another.added > 0) ? (another && another.added > 0 ? 'Terminar' : 'Saltar') : undefined}
+      altSubmit={
+        another && (
+          <Button type="submit" variant="outline" data-save data-another disabled={save.isPending} className="order-1">
+            <Plus className="size-4" aria-hidden />
+            <span className="sm:hidden">Otra</span>
+            <span className="hidden sm:inline">Guardar y agregar otra</span>
+          </Button>
+        )
+      }
       progress={filledShare([values.name, values.severity, familyHistory ? values.relationship : values.code, values.onsetDate, values.details])}
       pending={save.isPending}
       error={save.error?.message}
@@ -436,7 +486,7 @@ function MedicationForm({ clientId, medication, onDone }: { clientId: string; me
       onSubmit={submit}
       icon={look.icon}
       tone={look.tone}
-      eyebrow="Expediente"
+      eyebrow="Plan alimenticio"
       title={medication ? `Editar ${MEDICATION_KIND_LABELS[values.kind].toLowerCase()}` : 'Nuevo medicamento o suplemento'}
       progress={filledShare([values.name, values.dose, values.frequency, values.reason, values.startedOn])}
       pending={save.isPending}
