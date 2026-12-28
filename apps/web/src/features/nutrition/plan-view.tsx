@@ -105,7 +105,7 @@ export function PlanTargets({ plan }: { plan: MealPlan }) {
 
 type SupplementLine = Pick<MealPlanSupplement, 'id' | 'name' | 'dose' | 'timingNote' | 'scheduledTime' | 'daysOfWeek'>;
 
-/** Lo de «Medicamentos y suplementos» que va en el checklist: es lo que sale con el plan (D153). */
+/** Lo de «Medicamentos y suplementos» que va en el checklist: es lo que sale con el plan (D155). */
 export function checklistMedications(meds: readonly Medication[] | undefined): SupplementLine[] {
   return (meds ?? []).filter((m): m is Medication & { daysOfWeek: number } => m.isActive && m.daysOfWeek != null);
 }

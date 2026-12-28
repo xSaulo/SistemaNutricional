@@ -576,7 +576,7 @@ CREATE TABLE client_medications (
   PRIMARY KEY (organization_id, id),
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
 );
-COMMENT ON TABLE client_medications IS 'Fase 1. Medicamentos y suplementos del cliente. Con days_of_week van en su checklist diario y sus recordatorios (D153).';
+COMMENT ON TABLE client_medications IS 'Fase 1. Medicamentos y suplementos del cliente. Con days_of_week van en su checklist diario y sus recordatorios (D155).';
 CREATE INDEX client_medications_client_idx ON client_medications (organization_id, client_id) WHERE is_active;
 CREATE INDEX client_medications_checklist_idx ON client_medications (organization_id, client_id) WHERE days_of_week IS NOT NULL;
 
@@ -924,7 +924,7 @@ CREATE TABLE meal_plan_supplements (
   PRIMARY KEY (organization_id, id),
   FOREIGN KEY (organization_id, meal_plan_id) REFERENCES meal_plans(organization_id, id) ON DELETE CASCADE
 );
-COMMENT ON TABLE meal_plan_supplements IS 'Fase 1. Suplementos de las plantillas. En los planes de un cliente ya no se usan: van en client_medications (D153).';
+COMMENT ON TABLE meal_plan_supplements IS 'Fase 1. Suplementos de las plantillas. En los planes de un cliente ya no se usan: van en client_medications (D155).';
 CREATE INDEX meal_plan_supplements_plan_idx ON meal_plan_supplements (organization_id, meal_plan_id);
 
 -- #############################################################################

@@ -1,17 +1,17 @@
 import { APPOINTMENT_LENGTHS, BOOKING_NOTICE_OPTIONS, type AvailabilityWindow, dayBlocks, type LunchBreak, WEEKDAY_LABELS } from '@sn/shared';
 import { Coffee, Copy, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
 import { Loading } from '@/components/loading';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useAgendaOptions, useAvailability, useSaveAvailability } from '@/features/appointments/queries';
 import { fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { BackButton } from '@/components/back-button';
 
 interface Draft {
   windows: AvailabilityWindow[];
@@ -365,14 +365,10 @@ export function AvailabilityPage() {
 
   return (
     <div className="space-y-6">
+      <BackButton to="/app/agenda" where="a la agenda" />
       <PageHeader
         title="Horario de atención"
         description="Tu horario, tu almuerzo y cuánto dura cada cita. Con eso tus clientes ven en el portal los espacios libres. Vos siempre podés agendar fuera de este horario."
-        actions={
-          <Link to="/app/agenda" className={buttonVariants({ variant: 'outline' })}>
-            Volver a la agenda
-          </Link>
-        }
       />
       {opts.professionals.length > 1 && (
         <Select aria-label="Horario de" className="w-auto" value={selected ?? ''} onChange={(e) => setWho(e.target.value)}>

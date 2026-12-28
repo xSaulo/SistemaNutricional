@@ -41,12 +41,15 @@ describe('Sitio público y solicitudes de contacto', () => {
   let serviceId: string;
   let hiddenServiceId: string;
   let leadId: string;
+  let nutriId: string;
 
   beforeAll(async () => {
     app = await createTestApp();
     slug = uniq('sitio');
     owner = await newOrganization(app, slug);
-    nutri = (await inviteAndAccept(app, owner, slug, 'nutritionist', `nutri-${slug}@prueba.test`)).b;
+    const n = await inviteAndAccept(app, owner, slug, 'nutritionist', `nutri-${slug}@prueba.test`);
+    nutri = n.b;
+    nutriId = n.membershipId;
     assistant = (await inviteAndAccept(app, owner, slug, 'assistant', `asist-${slug}@prueba.test`)).b;
     other = await newOrganization(app, uniq('sitio-otra'));
     visitor = browser(app, slug);
@@ -190,6 +193,70 @@ describe('Sitio público y solicitudes de contacto', () => {
     expect(await site.purgeStale(later)).toBeGreaterThanOrEqual(1);
     const all = await owner.get('/leads?status=all');
     expect(all.body.items.map((l: { fullName: string }) => l.fullName)).toEqual(['Ana María Pérez Solís']);
+  });
+
+  it('cerrar y agendar: cliente prospecto con su cita confirmada, sin acceso al portal; pasa a activo con su primera consulta', async () => {
+    const [org] = (await db(app).asSystem((tx) => tx.execute<{ id: string }>(sql`SELECT id FROM organizations WHERE slug = ${slug}`))).rows;
+    const newLead = async (fullName: string, email: string) =>
+      (
+        await db(app).asSystem(
+          (tx) =>
+            tx.execute<{ id: string }>(sql`
+              INSERT INTO leads (organization_id, full_name, email, phone, service_id, source, status, consent_contact)
+              VALUES (${org!.id}, ${fullName}, ${email}, '8888-2222', ${serviceId}, 'public_site', 'new', true) RETURNING id`),
+          { orgId: org!.id },
+        )
+      ).rows[0]!.id;
+    const week = [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, startTime: '08:00', endTime: '17:00' }));
+    expect((await nutri.put(`/appointments/availability/${nutriId}`, { windows: week, appointmentMinutes: 60 })).status).toBe(200);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const to = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+    const ownerId = (await owner.get('/appointments/options')).body.ownMembershipId as string;
+    expect((await nutri.get(`/appointments/slots?membershipId=${ownerId}&from=${today}&to=${to}`)).status).toBe(403);
+    const slots = await assistant.get(`/appointments/slots?membershipId=${nutriId}&serviceId=${serviceId}&from=${today}&to=${to}`);
+    expect(slots.status, JSON.stringify(slots.body)).toBe(200);
+    expect(slots.body.durationMin).toBe(60);
+    expect(slots.body.slots.length).toBeGreaterThan(0);
+    const slot = slots.body.slots[2] as { startsAt: string; endsAt: string };
+
+    const carlos = await newLead('Carlos Jiménez Rojas', 'carlos@prueba.test');
+    const closed = await assistant.post(`/leads/${carlos}/convert`, {
+      firstName: 'Carlos',
+      lastName: 'Jiménez Rojas',
+      phone: '8888-3333',
+      appointment: { membershipId: nutriId, serviceId, startsAt: slot.startsAt, mode: 'in_person', notes: 'Traer exámenes' },
+    });
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+    const clientId = closed.body.client.id as string;
+    expect(closed.body.client).toMatchObject({ status: 'prospect', email: 'carlos@prueba.test', phone: '8888-3333', primaryMembershipId: nutriId, hasPortalAccess: false });
+    expect(closed.body.appointment).toMatchObject({ clientId, membershipId: nutriId, status: 'confirmed', startsAt: slot.startsAt, endsAt: slot.endsAt });
+    expect(closed.body.lead).toMatchObject({ status: 'converted', convertedClientId: clientId });
+    // Ese espacio ya no se ofrece.
+    const after = await assistant.get(`/appointments/slots?membershipId=${nutriId}&serviceId=${serviceId}&from=${today}&to=${to}`);
+    expect(after.body.slots.map((s: { startsAt: string }) => s.startsAt)).not.toContain(slot.startsAt);
+    // La cita cuenta en el arranque; el portal sigue pendiente hasta que se le dé acceso a mano.
+    const steps = Object.fromEntries(((await nutri.get(`/clients/${clientId}/onboarding`)).body.steps as { key: string; state: string }[]).map((s) => [s.key, s.state]));
+    expect(steps).toMatchObject({ appointment: 'done', portal: 'todo' });
+
+    // Si la hora ya no está libre, no se crea nada.
+    const sofia = await newLead('Sofía Vargas', 'sofia@prueba.test');
+    const clash = await assistant.post(`/leads/${sofia}/convert`, {
+      firstName: 'Sofía',
+      lastName: 'Vargas',
+      appointment: { membershipId: nutriId, startsAt: slot.startsAt },
+    });
+    expect(clash.status).toBe(409);
+    expect((await assistant.get('/leads?status=new')).body.items.map((l: { id: string }) => l.id)).toContain(sofia);
+    expect((await assistant.get('/clients?q=sofia&status=all')).body.items).toHaveLength(0);
+
+    // La nutricionista solo agenda en su propia agenda.
+    const own = await nutri.post(`/leads/${sofia}/convert`, { firstName: 'Sofía', lastName: 'Vargas', appointment: { membershipId: ownerId, startsAt: slot.startsAt } });
+    expect(own.status).toBe(403);
+
+    // Con la primera consulta pasa a activo.
+    expect((await nutri.post(`/clients/${clientId}/consultations`, { consultationType: 'initial', occurredAt: new Date().toISOString(), reason: 'Primera consulta' })).status).toBe(201);
+    expect((await nutri.get(`/clients/${clientId}`)).body.status).toBe('active');
   });
 
   it('despublicar oculta el sitio', async () => {

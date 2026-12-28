@@ -575,7 +575,7 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
         reordenan y pasan de un tiempo a otro arrastrando su agarradera; con el teclado: espacio para tomar, flechas para mover y espacio para soltar.
       </p>
 
-      {/* En el plan de un cliente los suplementos van en «Medicamentos y suplementos» (D153). */}
+      {/* En el plan de un cliente los suplementos van en «Medicamentos y suplementos» (D155). */}
       {kind === 'template' && (
         <SupplementsEditor items={draft.supplements} errors={errors} onChange={(supplements) => update((d) => ({ ...d, supplements }))} />
       )}

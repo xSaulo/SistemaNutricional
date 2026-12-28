@@ -382,7 +382,7 @@ export class RecordsService {
   /**
    * Los suplementos que traía un plan (de una plantilla o una versión vieja)
    * pasan a «Medicamentos y suplementos»: los que no estén anotados se agregan
-   * y a los que ya estén sin días se les ponen (D153). Uso interno.
+   * y a los que ya estén sin días se les ponen (D155). Uso interno.
    */
   async adoptPlanSupplements(orgId: string, clientId: string, supplements: readonly MealPlanSupplementInput[], userId: string | null): Promise<void> {
     if (!supplements.length) return;

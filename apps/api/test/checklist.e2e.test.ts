@@ -237,7 +237,7 @@ describe('Checklist diario y adherencia', () => {
     expect(y.body.plan).toMatchObject({ id: planId, version: 1 });
     expect(y.body.summary.mealsDone, JSON.stringify(y.body)).toBe(1);
   });
-  it('los medicamentos y suplementos con días van en el checklist; sin días solo quedan anotados (D153)', async () => {
+  it('los medicamentos y suplementos con días van en el checklist; sin días solo quedan anotados (D155)', async () => {
     // El suplemento del plan quedó en «Medicamentos y suplementos».
     const meds = (await nutri.get(`/clients/${ana.id}/medications`)).body as { id: string; name: string; daysOfWeek: number | null }[];
     expect(meds.map((m) => [m.name, m.daysOfWeek])).toEqual([['Vitamina D', 127]]);

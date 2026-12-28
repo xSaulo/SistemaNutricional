@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { appointmentCreateSchema } from './appointments';
+import { clientCreateSchema } from './clients';
 
 /**
  * Sitio público y solicitudes de contacto (D120 a D123). Cada organización
@@ -182,9 +184,17 @@ export const leadStatusSchema = z.object({
 });
 export type LeadStatusInput = z.infer<typeof leadStatusSchema>;
 
+/**
+ * Pasar la solicitud a cliente. El correo y el teléfono, si no vienen, son los
+ * de la solicitud. Con `appointment` es el cierre (D154): el cliente queda
+ * activo y con su primera cita confirmada, todo en un solo paso.
+ */
 export const leadConvertSchema = z.object({
-  firstName: z.string({ error: 'Escribí el nombre.' }).trim().min(1, { error: 'Escribí el nombre.' }).max(80),
-  lastName: z.string({ error: 'Escribí los apellidos.' }).trim().min(1, { error: 'Escribí los apellidos.' }).max(80),
+  firstName: clientCreateSchema.shape.firstName,
+  lastName: clientCreateSchema.shape.lastName,
+  email: clientCreateSchema.shape.email,
+  phone: clientCreateSchema.shape.phone,
+  appointment: appointmentCreateSchema.omit({ clientId: true }).nullish(),
 });
 export type LeadConvertInput = z.infer<typeof leadConvertSchema>;
 

@@ -13,6 +13,7 @@ import { MfaCodeForm, MfaEnrollForm, RecoveryCodes } from '@/features/account/mf
 import { homeFor, SESSION_KEY, useSession } from '@/features/auth/session';
 import { AuthLayout } from '@/layouts/auth-layout';
 import { api, ApiError } from '@/lib/api';
+import { BackButton } from '@/components/back-button';
 
 /** Un reto vencido se arregla volviendo a la contraseña. */
 const expired = (err: unknown) => err instanceof ApiError && err.code === 'invalid_token';
@@ -93,9 +94,7 @@ interface StepProps {
 
 function BackLink({ onBack }: { onBack: () => void }) {
   return (
-    <button type="button" className="text-sm text-primary hover:underline" onClick={onBack}>
-      Volver al correo y la contraseña
-    </button>
+    <BackButton onClick={onBack} where="al correo y la contraseña" />
   );
 }
 

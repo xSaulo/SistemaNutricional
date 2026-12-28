@@ -460,7 +460,7 @@ function MedicationForm({ clientId, medication, onDone }: { clientId: string; me
     endedOn: medication?.endedOn ?? '',
     notes: medication?.notes ?? '',
   });
-  // Con días, va en su checklist diario y sus recordatorios (D153).
+  // Con días, va en su checklist diario y sus recordatorios (D155).
   const [days, setDays] = useState<number | null>(medication ? medication.daysOfWeek : null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({

@@ -108,7 +108,7 @@ export class RemindersService implements OnModuleInit {
       await this.syncFromPlans(orgId, clientId);
       if (published) await this.announce(orgId, clientId, 'Tenés un plan alimenticio nuevo', 'Ya podés verlo en tu portal.', '/portal');
     });
-    // Los suplementos y medicamentos del checklist viven en el expediente (D153).
+    // Los suplementos y medicamentos del checklist viven en el expediente (D155).
     this.records.onMedicationsChanged((orgId, clientId) => this.syncFromPlans(orgId, clientId));
     this.routines.onActiveRoutineChanged(async (orgId, clientId, published) => {
       await this.syncFromPlans(orgId, clientId);

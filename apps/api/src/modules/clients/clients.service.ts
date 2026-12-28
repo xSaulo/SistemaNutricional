@@ -541,6 +541,18 @@ export class ClientsService {
     return this.toDetail(await this.getRow(actor, clientId), await this.careTeam(actor.orgId, clientId));
   }
 
+  /**
+   * Un prospecto pasa a activo con su primera consulta (D154). Quien llama ya
+   * verificó que puede escribir en el expediente.
+   */
+  async activateProspect(actor: Actor, clientId: string): Promise<void> {
+    await this.db
+      .tx()
+      .update(clients)
+      .set({ status: 'active', updatedBy: actor.userId })
+      .where(and(eq(clients.organizationId, actor.orgId), eq(clients.id, clientId), eq(clients.status, 'prospect')));
+  }
+
   /** Archivar: nunca se borra. Deja de contar para el límite y pierde el acceso al portal. */
   async archive(actor: Actor, clientId: string): Promise<ClientDetail> {
     const row = await this.getRow(actor, clientId);

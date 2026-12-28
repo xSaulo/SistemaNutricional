@@ -2,13 +2,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { type ForgotPasswordInput, forgotPasswordSchema } from '@sn/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthLayout } from '@/layouts/auth-layout';
 import { api } from '@/lib/api';
+import { BackButton } from '@/components/back-button';
 
 export function ForgotPasswordPage() {
   const form = useForm<ForgotPasswordInput>({ resolver: zodResolver(forgotPasswordSchema), defaultValues: { email: '' } });
@@ -22,9 +22,7 @@ export function ForgotPasswordPage() {
         <div className="space-y-4">
           <Alert tone="info">{request.data.message}</Alert>
           <p className="text-sm text-muted-foreground">El enlace vence en una hora. Si no llega, revisá la carpeta de correo no deseado.</p>
-          <Link to="/ingresar" className="text-sm text-primary hover:underline">
-            Volver a ingresar
-          </Link>
+          <BackButton to="/ingresar" where="a ingresar" />
         </div>
       </AuthLayout>
     );
@@ -40,9 +38,7 @@ export function ForgotPasswordPage() {
         <Button type="submit" className="w-full" disabled={request.isPending}>
           {request.isPending ? 'Enviando…' : 'Enviar enlace'}
         </Button>
-        <Link to="/ingresar" className="block text-center text-sm text-primary hover:underline">
-          Volver a ingresar
-        </Link>
+        <BackButton to="/ingresar" where="a ingresar" />
       </form>
     </AuthLayout>
   );

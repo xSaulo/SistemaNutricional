@@ -1,5 +1,5 @@
 -- =============================================================================
--- Suplementos en un solo lugar (D153)
+-- Suplementos en un solo lugar (D155)
 --
 -- El 28 dic Saul pidió dejar solo «Medicamentos y suplementos»: el plan
 -- alimenticio tenía su propia lista de suplementos y quedaba repetida. Desde
@@ -21,9 +21,9 @@ ALTER TABLE client_medications
 
 CREATE INDEX client_medications_checklist_idx ON client_medications (organization_id, client_id) WHERE days_of_week IS NOT NULL;
 
-COMMENT ON TABLE client_medications IS 'Fase 1. Medicamentos y suplementos del cliente. Con days_of_week van en su checklist diario y sus recordatorios (D153).';
+COMMENT ON TABLE client_medications IS 'Fase 1. Medicamentos y suplementos del cliente. Con days_of_week van en su checklist diario y sus recordatorios (D155).';
 COMMENT ON COLUMN client_medications.days_of_week IS 'Días en que va en el checklist (bits de lunes a domingo). NULL = solo anotado.';
-COMMENT ON TABLE meal_plan_supplements IS 'Fase 1. Suplementos de las plantillas. En los planes de un cliente ya no se usan: van en client_medications (D153).';
+COMMENT ON TABLE meal_plan_supplements IS 'Fase 1. Suplementos de las plantillas. En los planes de un cliente ya no se usan: van en client_medications (D155).';
 
 CREATE TEMP TABLE plan_supp AS
 SELECT s.organization_id, s.id AS supplement_id, p.client_id, lower(btrim(s.name)) AS key,

@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
+  Appointment,
   clientCreateSchema,
   ClientDetail,
   ERROR_CODES,
@@ -327,9 +328,22 @@ export class SiteService {
     return (await this.toLeads(actor.orgId, [updated!]))[0]!;
   }
 
-  /** Crea el cliente como prospecto con los datos de la solicitud y deja la solicitud ligada a él. */
-  async convert(actor: Actor, id: string, input: LeadConvertInput): Promise<{ lead: Lead; client: ClientDetail }> {
+  /**
+   * Crea el cliente con los datos de la solicitud y deja la solicitud ligada a
+   * él, como prospecto (pasa a activo con su primera consulta). Con cita
+   * (D154) es el cierre: quien atiende la cita queda como su profesional
+   * principal si quien cierra ve a todos los clientes, y la cita queda
+   * confirmada. Todo va en la misma transacción: si la hora ya no está libre,
+   * no se crea nada.
+   */
+  async convert(
+    actor: Actor,
+    id: string,
+    input: LeadConvertInput,
+  ): Promise<{ lead: Lead; client: ClientDetail; appointment: Appointment | null }> {
     if (!actor.permissions.has('clients.write')) throw ApiError.forbidden('Necesitás permiso para crear clientes.');
+    const booking = input.appointment ?? null;
+    if (booking && !actor.permissions.has('appointments.manage')) throw ApiError.forbidden('Necesitás permiso para agendar citas.');
     const row = await this.lockLead(actor.orgId, id);
     if (row.status === 'converted') {
       throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Esta solicitud ya es un cliente.');
@@ -339,19 +353,21 @@ export class SiteService {
       clientCreateSchema.parse({
         firstName: input.firstName,
         lastName: input.lastName,
-        email: row.email,
-        phone: row.phone,
+        email: input.email !== undefined ? input.email : row.email,
+        phone: input.phone !== undefined ? input.phone : row.phone,
         status: 'prospect',
+        primaryMembershipId: booking?.membershipId,
       }),
       { source: 'public_site' },
     );
+    const appointment = booking ? await this.appointments.create(actor, { ...booking, clientId: client.id }) : null;
     const [updated] = await this.db
       .tx()
       .update(leads)
       .set({ status: 'converted', convertedClientId: client.id, handledBy: actor.userId })
       .where(and(eq(leads.organizationId, actor.orgId), eq(leads.id, id)))
       .returning();
-    return { lead: (await this.toLeads(actor.orgId, [updated!]))[0]!, client };
+    return { lead: (await this.toLeads(actor.orgId, [updated!]))[0]!, client, appointment };
   }
 
   // ---------------------------------------------------------------------------

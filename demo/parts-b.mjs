@@ -224,7 +224,7 @@ async function loadPlans() {
     const active = plans.find((p) => p.status === 'active');
     const routines = await api(OWNER, 'GET', `/clients/${client}/routines`);
     const routine = routines.find((p) => p.status === 'active');
-    // Los suplementos del checklist viven en «Medicamentos y suplementos» (D153).
+    // Los suplementos del checklist viven en «Medicamentos y suplementos» (D155).
     const medications = await api(OWNER, 'GET', `/clients/${client}/medications`);
     out[key] = {
       supplements: medications.filter((m) => m.isActive && m.daysOfWeek != null),

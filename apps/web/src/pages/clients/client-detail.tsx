@@ -1,6 +1,6 @@
 import { type CareTeamMember, type ClientDetail, type ClientUpdateInput, CLIENT_STATUS_LABELS, maskNationalId } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/page-header';
@@ -39,6 +39,7 @@ import { Loading } from '@/components/loading';
 import { OnboardingGuide, OnboardingStrip } from '@/features/onboarding/onboarding-guide';
 import { useClientOnboarding } from '@/features/onboarding/queries';
 import { ONBOARDING_STEPS } from '@sn/shared';
+import { BackButton } from '@/components/back-button';
 
 function age(birthDate: string | null): string | null {
   if (!birthDate) return null;
@@ -102,9 +103,7 @@ export function ClientDetailPage() {
     return (
       <div className="space-y-4">
         <Alert>{client.error.message}</Alert>
-        <Link to="/app/clientes" className="text-primary hover:underline">
-          Volver a clientes
-        </Link>
+        <BackButton to="/app/clientes" where="a Clientes" />
       </div>
     );
   }
@@ -185,10 +184,7 @@ export function ClientDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/app/clientes" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft aria-hidden className="size-4" />
-        Volver a Clientes
-      </Link>
+      <BackButton to="/app/clientes" where="a Clientes" />
       <section className="rounded-xl border bg-card p-5 shadow-[0_1px_2px_rgb(16_24_40/0.04)] sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <Initials name={`${c.firstName} ${c.lastName}`} className="size-16 text-2xl ring-4 ring-secondary sm:size-20 sm:text-3xl" />
