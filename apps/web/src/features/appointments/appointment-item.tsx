@@ -1,6 +1,7 @@
-import { type Appointment, APPOINTMENT_MODE_LABELS, APPOINTMENT_STATUS_LABELS, type AppointmentAction } from '@sn/shared';
+import { type Appointment, APPOINTMENT_MODE_LABELS, APPOINTMENT_STATUS_LABELS, type AppointmentAction, type ConsultationLink, dateInZone } from '@sn/shared';
+import { Stethoscope } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,9 @@ const STATUS_TONE: Record<Appointment['status'], 'neutral' | 'primary' | 'accent
 export function StatusBadge({ status }: { status: Appointment['status'] }) {
   return <Badge tone={STATUS_TONE[status]}>{APPOINTMENT_STATUS_LABELS[status]}</Badge>;
 }
+
+/** Dónde se inicia o se sigue la consulta de una cita (D157): la pestaña Consultas de la ficha. */
+export const consultationUrl = (a: Pick<Appointment, 'id' | 'clientId'>) => `/app/clientes/${a.clientId}?seccion=consultas&cita=${a.id}`;
 
 /** Dónde es la cita: presencial con lugar o en línea con enlace. */
 export function AppointmentPlace({ a }: { a: Appointment }) {
@@ -45,6 +49,7 @@ export function AppointmentItem({
   manageable,
   onEdit,
   withDate = false,
+  consultation,
 }: {
   a: Appointment;
   timeZone: string;
@@ -52,12 +57,24 @@ export function AppointmentItem({
   manageable: boolean;
   onEdit?: (a: Appointment) => void;
   withDate?: boolean;
+  /**
+   * Consulta desde la cita (D157): `undefined` = no se ofrece (sin permiso);
+   * `null` = la cita no tiene consulta todavía.
+   */
+  consultation?: ConsultationLink | null;
 }) {
+  const navigate = useNavigate();
   const status = useAppointmentStatus();
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const started = new Date(a.startsAt).getTime() <= Date.now();
   const open = a.status === 'requested' || a.status === 'confirmed';
+  const now = new Date();
+  const inProgress = open && started && new Date(a.endsAt).getTime() > now.getTime();
+  const today = dateInZone(timeZone, new Date(a.startsAt)) === dateInZone(timeZone, now);
+  // La consulta del día se inicia desde la cita: hoy o ya empezada (D157).
+  const canStart = consultation === null && open && (today || started);
+  const canContinue = !!consultation && !consultation.closedAt;
   const act = (action: AppointmentAction, r: string | null = null) => status.mutate({ id: a.id, body: { action, reason: r } }, { onSuccess: () => setCancelling(false) });
 
   return (
@@ -85,12 +102,26 @@ export function AppointmentItem({
           {a.notes && <p className="text-sm">{a.notes}</p>}
           {a.cancelledReason && <p className="text-sm text-muted-foreground">Motivo: {a.cancelledReason}</p>}
         </div>
-        <StatusBadge status={a.status} />
+        <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+          {inProgress && <Badge tone="success">Ahora</Badge>}
+          <StatusBadge status={a.status} />
+        </div>
       </div>
       {manageable && (
         <div className="flex flex-wrap gap-2 sm:pl-35">
+          {(canStart || canContinue) && (
+            <Button size="sm" onClick={() => navigate(consultationUrl(a))}>
+              <Stethoscope aria-hidden className="size-4" />
+              {canStart ? 'Iniciar consulta' : 'Continuar consulta'}
+            </Button>
+          )}
+          {consultation?.closedAt && (
+            <Button size="sm" variant="outline" onClick={() => navigate(consultationUrl(a))}>
+              Ver consulta
+            </Button>
+          )}
           {a.status === 'requested' && !started && (
-            <Button size="sm" disabled={status.isPending} onClick={() => act('confirm')}>
+            <Button size="sm" variant={canStart ? 'outline' : 'default'} disabled={status.isPending} onClick={() => act('confirm')}>
               Confirmar
             </Button>
           )}
@@ -104,7 +135,7 @@ export function AppointmentItem({
               {a.status === 'requested' ? 'Rechazar' : 'Cancelar'}
             </Button>
           )}
-          {(a.status === 'confirmed' || a.status === 'completed' || a.status === 'no_show') && started && (
+          {(a.status === 'confirmed' || a.status === 'completed' || a.status === 'no_show') && started && !consultation && (
             <>
               {a.status !== 'completed' && (
                 <Button size="sm" variant="outline" disabled={status.isPending} onClick={() => act('complete')}>

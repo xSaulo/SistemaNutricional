@@ -1,4 +1,16 @@
-import type { ClientConsentState, ClientDocument, Condition, ConsentDocument, Consultation, CustomFieldDefinition, Intake, Medication, Page } from '@sn/shared';
+import type {
+  ClientConsentState,
+  ClientDocument,
+  Condition,
+  ConsentDocument,
+  Consultation,
+  ConsultationLink,
+  ConsultationRecord,
+  CustomFieldDefinition,
+  Intake,
+  Medication,
+  Page,
+} from '@sn/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -7,6 +19,8 @@ export const recordKeys = {
   conditions: (clientId: string) => ['client', clientId, 'conditions'] as const,
   medications: (clientId: string) => ['client', clientId, 'medications'] as const,
   consultations: (clientId: string) => ['client', clientId, 'consultations'] as const,
+  consultationRecord: (clientId: string, id: string) => ['client', clientId, 'consultations', id, 'record'] as const,
+  consultationLinks: ['consultation-links'] as const,
   documents: (clientId: string) => ['client', clientId, 'documents'] as const,
   consents: (clientId: string) => ['client', clientId, 'consents'] as const,
   consentDocuments: ['consent-documents'] as const,
@@ -35,9 +49,10 @@ export function useMedications(clientId: string, enabled = true) {
   });
 }
 
-export function useConsultations(clientId: string) {
+export function useConsultations(clientId: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: recordKeys.consultations(clientId),
+    enabled,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       api<Page<Consultation>>(`/clients/${clientId}/consultations?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
@@ -76,5 +91,25 @@ export function useCustomFieldsFor(entity: 'client_intake' | 'consultation' | 'm
     queryKey: ['custom-fields', entity],
     queryFn: () => api<CustomFieldDefinition[]>(`/custom-fields?entity=${entity}`),
     staleTime: 60_000,
+  });
+}
+
+/** Consultas ligadas a esas citas (D157): para «Iniciar» o «Continuar consulta». */
+export function useConsultationLinks(appointmentIds: readonly string[], enabled = true) {
+  const ids = [...new Set(appointmentIds)].sort().slice(0, 100);
+  return useQuery({
+    queryKey: [...recordKeys.consultationLinks, ids],
+    queryFn: () => api<ConsultationLink[]>(`/consultations/by-appointment?appointmentIds=${ids.join(',')}`),
+    enabled: enabled && ids.length > 0,
+    select: (rows) => new Map(rows.map((r) => [r.appointmentId, r])),
+  });
+}
+
+/** Registro y bitácora de una consulta (D157). */
+export function useConsultationRecord(clientId: string, id: string, enabled = true) {
+  return useQuery({
+    queryKey: recordKeys.consultationRecord(clientId, id),
+    queryFn: () => api<ConsultationRecord>(`/clients/${clientId}/consultations/${id}/record`),
+    enabled,
   });
 }

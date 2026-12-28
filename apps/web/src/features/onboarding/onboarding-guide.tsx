@@ -1,5 +1,5 @@
 import { type ClientOnboarding, ONBOARDING_STEPS, type OnboardingState, type OnboardingStep } from '@sn/shared';
-import { ArrowRight, Check, ChevronDown, PartyPopper } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Flag, PartyPopper } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -14,6 +14,8 @@ export type GuideActions = {
   invite?: { run: () => void; pending: boolean };
   /** Abrir la edición del cliente (para agregarle correo). */
   edit?: () => void;
+  /** Hay una consulta en curso: al completar los pasos se finaliza desde aquí (D157). */
+  finish?: { run: () => void; pending: boolean };
 };
 
 const COLUMNS: OnboardingState[] = ['todo', 'doing', 'done'];
@@ -49,8 +51,12 @@ export function OnboardingGuide({ onboarding, firstName, actions }: { onboarding
             <StepTrack states={required.map((s) => s.state)} className="max-w-md" />
           </div>
         </div>
-        {nextStep && <NextCard step={nextStep} actions={actions} complete={complete} />}
-        {!nextStep && complete && (
+        {complete && actions.finish ? (
+          <FinishCard finish={actions.finish} />
+        ) : (
+          nextStep && <NextCard step={nextStep} actions={actions} complete={complete} />
+        )}
+        {!nextStep && complete && !actions.finish && (
           <div className="flex items-center gap-3 rounded-xl bg-accent-soft p-4 text-accent-soft-foreground lg:w-80">
             <PartyPopper aria-hidden className="size-8 shrink-0" />
             <p className="text-sm font-medium">Todo listo, incluso lo opcional. Ahora toca darle seguimiento.</p>
@@ -98,6 +104,28 @@ export function OnboardingGuide({ onboarding, firstName, actions }: { onboarding
         </div>
       )}
     </section>
+  );
+}
+
+/** Los pasos están listos y la consulta sigue abierta: finalizarla deja su registro (D157). */
+function FinishCard({ finish }: { finish: NonNullable<GuideActions['finish']> }) {
+  return (
+    <div className="animate-pop relative rounded-2xl border border-primary/30 bg-card p-4 shadow-sm ring-4 ring-secondary lg:w-96">
+      <span className="absolute -top-2.5 left-4 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">Último paso</span>
+      <div className="flex items-start gap-3 pt-1">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-soft-foreground">
+          <PartyPopper aria-hidden className="size-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold leading-tight">Finalizar la consulta</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Los pasos están listos. Al finalizarla queda su registro con todo lo que se hizo.</p>
+        </div>
+      </div>
+      <Button className="mt-3 w-full" disabled={finish.pending} onClick={finish.run}>
+        <Flag aria-hidden className="size-4" />
+        {finish.pending ? 'Finalizando…' : 'Finalizar consulta'}
+      </Button>
+    </div>
   );
 }
 

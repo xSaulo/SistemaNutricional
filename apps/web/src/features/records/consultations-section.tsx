@@ -1,7 +1,8 @@
-import { type Consultation, consultationInputSchema, type ConsultationType, CONSULTATION_TYPES, sentence, validateCustomFields } from '@sn/shared';
+import { type Appointment, type Consultation, consultationInputSchema, type ConsultationType, CONSULTATION_TYPES, sentence, validateCustomFields } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, ClipboardCheck, ListChecks, type LucideIcon, MessageSquareText, Plus, RefreshCw, Sparkles, Stethoscope } from 'lucide-react';
-import { useState } from 'react';
+import { CalendarClock, ClipboardCheck, Flag, ListChecks, type LucideIcon, MessageSquareText, Plus, RefreshCw, Sparkles, Stethoscope } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { EmptyState } from '@/components/empty-state';
 import { FormField } from '@/components/form-field';
 import { celebrate } from '@/components/form/celebrate';
@@ -18,7 +19,9 @@ import { api, fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, fromLocalInput, toLocalInput } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
-import { recordKeys, useConsultations, useCustomFieldsFor } from './queries';
+import { recordKeys, useConsultationLinks, useConsultations, useCustomFieldsFor } from './queries';
+import { ConsultationRecordView, useFinishConsultation } from './consultation-live';
+import { useClientAppointments } from '@/features/appointments/queries';
 import { Loading } from '@/components/loading';
 
 const TYPE_LOOK: Record<ConsultationType, { icon: LucideIcon; tone: string }> = {
@@ -31,28 +34,86 @@ const TYPE_LOOK: Record<ConsultationType, { icon: LucideIcon; tone: string }> = 
 /** Historial de consultas, de la más reciente a la más antigua. */
 export function ConsultationsSection({ clientId, editable }: { clientId: string; editable: boolean }) {
   const list = useConsultations(clientId);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<{ appointment?: Appointment } | null>(null);
+  const [focus, setFocus] = useState<{ id: string; edit: boolean } | null>(null);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+
+  // Desde la cita (D157): ?cita=<id> abre su consulta, o una nueva ya llena con la cita.
+  const [params, setParams] = useSearchParams();
+  const cita = params.get('cita');
+  const consulta = params.get('consulta');
+  useEffect(() => {
+    if (!consulta) return;
+    setFocus({ id: consulta, edit: false });
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete('consulta');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [consulta, setParams]);
+  const appointments = useClientAppointments(clientId);
+  const links = useConsultationLinks(cita ? [cita] : [], !!cita);
+  // Cada cita se atiende una vez, aunque el parámetro tarde en irse de la dirección.
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!cita || handled.current === cita || !list.isSuccess || !links.isSuccess || !appointments.isSuccess) return;
+    handled.current = cita;
+    const drop = () =>
+      setParams(
+        (p) => {
+          const next = new URLSearchParams(p);
+          next.delete('cita');
+          return next;
+        },
+        { replace: true },
+      );
+    const link = links.data.get(cita);
+    if (link) {
+      setFocus({ id: link.consultationId, edit: editable && !link.closedAt });
+    } else if (editable) {
+      const appointment = appointments.data.pages.flatMap((p) => [...p.upcoming, ...p.past]).find((a) => a.id === cita);
+      if (appointment) setCreating({ appointment });
+    }
+    drop();
+  }, [cita, list.isSuccess, links.isSuccess, links.data, appointments.isSuccess, appointments.data, editable, setParams]);
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Consultas</h2>
         {editable && (
-          <Button onClick={() => setCreating(true)}>
+          <Button onClick={() => setCreating({})}>
             <Plus className="size-4" aria-hidden />
             Nueva consulta
           </Button>
         )}
       </div>
-      {creating && <ConsultationForm clientId={clientId} onDone={() => setCreating(false)} />}
+      {creating && (
+        <ConsultationForm
+          clientId={clientId}
+          fromAppointment={creating.appointment}
+          // Desde la cita: la primera es la inicial; las demás, de seguimiento (D157).
+          defaultType={creating.appointment && list.isSuccess && items.length === 0 ? 'initial' : undefined}
+          onDone={() => setCreating(null)}
+        />
+      )}
       {list.error && <Alert>{list.error.message}</Alert>}
       {list.isPending && <Loading />}
       {list.isSuccess && items.length === 0 && (
         <EmptyState icon={Stethoscope} title="Todavía no hay consultas" description="Anotá cada consulta: lo que se habló, la evaluación y qué sigue." />
       )}
       {items.map((c) => (
-        <ConsultationCard key={c.id} clientId={clientId} consultation={c} editable={editable} />
+        <ConsultationCard
+          key={`${c.id}-${focus?.id === c.id ? 'focus' : ''}`}
+          clientId={clientId}
+          consultation={c}
+          editable={editable}
+          startOpen={focus?.id === c.id}
+          startEditing={focus?.id === c.id && focus.edit}
+        />
       ))}
       {list.hasNextPage && (
         <Button variant="outline" className="w-full" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
@@ -63,18 +124,26 @@ export function ConsultationsSection({ clientId, editable }: { clientId: string;
   );
 }
 
-function ConsultationCard({ clientId, consultation: c, editable }: { clientId: string; consultation: Consultation; editable: boolean }) {
-  const qc = useQueryClient();
+function ConsultationCard({
+  clientId,
+  consultation: c,
+  editable,
+  startOpen = false,
+  startEditing = false,
+}: {
+  clientId: string;
+  consultation: Consultation;
+  editable: boolean;
+  startOpen?: boolean;
+  startEditing?: boolean;
+}) {
   const fields = useCustomFieldsFor('consultation');
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const close = useMutation({
-    mutationFn: () =>
-      api<Consultation>(`/clients/${clientId}/consultations/${c.id}/close`, {
-        method: 'POST',
-      }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: recordKeys.consultations(clientId) }),
-  });
+  const [open, setOpen] = useState(startOpen);
+  const [editing, setEditing] = useState(startEditing);
+  const close = useFinishConsultation(clientId);
+  useEffect(() => {
+    if (startOpen) document.getElementById(`consulta-${c.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [startOpen, c.id]);
 
 
   const sections: Array<[string, string | null]> = [
@@ -92,7 +161,7 @@ function ConsultationCard({ clientId, consultation: c, editable }: { clientId: s
   return (
     <>
     {editing && <ConsultationForm clientId={clientId} consultation={c} onDone={() => setEditing(false)} />}
-    <Card className="animate-enter">
+    <Card className="animate-enter" id={`consulta-${c.id}`}>
       <CardHeader className="pb-3">
         <button type="button" className="flex w-full flex-wrap items-center gap-2 text-left" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <CardTitle className="text-base">{CONSULTATION_TYPES[c.consultationType]}</CardTitle>
@@ -100,7 +169,8 @@ function ConsultationCard({ clientId, consultation: c, editable }: { clientId: s
             {formatDateTime(c.occurredAt)}
             {c.durationMin ? ` · ${c.durationMin} min` : ''} · {c.professionalName}
           </span>
-          {c.closedAt ? <Badge>Cerrada</Badge> : <Badge tone="primary">Abierta</Badge>}
+          {c.closedAt ? <Badge>Finalizada</Badge> : <Badge tone="success">En curso</Badge>}
+          {c.appointmentId && <span className="text-xs text-muted-foreground">desde la cita</span>}
           <span className="ml-auto text-sm text-primary">{open ? 'Ocultar' : 'Ver'}</span>
         </button>
         {!open && c.reason && <p className="truncate text-sm text-muted-foreground">{c.reason}</p>}
@@ -115,8 +185,9 @@ function ConsultationCard({ clientId, consultation: c, editable }: { clientId: s
               <p className="whitespace-pre-line break-words">{value}</p>
             </div>
           ))}
+          <ConsultationRecordView clientId={clientId} consultationId={c.id} />
           {c.closedAt ? (
-            <p className="text-xs text-muted-foreground">{sentence(`Cerrada el ${formatDateTime(c.closedAt)}`)} Ya no se puede editar.</p>
+            <p className="text-xs text-muted-foreground">{sentence(`Finalizada el ${formatDateTime(c.closedAt)}`)} Ya no se puede editar.</p>
           ) : (
             editable && (
               <div className="flex flex-wrap justify-end gap-2">
@@ -124,14 +195,14 @@ function ConsultationCard({ clientId, consultation: c, editable }: { clientId: s
                   Editar
                 </Button>
                 <Button
-                  variant="outline"
                   size="sm"
                   disabled={close.isPending}
                   onClick={() => {
-                    if (window.confirm('Al cerrar la consulta ya no se puede editar. ¿Cerrarla?')) close.mutate();
+                    if (window.confirm('Al finalizarla queda su registro y ya no se puede editar. ¿Finalizar la consulta?')) close.mutate(c.id);
                   }}
                 >
-                  Cerrar consulta
+                  <Flag aria-hidden className="size-4" />
+                  {close.isPending ? 'Finalizando…' : 'Finalizar consulta'}
                 </Button>
               </div>
             )
@@ -143,13 +214,27 @@ function ConsultationCard({ clientId, consultation: c, editable }: { clientId: s
   );
 }
 
-function ConsultationForm({ clientId, consultation, onDone }: { clientId: string; consultation?: Consultation; onDone: () => void }) {
+function ConsultationForm({
+  clientId,
+  consultation,
+  fromAppointment,
+  defaultType,
+  onDone,
+}: {
+  clientId: string;
+  consultation?: Consultation;
+  /** Consulta desde la cita (D157): fecha, hora, duración y profesional de la cita. */
+  fromAppointment?: Appointment;
+  defaultType?: ConsultationType;
+  onDone: () => void;
+}) {
   const qc = useQueryClient();
   const fields = useCustomFieldsFor('consultation');
+  const appointmentMinutes = fromAppointment ? Math.round((Date.parse(fromAppointment.endsAt) - Date.parse(fromAppointment.startsAt)) / 60_000) : null;
   const [values, setValues] = useState({
-    consultationType: (consultation?.consultationType ?? 'follow_up') as ConsultationType,
-    occurredAt: toLocalInput(consultation ? new Date(consultation.occurredAt) : new Date()),
-    durationMin: consultation?.durationMin != null ? String(consultation.durationMin) : '',
+    consultationType: (consultation?.consultationType ?? defaultType ?? 'follow_up') as ConsultationType,
+    occurredAt: toLocalInput(consultation ? new Date(consultation.occurredAt) : fromAppointment ? new Date(fromAppointment.startsAt) : new Date()),
+    durationMin: consultation?.durationMin != null ? String(consultation.durationMin) : appointmentMinutes ? String(appointmentMinutes) : '',
     reason: consultation?.reason ?? '',
     notes: consultation?.notes ?? '',
     assessment: consultation?.assessment ?? '',
@@ -168,7 +253,20 @@ function ConsultationForm({ clientId, consultation, onDone }: { clientId: string
           }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: recordKeys.consultations(clientId) });
-      celebrate({ title: consultation ? 'Consulta actualizada' : 'Consulta guardada', description: consultation ? undefined : 'Ya está en el historial del cliente.' });
+      if (fromAppointment) {
+        void qc.invalidateQueries({ queryKey: recordKeys.consultationLinks });
+        void qc.invalidateQueries({ queryKey: ['appointments'] });
+        void qc.invalidateQueries({ queryKey: ['client', clientId, 'appointments'] });
+        void qc.invalidateQueries({ queryKey: ['client', clientId] });
+      }
+      celebrate({
+        title: consultation ? 'Consulta actualizada' : 'Consulta iniciada',
+        description: consultation
+          ? undefined
+          : fromAppointment
+            ? 'La cita quedó atendida. Al terminar, tocá «Finalizar consulta».'
+            : 'Ya está en el historial. Al terminar, tocá «Finalizar consulta».',
+      });
       onDone();
     },
   });
@@ -186,6 +284,7 @@ function ConsultationForm({ clientId, consultation, onDone }: { clientId: string
       ...values,
       occurredAt: fromLocalInput(values.occurredAt),
       customFields,
+      ...(fromAppointment && !consultation ? { appointmentId: fromAppointment.id } : {}),
     });
     const next: Record<string, string> = parsed.success ? {} : zodFieldErrors(parsed.error);
     const custom = validateCustomFields(fields.data ?? [], customFields, {
@@ -210,6 +309,11 @@ function ConsultationForm({ clientId, consultation, onDone }: { clientId: string
       hasError: !!(all.consultationType || all.occurredAt || all.durationMin),
       content: (
         <>
+          {fromAppointment && !consultation && (
+            <p className="rounded-xl bg-secondary px-3 py-2 text-sm text-secondary-foreground">
+              De la cita del {formatDateTime(fromAppointment.startsAt)} con {fromAppointment.professionalName}. Al guardarla, la cita queda atendida.
+            </p>
+          )}
           <FormField id="cons-consultationType" label="Tipo de consulta" group error={all.consultationType}>
             <ChoiceTiles
               name="cons-consultationType"
@@ -300,7 +404,7 @@ function ConsultationForm({ clientId, consultation, onDone }: { clientId: string
       icon={Stethoscope}
       tone="bg-secondary text-primary"
       eyebrow="Consultas"
-      title={consultation ? 'Editar consulta' : 'Nueva consulta'}
+      title={consultation ? 'Editar consulta' : fromAppointment ? 'Iniciar consulta' : 'Nueva consulta'}
       description="Tres pasos: cuándo fue, qué se habló y qué sigue."
       steps={steps}
       pending={save.isPending}

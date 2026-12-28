@@ -437,7 +437,8 @@ export class AppointmentsService {
               eq(appointments.organizationId, orgId),
               eq(appointments.clientId, clientId),
               inArray(appointments.status, OPEN),
-              gte(appointments.startsAt, now),
+              // La que está en curso sigue arriba hasta que termina (D157).
+              gte(appointments.endsAt, now),
             ),
           )
           .orderBy(asc(appointments.startsAt))
@@ -449,7 +450,7 @@ export class AppointmentsService {
         and(
           eq(appointments.organizationId, orgId),
           eq(appointments.clientId, clientId),
-          sql`NOT (${appointments.status} IN ('requested', 'confirmed') AND ${appointments.startsAt} >= ${now})`,
+          sql`NOT (${appointments.status} IN ('requested', 'confirmed') AND ${appointments.endsAt} >= ${now})`,
           cursor ? sql`(${appointments.startsAt}, ${appointments.id}) < (${cursor[0]}::timestamptz, ${cursor[1]}::uuid)` : undefined,
         ),
       )
@@ -609,6 +610,25 @@ export class AppointmentsService {
       await this.notifyClient(actor.orgId, updated!, title, `${sentence(`La del ${when}`)}${reason} Podés pedir otra en el portal.`);
     }
     return (await this.toDtos(actor.orgId, [updated!]))[0]!;
+  }
+
+  /**
+   * Consulta desde la cita (D157): la cita tiene que ser del cliente y de una
+   * agenda que maneja quien la inicia. Queda atendida y se devuelve, para que la
+   * consulta lleve su profesional, hora y duración.
+   */
+  async attendForConsultation(actor: Actor, clientId: string, appointmentId: string): Promise<{ membershipId: string; startsAt: Date; endsAt: Date }> {
+    const row = await this.managedRow(actor, appointmentId);
+    if (row.clientId !== clientId) throw notFound();
+    if (row.status === 'cancelled' || row.status === 'no_show') throw conflict('Esa cita está cancelada o marcada como que no se presentó.');
+    if (row.status !== 'completed') {
+      await this.db
+        .tx()
+        .update(appointments)
+        .set({ status: 'completed' })
+        .where(and(eq(appointments.organizationId, actor.orgId), eq(appointments.id, appointmentId)));
+    }
+    return { membershipId: row.membershipId, startsAt: row.startsAt, endsAt: row.endsAt };
   }
 
   // ---------------------------------------------------------------------------
