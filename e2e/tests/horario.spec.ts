@@ -35,6 +35,26 @@ test.describe('Horario de atención', () => {
     expect(saved.body).toMatchObject({ appointmentMinutes: 60, lunch: { startTime: '12:00', endTime: '13:00' } });
     expect(saved.body.windows).toHaveLength(5);
 
+    // La agenda deja tocar cualquier día de la semana y muestra sus espacios libres.
+    const crDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Costa_Rica' }).format(new Date());
+    const dow = (new Date(`${crDay}T12:00:00Z`).getUTCDay() + 6) % 7; // 0 = lunes
+    await page.goto('/app/agenda');
+    if (dow >= 4) await page.getByRole('button', { name: 'Semana siguiente' }).click();
+    // Un día hábil que no es hoy: el siguiente de esta semana o el lunes de la próxima.
+    const target = dow >= 4 ? 0 : dow + 1;
+    const tiles = page.getByRole('group', { name: 'Días de la semana' }).getByRole('button');
+    await tiles.nth(target).click();
+    await expect(tiles.nth(target)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('8 espacios libres')).toBeVisible();
+    await expect(page.getByText(/Almuerzo, 12:00/)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.getByRole('button', { name: /^Agendar a las 9:00/ }).click();
+    // La hoja de «Nueva cita» abre con el día y la hora del espacio.
+    const sheet = page.getByRole('dialog', { name: 'Nueva cita' });
+    await expect(sheet.getByRole('button', { name: 'Paso 2: Cuándo, listo' })).toBeVisible();
+    await sheet.getByRole('button', { name: /^Paso 2: Cuándo/ }).click();
+    await expect(sheet.locator('#appt-time')).toHaveValue('09:00');
+
     // Carlos (el cliente de la demo) lo atiende la nutricionista: ve citas de una hora, nunca a las 12.
     const client = await browser.newContext();
     const portal = await client.newPage();

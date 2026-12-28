@@ -1,6 +1,6 @@
-import { addDaysIso, type Appointment, dateInZone, mondayOf } from '@sn/shared';
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { addDaysIso, type Appointment, availableSlots, bookingDuration, dateInZone, mondayOf, scheduleWindows, zonedDateTimeToUtc } from '@sn/shared';
+import { CalendarDays, ChevronLeft, ChevronRight, Coffee, Plus } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
@@ -11,11 +11,19 @@ import { Select } from '@/components/ui/select';
 import { cn } from '@/lib/cn';
 import { AppointmentForm } from '@/features/appointments/appointment-form';
 import { AppointmentItem } from '@/features/appointments/appointment-item';
-import { formatDay, groupByDay } from '@/features/appointments/format';
-import { useAgenda, useAgendaOptions, useAppointmentRequests } from '@/features/appointments/queries';
+import { dayOf, formatDay, formatTime, groupByDay } from '@/features/appointments/format';
+import { useAgenda, useAgendaOptions, useAppointmentRequests, useAvailability } from '@/features/appointments/queries';
 import { Loading } from '@/components/loading';
 
 const ALL = 'todos';
+const OPEN = new Set(['requested', 'confirmed']);
+const hhmmIn = (iso: string, timeZone: string) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+
+type Row =
+  | { kind: 'appointment'; at: number; a: Appointment }
+  | { kind: 'free'; at: number; startsAt: string; endsAt: string }
+  | { kind: 'lunch'; at: number; startTime: string; endTime: string };
 
 /** Agenda de la semana: citas confirmadas, solicitudes del portal y citas nuevas. */
 export function AgendaPage() {
@@ -24,7 +32,9 @@ export function AgendaPage() {
   const tz = options.data?.timezone ?? 'America/Costa_Rica';
   const [week, setWeek] = useState<string | null>(null);
   const [who, setWho] = useState<string | null>(null);
-  const [form, setForm] = useState<{ editing?: Appointment } | null>(null);
+  const [form, setForm] = useState<{ editing?: Appointment; date?: string; time?: string } | null>(null);
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
 
   const thisWeek = mondayOf(dateInZone(tz));
   const from = week ?? thisWeek;
@@ -34,6 +44,28 @@ export function AgendaPage() {
   const ids = selected === ALL ? professionals.map((p) => p.membershipId) : selected ? [selected] : [];
   const agenda = useAgenda(from, to, ids, !!options.data && ids.length > 0);
   const several = ids.length > 1;
+  // Con una sola persona, sus espacios libres salen de su horario (D146) y de sus citas abiertas.
+  const availability = useAvailability(!several && selected && selected !== ALL ? selected : null);
+  const today = dateInZone(tz);
+  const day = pickedDay && pickedDay >= from && pickedDay <= to ? pickedDay : today >= from && today <= to ? today : from;
+  const free = useMemo(() => {
+    const schedule = availability.data;
+    if (several || !schedule) return [];
+    const busy = (agenda.data?.appointments ?? [])
+      .filter((a) => a.membershipId === selected && OPEN.has(a.status))
+      .map((a) => ({ startsAt: new Date(a.startsAt), endsAt: new Date(a.endsAt) }));
+    return availableSlots({
+      windows: scheduleWindows(schedule),
+      busy,
+      from,
+      to,
+      durationMin: bookingDuration(schedule.appointmentMinutes, null),
+      timeZone: tz,
+      now: new Date(),
+      minNoticeHours: 0,
+      maxDaysAhead: 3650,
+    }).map((s) => ({ startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() }));
+  }, [availability.data, agenda.data, several, selected, from, to, tz]);
 
   if (options.isPending) return <Loading />;
   if (options.error) return <Alert>{options.error.message}</Alert>;
@@ -41,12 +73,26 @@ export function AgendaPage() {
 
   const own = opts.professionals.find((p) => p.membershipId === opts.ownMembershipId);
   const days = groupByDay(agenda.data?.appointments ?? [], tz);
+  const freeByDay = new Map(groupByDay(free, tz).map(([d, list]) => [d, list.length]));
+  const dayAppointments = days.find(([d]) => d === day)?.[1] ?? [];
+  const lunch = availability.data?.lunch ?? null;
+  const works = !several && (availability.data?.windows ?? []).some((w) => w.dayOfWeek === ((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7) + 1);
+  const rows: Row[] = [
+    ...dayAppointments.map((a): Row => ({ kind: 'appointment', at: Date.parse(a.startsAt), a })),
+    ...free.filter((s) => dayOf(s.startsAt, tz) === day).map((s): Row => ({ kind: 'free', at: Date.parse(s.startsAt), ...s })),
+    ...(works && lunch ? [{ kind: 'lunch', at: zonedDateTimeToUtc(day, lunch.startTime, tz).getTime(), ...lunch } as Row] : []),
+  ].sort((a, b) => a.at - b.at);
+  const dayFree = rows.filter((r) => r.kind === 'free').length;
+  const bookFree = (startsAt: string) => {
+    setForm({ date: day, time: hhmmIn(startsAt, tz) });
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Agenda"
-        description="Tus citas de la semana y las solicitudes que llegan del portal."
+        description="Tocá un día para ver sus citas y los espacios libres de tu horario. Arriba llegan las solicitudes del portal."
         actions={
           <>
             <Link to="/app/agenda/horario" className={buttonVariants({ variant: 'outline' })}>
@@ -70,15 +116,19 @@ export function AgendaPage() {
         </Alert>
       )}
 
-      {form && (
-        <AppointmentForm
-          key={form.editing?.id ?? 'nueva'}
-          options={opts}
-          editing={form.editing}
-          defaultMembershipId={selected !== ALL ? selected : null}
-          onDone={() => setForm(null)}
-        />
-      )}
+      <div ref={formRef} className="scroll-mt-24">
+        {form && (
+          <AppointmentForm
+            key={form.editing?.id ?? `nueva-${form.date ?? ''}-${form.time ?? ''}`}
+            options={opts}
+            editing={form.editing}
+            defaultMembershipId={selected !== ALL ? selected : null}
+            defaultDate={form.date}
+            defaultTime={form.time}
+            onDone={() => setForm(null)}
+          />
+        )}
+      </div>
 
       {requests.data && requests.data.length > 0 && (
         <Card className="border-attention/40">
@@ -100,14 +150,23 @@ export function AgendaPage() {
       )}
 
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-2 shadow-sm">
-        <Button variant="ghost" size="icon" aria-label="Semana anterior" onClick={() => setWeek(addDaysIso(from, -7))}>
+        <Button variant="ghost" size="icon" aria-label="Semana anterior" onClick={() => {
+            setWeek(addDaysIso(from, -7));
+            setPickedDay(null);
+          }}>
           <ChevronLeft className="size-5" aria-hidden />
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Semana siguiente" onClick={() => setWeek(addDaysIso(from, 7))}>
+        <Button variant="ghost" size="icon" aria-label="Semana siguiente" onClick={() => {
+            setWeek(addDaysIso(from, 7));
+            setPickedDay(null);
+          }}>
           <ChevronRight className="size-5" aria-hidden />
         </Button>
         <p className="px-1 font-display text-lg font-bold">{rangeLabel(from, to)}</p>
-        <Button variant="outline" size="sm" disabled={from === thisWeek} onClick={() => setWeek(null)}>
+        <Button variant="outline" size="sm" disabled={from === thisWeek} onClick={() => {
+            setWeek(null);
+            setPickedDay(null);
+          }}>
           Hoy
         </Button>
         {opts.professionals.length > 1 && (
@@ -122,32 +181,77 @@ export function AgendaPage() {
         )}
       </div>
 
-      <WeekStrip from={from} today={dateInZone(tz)} counts={new Map(days.map(([day, items]) => [day, items.filter((a) => a.status !== 'cancelled').length]))} />
+      <WeekStrip
+        from={from}
+        today={today}
+        selected={day}
+        onSelect={setPickedDay}
+        counts={new Map(days.map(([d, items]) => [d, items.filter((a) => a.status !== 'cancelled').length]))}
+        free={freeByDay}
+      />
 
       {agenda.error && <Alert>{agenda.error.message}</Alert>}
       {agenda.isLoading ? (
         <Loading />
-      ) : days.length === 0 ? (
-        <EmptyState icon={CalendarDays} title="Semana libre" description="No hay citas esta semana. Podés crear una o revisar otra semana." />
       ) : (
-        <div className="space-y-4">
-          {days.map(([day, items]) => (
-            <section key={day} id={`dia-${day}`} className="scroll-mt-24 rounded-xl border bg-card p-4 shadow-sm sm:p-5" aria-label={formatDay(day, tz)}>
-              <div className="flex items-center gap-3">
-                <DayTile day={day} highlight={day === dateInZone(tz)} />
-                <div>
-                  <h2 className="font-display text-lg font-bold">{formatDay(day, tz)}</h2>
-                  <p className="text-sm text-muted-foreground">{items.length === 1 ? '1 cita' : `${items.length} citas`}</p>
-                </div>
-              </div>
-              <ul className="mt-3 divide-y">
-                {items.map((a) => (
-                  <AppointmentItem key={a.id} a={a} timeZone={tz} show={several ? 'both' : 'client'} manageable onEdit={(editing) => setForm({ editing })} />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <section key={day} className="animate-enter rounded-xl border bg-card p-4 shadow-sm sm:p-5" aria-label={formatDay(day, tz)}>
+          <div className="flex items-center gap-3">
+            <DayTile day={day} highlight={day === today} />
+            <div>
+              <h2 className="font-display text-lg font-bold">{formatDay(day, tz)}</h2>
+              <p className="text-sm text-muted-foreground">
+                {[
+                  dayAppointments.length === 1 ? '1 cita' : `${dayAppointments.length} citas`,
+                  !several && availability.data ? (dayFree === 1 ? '1 espacio libre' : `${dayFree} espacios libres`) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+          </div>
+          {rows.length === 0 ? (
+            <div className="mt-4">
+              <EmptyState
+                icon={CalendarDays}
+                title="Día libre"
+                description={
+                  several
+                    ? 'No hay citas este día. Elegí una persona para ver sus espacios libres.'
+                    : works
+                      ? 'No quedan espacios libres ni hay citas este día.'
+                      : 'No hay citas y este día no está en el horario de atención.'
+                }
+              />
+            </div>
+          ) : (
+            <ul className="mt-3 divide-y">
+              {rows.map((r) =>
+                r.kind === 'appointment' ? (
+                  <AppointmentItem key={r.a.id} a={r.a} timeZone={tz} show={several ? 'both' : 'client'} manageable onEdit={(editing) => setForm({ editing })} />
+                ) : r.kind === 'free' ? (
+                  <li key={`libre-${r.startsAt}`} className="flex items-center gap-3 py-2.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium tabular-nums">
+                        {formatTime(r.startsAt, tz)} a {formatTime(r.endsAt, tz)}
+                      </span>
+                      <span className="text-xs text-muted-foreground">Espacio libre</span>
+                    </span>
+                    <Button size="sm" variant="outline" onClick={() => bookFree(r.startsAt)} aria-label={`Agendar a las ${formatTime(r.startsAt, tz)}`}>
+                      <Plus className="size-4" aria-hidden /> Agendar
+                    </Button>
+                  </li>
+                ) : (
+                  <li key="almuerzo" className="flex items-center gap-2 py-2.5 text-sm text-warning-soft-foreground">
+                    <span className="flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1">
+                      <Coffee className="size-4" aria-hidden /> Almuerzo, {formatTime(zonedDateTimeToUtc(day, r.startTime, tz).toISOString(), tz)} a{' '}
+                      {formatTime(zonedDateTimeToUtc(day, r.endTime, tz).toISOString(), tz)}
+                    </span>
+                  </li>
+                ),
+              )}
+            </ul>
+          )}
+        </section>
       )}
     </div>
   );
@@ -178,42 +282,64 @@ function DayTile({ day, highlight, count }: { day: string; highlight?: boolean; 
   );
 }
 
-/** Los siete días de la semana; los que tienen citas llevan su número y saltan a su lista. */
-function WeekStrip({ from, today, counts }: { from: string; today: string; counts: Map<string, number> }) {
+/** Los siete días de la semana: tocar uno muestra su agenda. Lleva las citas en número y un punto si quedan espacios libres. */
+function WeekStrip({
+  from,
+  today,
+  selected,
+  onSelect,
+  counts,
+  free,
+}: {
+  from: string;
+  today: string;
+  selected: string;
+  onSelect: (day: string) => void;
+  counts: Map<string, number>;
+  free: Map<string, number>;
+}) {
   const days = Array.from({ length: 7 }, (_, i) => addDaysIso(from, i));
   return (
-    <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+    <div className="grid grid-cols-7 gap-1.5 sm:gap-2" role="group" aria-label="Días de la semana">
       {days.map((day) => {
         const n = counts.get(day) ?? 0;
+        const f = free.get(day) ?? 0;
         const isToday = day === today;
-        const body = (
-          <>
+        const isSelected = day === selected;
+        const label = [
+          dayPart(day, { weekday: 'long', day: 'numeric' }),
+          isToday ? 'hoy' : null,
+          n === 1 ? '1 cita' : `${n} citas`,
+          f ? (f === 1 ? '1 espacio libre' : `${f} espacios libres`) : null,
+        ]
+          .filter(Boolean)
+          .join(', ');
+        return (
+          <button
+            key={day}
+            type="button"
+            aria-pressed={isSelected}
+            aria-label={label}
+            onClick={() => onSelect(day)}
+            className={cn(
+              'relative flex flex-col items-center gap-1 rounded-2xl border py-2.5 transition-colors',
+              isSelected ? 'border-primary bg-primary text-primary-foreground shadow-sm' : isToday ? 'border-primary/40 bg-secondary hover:border-primary' : 'bg-card hover:border-primary/40',
+            )}
+          >
             <span className="text-[0.7rem] font-semibold uppercase sm:text-xs">{dayPart(day, { weekday: 'short' }).replace('.', '')}</span>
             <span className="font-display text-xl font-bold leading-none sm:text-2xl">{dayPart(day, { day: 'numeric' })}</span>
             <span
               className={cn(
                 'mt-0.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.7rem] font-bold',
-                n > 0 ? 'bg-primary text-primary-foreground' : 'opacity-0',
+                n === 0 && 'opacity-0',
+                isSelected ? 'bg-primary-foreground text-primary' : 'bg-primary text-primary-foreground',
               )}
-              aria-hidden={n === 0}
+              aria-hidden
             >
-              {n > 0 ? n : '0'}
+              {n}
             </span>
-          </>
-        );
-        const cls = cn(
-          'flex flex-col items-center gap-1 rounded-2xl border py-2.5 transition-colors',
-          isToday ? 'border-primary/40 bg-secondary' : 'bg-card',
-          n > 0 && !isToday && 'hover:border-primary/40',
-        );
-        return n > 0 ? (
-          <a key={day} href={`#dia-${day}`} className={cls} aria-label={`${dayPart(day, { weekday: 'long', day: 'numeric' })}: ${n === 1 ? '1 cita' : `${n} citas`}`}>
-            {body}
-          </a>
-        ) : (
-          <div key={day} className={cls}>
-            {body}
-          </div>
+            {f > 0 && <span aria-hidden className={cn('absolute right-2 top-2 size-1.5 rounded-full', isSelected ? 'bg-primary-foreground' : 'bg-accent')} />}
+          </button>
         );
       })}
     </div>

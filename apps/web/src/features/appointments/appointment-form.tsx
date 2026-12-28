@@ -91,6 +91,7 @@ export function AppointmentForm({
   editing,
   defaultMembershipId,
   defaultDate,
+  defaultTime,
   onDone,
 }: {
   options: AgendaOptions;
@@ -99,6 +100,8 @@ export function AppointmentForm({
   editing?: Appointment;
   defaultMembershipId?: string | null;
   defaultDate?: string;
+  /** Hora "HH:MM" ya elegida, por ejemplo un espacio libre de la agenda. */
+  defaultTime?: string;
   onDone: () => void;
 }) {
   const tz = options.timezone;
@@ -111,7 +114,7 @@ export function AppointmentForm({
   );
   const [serviceId, setServiceId] = useState(editing?.serviceId ?? '');
   const [date, setDate] = useState(editing ? dayOf(editing.startsAt, tz) : (defaultDate ?? ''));
-  const [time, setTime] = useState(editing ? hhmmIn(editing.startsAt, tz) : '');
+  const [time, setTime] = useState(editing ? hhmmIn(editing.startsAt, tz) : (defaultTime ?? ''));
   const service = options.services.find((s) => s.id === serviceId);
   const editingDuration = editing ? Math.round((Date.parse(editing.endsAt) - Date.parse(editing.startsAt)) / 60_000) : null;
   const [duration, setDuration] = useState(editingDuration ? String(editingDuration) : '');

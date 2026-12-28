@@ -336,6 +336,28 @@ describe('Citas', () => {
       expect(res.body.endsAt).toBe(at('09:00', addDaysIso(monday, 1)));
     });
 
+    it('ofrece los espacios de hoy que aún no empiezan, salvo que pida anticipación (D152)', async () => {
+      const nowCr = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+      const todayDow = weekdayMondayZero(today) + 1;
+      const allDay = { dayOfWeek: todayDow, startTime: '00:00', endTime: '23:59' };
+      const put = await trainer.put(`/appointments/availability/${trainerId}`, { windows: [allDay], appointmentMinutes: 10, lunch: null, minNoticeMinutes: 0 });
+      expect(put.status, JSON.stringify(put.body)).toBe(200);
+      expect(put.body.minNoticeMinutes).toBe(0);
+      const url = `/portal/appointments/slots?membershipId=${trainerId}&from=${today}&to=${today}`;
+      const free = await cami.portal.get(url);
+      expect(free.status, JSON.stringify(free.body)).toBe(200);
+      if (nowCr < '23:40') {
+        // El primero empieza dentro de los próximos 10 minutos.
+        expect(free.body.slots.length).toBeGreaterThan(0);
+        expect(Date.parse(free.body.slots[0].startsAt) - Date.now()).toBeLessThanOrEqual(10 * 60_000);
+      }
+      const day = await trainer.put(`/appointments/availability/${trainerId}`, { windows: [allDay], minNoticeMinutes: 1440 });
+      expect(day.body).toMatchObject({ minNoticeMinutes: 1440, appointmentMinutes: 10 });
+      expect((await cami.portal.get(url)).body.slots).toEqual([]);
+      const options = await cami.portal.get('/portal/appointments/options');
+      expect(options.body.professionals.find((p: { membershipId: string }) => p.membershipId === trainerId)).toMatchObject({ minNoticeMinutes: 1440 });
+    });
+
     it('quitar el almuerzo y la duración vuelve al cálculo de antes', async () => {
       const res = await trainer.put(`/appointments/availability/${trainerId}`, { windows: [day], appointmentMinutes: null, lunch: null });
       expect(res.status, JSON.stringify(res.body)).toBe(200);

@@ -1431,6 +1431,7 @@ CREATE TABLE membership_booking_settings (
   appointment_minutes  smallint CHECK (appointment_minutes BETWEEN 10 AND 240),
   lunch_start          time,
   lunch_end            time,
+  min_notice_minutes   smallint CHECK (min_notice_minutes BETWEEN 0 AND 10080),
   updated_at           timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (organization_id, id),
   UNIQUE (organization_id, membership_id),

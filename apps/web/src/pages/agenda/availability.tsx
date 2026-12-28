@@ -1,4 +1,4 @@
-import { APPOINTMENT_LENGTHS, type AvailabilityWindow, dayBlocks, type LunchBreak, WEEKDAY_LABELS } from '@sn/shared';
+import { APPOINTMENT_LENGTHS, BOOKING_NOTICE_OPTIONS, type AvailabilityWindow, dayBlocks, type LunchBreak, WEEKDAY_LABELS } from '@sn/shared';
 import { Coffee, Copy, Plus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -17,6 +17,7 @@ interface Draft {
   windows: AvailabilityWindow[];
   appointmentMinutes: number;
   lunch: LunchBreak | null;
+  minNoticeMinutes: number;
 }
 
 const DEFAULT_LUNCH: LunchBreak = { startTime: '12:00', endTime: '13:00' };
@@ -26,6 +27,14 @@ const SHORT_DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
 function clock(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number) as [number, number];
   return new Intl.DateTimeFormat('es-CR', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, 0, 1, h, m)));
+}
+
+/** 0 → «Sin anticipación», 120 → «2 horas», 1440 → «1 día». */
+function noticeLabel(min: number): string {
+  if (min === 0) return 'Sin anticipación';
+  if (min % 1440 === 0) return min === 1440 ? '1 día' : `${min / 1440} días`;
+  if (min % 60 === 0) return min === 60 ? '1 hora' : `${min / 60} horas`;
+  return `${min} minutos`;
 }
 
 const lengthLabel = (min: number) => (min % 60 === 0 ? `${min / 60} h` : min > 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
@@ -115,7 +124,7 @@ function AvailabilityEditor({ membershipId, timezone, isOwn, name }: { membershi
   const initial = useMemo<Draft | null>(
     () =>
       current.data
-        ? { windows: current.data.windows, appointmentMinutes: current.data.appointmentMinutes ?? 60, lunch: current.data.lunch }
+        ? { windows: current.data.windows, appointmentMinutes: current.data.appointmentMinutes ?? 60, lunch: current.data.lunch, minNoticeMinutes: current.data.minNoticeMinutes ?? 0 }
         : null,
     [current.data],
   );
@@ -135,6 +144,7 @@ function AvailabilityEditor({ membershipId, timezone, isOwn, name }: { membershi
   const template = value.windows[0] ?? { startTime: '08:00', endTime: '17:00' };
   const mondays = value.windows.filter((w) => w.dayOfWeek === 1);
   const lengths = [...new Set<number>([...APPOINTMENT_LENGTHS, value.appointmentMinutes])].sort((a, b) => a - b);
+  const notices = [...new Set<number>([...BOOKING_NOTICE_OPTIONS, value.minNoticeMinutes])].sort((a, b) => a - b);
   const whose = isOwn ? 'tus citas' : `las citas de ${name}`;
 
   return (
@@ -198,6 +208,31 @@ function AvailabilityEditor({ membershipId, timezone, isOwn, name }: { membershi
                 </div>
               )}
               {(fields['lunch.endTime'] ?? fields['lunch.startTime']) && <p className="text-sm text-destructive">{fields['lunch.endTime'] ?? fields['lunch.startTime']}</p>}
+            </fieldset>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Con cuánta anticipación se puede pedir</legend>
+              <div className="flex flex-wrap gap-2">
+                {notices.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={value.minNoticeMinutes === m}
+                    onClick={() => edit({ minNoticeMinutes: m })}
+                    className={cn(
+                      'rounded-md border px-3 py-1.5 text-sm transition-colors',
+                      value.minNoticeMinutes === m ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
+                    )}
+                  >
+                    {noticeLabel(m)}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {value.minNoticeMinutes === 0
+                  ? 'Tus clientes pueden pedir cualquier espacio que todavía no empieza, también los de hoy.'
+                  : `Tus clientes no ven los espacios que empiezan en menos de ${noticeLabel(value.minNoticeMinutes).toLowerCase()}.`}
+              </p>
+              {fields.minNoticeMinutes && <p className="text-sm text-destructive">{fields.minNoticeMinutes}</p>}
             </fieldset>
           </CardContent>
         </Card>
@@ -295,7 +330,7 @@ function AvailabilityEditor({ membershipId, timezone, isOwn, name }: { membershi
             disabled={save.isPending || !dirty}
             onClick={() =>
               save.mutate(
-                { windows: value.windows.map((w) => ({ ...w, slotMinutes: value.appointmentMinutes })), appointmentMinutes: value.appointmentMinutes, lunch: value.lunch },
+                { windows: value.windows.map((w) => ({ ...w, slotMinutes: value.appointmentMinutes })), appointmentMinutes: value.appointmentMinutes, lunch: value.lunch, minNoticeMinutes: value.minNoticeMinutes },
                 {
                   onSuccess: () => {
                     setDraft(null);
