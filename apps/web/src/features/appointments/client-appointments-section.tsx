@@ -8,12 +8,21 @@ import { AppointmentForm } from './appointment-form';
 import { AppointmentItem } from './appointment-item';
 import { useAgendaOptions, useClientAppointments } from './queries';
 import { Loading } from '@/components/loading';
+import { useCan } from '@/features/auth/permissions';
+import { useConsultationLinks } from '@/features/records/queries';
 
 /** Pestaña «Citas» de la ficha: próximas y pasadas del cliente, y una cita nueva con el cliente fijo. */
 export function ClientAppointmentsSection({ client, editable }: { client: { id: string; name: string }; editable: boolean }) {
   const options = useAgendaOptions();
   const list = useClientAppointments(client.id);
   const [form, setForm] = useState<Appointment | 'new' | null>(null);
+  const can = useCan();
+  const consults = editable && can('records.write');
+  const shown = list.data?.pages.flatMap((p) => [...p.upcoming, ...p.past]) ?? [];
+  const links = useConsultationLinks(
+    shown.map((a) => a.id),
+    consults,
+  );
 
   if (options.isPending || list.isPending) return <Loading />;
   const error = options.error ?? list.error;
@@ -35,6 +44,7 @@ export function ClientAppointmentsSection({ client, editable }: { client: { id: 
       withDate
       manageable={editable && managed.has(a.membershipId)}
       onEdit={(x) => setForm(x)}
+      consultation={consults && links.isSuccess ? (links.data.get(a.id) ?? null) : undefined}
     />
   );
 

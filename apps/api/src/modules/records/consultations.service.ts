@@ -1,10 +1,23 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { Consultation, ConsultationInput, ConsultationListQuery, ConsultationUpdate, ERROR_CODES, Page } from '@sn/shared';
+import { and, desc, eq, inArray, lte, ne, sql } from 'drizzle-orm';
+import {
+  buildConsultationLog,
+  Consultation,
+  CONSULTATION_RECORD_LEAD_HOURS,
+  ConsultationInput,
+  ConsultationLink,
+  ConsultationListQuery,
+  ConsultationRecord,
+  ConsultationUpdate,
+  ERROR_CODES,
+  Page,
+} from '@sn/shared';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { DatabaseService } from '../../database/database.service';
 import { consultations } from '../../database/schema';
+import { AppointmentsService } from '../appointments/appointments.service';
+import { AuditService } from '../audit/audit.service';
 import { ClientsService } from '../clients/clients.service';
 import { CustomFieldsService } from '../clients/custom-fields.service';
 import { IamService } from '../iam/iam.service';
@@ -27,6 +40,23 @@ function decodeCursor(cursor: string): [string, string] | null {
   return null;
 }
 
+/** Tablas cuyos cambios van en la bitácora de la consulta (D157). */
+const LOGGED_TABLES = [
+  'consultations',
+  'measurement_sessions',
+  'meal_plans',
+  'training_routines',
+  'client_intake',
+  'client_conditions',
+  'client_medications',
+  'client_consents',
+  'client_documents',
+  'progress_photos',
+  'client_questionnaire_schedules',
+  'appointments',
+  'clients',
+] as const;
+
 const EDITABLE = ['consultationType', 'durationMin', 'reason', 'notes', 'assessment', 'planNotes', 'nextVisitOn'] as const;
 
 /**
@@ -40,6 +70,8 @@ export class ConsultationsService {
     private readonly clients: ClientsService,
     private readonly customFields: CustomFieldsService,
     private readonly iam: IamService,
+    private readonly appointments: AppointmentsService,
+    private readonly audit: AuditService,
   ) {}
 
   private async toDtos(orgId: string, rows: Row[]): Promise<Consultation[]> {
@@ -57,6 +89,7 @@ export class ConsultationsService {
       customFields: r.customFields,
       membershipId: r.membershipId,
       professionalName: names.get(r.membershipId) ?? 'Profesional',
+      appointmentId: r.appointmentId ?? null,
       closedAt: r.closedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
     }));
@@ -114,15 +147,22 @@ export class ConsultationsService {
     if (!actor.membershipId) throw ApiError.forbidden();
     await this.clients.assertAccess(actor, clientId, { writable: true });
     const customFields = await this.customFields.clean(actor.orgId, 'consultation', input.customFields);
-    const specialty = await this.iam.findMembershipSpecialty(actor.orgId, actor.membershipId);
+    // Desde la cita (D157): la cita queda atendida y la consulta es de quien la atiende.
+    let membershipId = actor.membershipId;
+    if (input.appointmentId) {
+      if (await this.linkOf(actor.orgId, input.appointmentId)) throw new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Esa cita ya tiene su consulta.');
+      membershipId = (await this.appointments.attendForConsultation(actor, clientId, input.appointmentId)).membershipId;
+    }
+    const specialty = await this.iam.findMembershipSpecialty(actor.orgId, membershipId);
     const [row] = await this.db
       .tx()
       .insert(consultations)
       .values({
         organizationId: actor.orgId,
         clientId,
-        membershipId: actor.membershipId,
+        membershipId,
         specialtyCode: specialty,
+        appointmentId: input.appointmentId ?? null,
         consultationType: input.consultationType,
         occurredAt: new Date(input.occurredAt),
         durationMin: input.durationMin ?? null,
@@ -172,6 +212,79 @@ export class ConsultationsService {
         .where(and(eq(consultations.organizationId, actor.orgId), eq(consultations.id, id)));
     }
     return this.get(actor, clientId, id);
+  }
+
+  private async linkOf(orgId: string, appointmentId: string): Promise<string | null> {
+    const [row] = await this.db
+      .tx()
+      .select({ id: consultations.id })
+      .from(consultations)
+      .where(and(eq(consultations.organizationId, orgId), eq(consultations.appointmentId, appointmentId)))
+      .limit(1);
+    return row?.id ?? null;
+  }
+
+  /** Consultas ligadas a esas citas (D157), solo de clientes que el actor puede ver. */
+  async links(actor: Actor, appointmentIds: readonly string[]): Promise<ConsultationLink[]> {
+    if (!appointmentIds.length) return [];
+    const rows = await this.db
+      .tx()
+      .select({ appointmentId: consultations.appointmentId, id: consultations.id, clientId: consultations.clientId, closedAt: consultations.closedAt })
+      .from(consultations)
+      .where(
+        and(
+          eq(consultations.organizationId, actor.orgId),
+          inArray(consultations.appointmentId, [...appointmentIds]),
+          this.clients.accessibleClientCondition(actor, consultations.clientId),
+        ),
+      );
+    return rows.map((r) => ({ appointmentId: r.appointmentId!, consultationId: r.id, clientId: r.clientId, closedAt: r.closedAt?.toISOString() ?? null }));
+  }
+
+  /**
+   * Registro de la consulta (D157): lo que se hizo con el cliente entre que
+   * empezó y que se finalizó, contado desde la bitácora (audit_log). Una
+   * consulta finalizada da siempre lo mismo: la bitácora no se edita.
+   */
+  async record(actor: Actor, clientId: string, id: string): Promise<ConsultationRecord> {
+    await this.clients.assertAccess(actor, clientId);
+    const c = await this.row(actor.orgId, clientId, id);
+    const lead = c.createdAt.getTime() - CONSULTATION_RECORD_LEAD_HOURS * 3600_000;
+    // Desde que empezó (o un poco antes, si se anotó tarde), pero nunca antes de que se finalizara la anterior.
+    const [previous] = await this.db
+      .tx()
+      .select({ closedAt: sql<Date>`max(${consultations.closedAt})`.mapWith((v: string | null) => (v ? new Date(v) : null)) })
+      .from(consultations)
+      .where(
+        and(
+          eq(consultations.organizationId, actor.orgId),
+          eq(consultations.clientId, clientId),
+          ne(consultations.id, c.id),
+          lte(consultations.closedAt, c.createdAt),
+        ),
+      );
+    const floor = Math.max(lead, previous?.closedAt ? previous.closedAt.getTime() + 1 : 0);
+    const from = new Date(Math.max(Math.min(c.occurredAt.getTime(), c.createdAt.getTime()), floor));
+    const to = c.closedAt ?? new Date();
+    // closed_at como texto: Date pierde los microsegundos y dejaría fuera el cierre.
+    const [exact] = c.closedAt
+      ? await this.db
+          .tx()
+          .select({ at: sql<string>`${consultations.closedAt}::text` })
+          .from(consultations)
+          .where(and(eq(consultations.organizationId, actor.orgId), eq(consultations.id, id)))
+      : [];
+    const events = await this.audit.clientChanges(actor.orgId, clientId, from, exact?.at ?? to, LOGGED_TABLES);
+    const names = await this.iam.namesByUser(actor.orgId, events.map((e) => e.actorUserId));
+    const { log, summary } = buildConsultationLog(
+      // De las consultas, solo esta: otra abierta a la vez lleva su propia bitácora.
+      events.filter((e) => e.entityType !== 'consultations' || e.entityId === c.id).map((e) => ({
+        ...e,
+        actorName:
+          e.actorType === 'client' ? 'El cliente' : e.actorType !== 'user' ? 'El sistema' : (e.actorUserId && names.get(e.actorUserId)) || 'Alguien del equipo',
+      })),
+    );
+    return { consultationId: c.id, from: from.toISOString(), to: to.toISOString(), open: !c.closedAt, summary, log };
   }
 
   /** Arranque (D144): cuántas consultas tiene cada cliente y la última. Uso interno. */

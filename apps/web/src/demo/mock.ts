@@ -1,4 +1,17 @@
-import { addDaysIso, type AgendaOptions, availableSlots, type Availability, bookingDuration, buildOnboarding, scheduleWindows } from '@sn/shared';
+import {
+  addDaysIso,
+  type AgendaOptions,
+  type Appointment,
+  availableSlots,
+  type Availability,
+  bookingDuration,
+  buildOnboarding,
+  type Consultation,
+  type ConsultationLink,
+  type ConsultationRecord,
+  type Page,
+  scheduleWindows,
+} from '@sn/shared';
 
 /**
  * Demo sin servidor: responde a /api/... con lo que la API real respondió al
@@ -16,6 +29,8 @@ let role: DemoRole | null = null;
 const overlay = new Map<string, unknown>();
 /** Clientes creados en esta visita (D154): sus listas empiezan vacías. */
 const freshClients = new Set<string>();
+/** Consultas iniciadas desde una cita en esta visita (D157). */
+const links = new Map<string, ConsultationLink>();
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 export function demoRole(): DemoRole | null {
@@ -26,6 +41,7 @@ export function setDemoRole(next: DemoRole | null) {
   role = next;
   overlay.clear();
   freshClients.clear();
+  links.clear();
   try {
     if (next) sessionStorage.setItem(ROLE_KEY, next);
     else sessionStorage.removeItem(ROLE_KEY);
@@ -209,9 +225,108 @@ function demoConvertLead(path: string, body: Record<string, unknown>): Response 
   return json({ lead: { ...lead, status: 'converted', convertedClientId: clientId }, client, appointment });
 }
 
+/** Lista de consultas del cliente: lo de esta visita encima de lo grabado. */
+function consultationsOf(clientId: string): Page<Consultation> {
+  const key = `/clients/${clientId}/consultations`;
+  const kept = overlay.get(key) as Page<Consultation> | undefined;
+  if (kept) return kept;
+  const recorded = freshClients.has(clientId) ? undefined : (lookup(`GET ${key}?limit=20`)?.j as Page<Consultation> | undefined);
+  return { items: recorded?.items ?? [], nextCursor: null };
+}
+
+/**
+ * Consulta desde la cita, «Finalizar consulta» y su registro (D157). La
+ * bitácora de las grabadas se arma con lo que se sabe de cada una.
+ */
+function demoConsultations(pathOnly: string, method: string, body: unknown): Response | null {
+  if (method === 'GET' && pathOnly === '/consultations/by-appointment') return null; // la arma handle con la consulta
+  const m = /^\/clients\/([0-9a-f-]{36})\/consultations(?:\/([0-9a-f-]{36})(\/close|\/record)?)?$/i.exec(pathOnly);
+  if (!m) return null;
+  const [, clientId = '', id, tail] = m;
+  const list = consultationsOf(clientId);
+  if (method === 'GET' && id && tail === '/record') {
+    const c = list.items.find((x) => x.id === id);
+    if (!c) return notFound();
+    const log: ConsultationRecord['log'] = [];
+    if (c.appointmentId) log.push({ at: c.createdAt, kind: 'appointment', label: 'Marcó la cita como atendida', actorName: c.professionalName, times: 1 });
+    log.push({ at: c.createdAt, kind: 'consultation', label: 'Inició la consulta', actorName: c.professionalName, times: 1 });
+    if (c.notes || c.assessment || c.planNotes) log.push({ at: c.createdAt, kind: 'consultation', label: 'Anotó en la consulta', actorName: c.professionalName, times: 1 });
+    if (c.closedAt) log.push({ at: c.closedAt, kind: 'consultation', label: 'Finalizó la consulta', actorName: c.professionalName, times: 1 });
+    const record: ConsultationRecord = {
+      consultationId: c.id,
+      from: c.createdAt,
+      to: c.closedAt ?? new Date().toISOString(),
+      open: !c.closedAt,
+      summary: { measurements: 0, mealPlanPublished: false, routinePublished: false, recordChanges: 0, appointmentsBooked: 0 },
+      log,
+    };
+    return json(record);
+  }
+  if (method === 'POST' && !id) {
+    const sent = (body ?? {}) as Partial<Consultation> & { appointmentId?: string | null };
+    const me = lookup('GET /auth/me')?.j as { user?: { firstName?: string; lastName?: string } } | undefined;
+    const now = new Date().toISOString();
+    const c: Consultation = {
+      id: newId(),
+      consultationType: sent.consultationType ?? 'follow_up',
+      occurredAt: sent.occurredAt ?? now,
+      durationMin: sent.durationMin ?? null,
+      reason: sent.reason ?? null,
+      notes: sent.notes ?? null,
+      assessment: sent.assessment ?? null,
+      planNotes: sent.planNotes ?? null,
+      nextVisitOn: sent.nextVisitOn ?? null,
+      customFields: {},
+      membershipId: '',
+      professionalName: `${me?.user?.firstName ?? ''} ${me?.user?.lastName ?? ''}`.trim() || 'Tu equipo',
+      appointmentId: sent.appointmentId ?? null,
+      closedAt: null,
+      createdAt: now,
+    };
+    overlay.set(`/clients/${clientId}/consultations`, { items: [c, ...list.items], nextCursor: null });
+    if (c.appointmentId) links.set(c.appointmentId, { appointmentId: c.appointmentId, consultationId: c.id, clientId, closedAt: null });
+    return json(c, 201);
+  }
+  if (id && (method === 'PATCH' || (method === 'POST' && tail === '/close'))) {
+    const now = new Date().toISOString();
+    const items = list.items.map((x) => (x.id !== id ? x : method === 'PATCH' ? { ...x, ...(body as object) } : { ...x, closedAt: x.closedAt ?? now }));
+    overlay.set(`/clients/${clientId}/consultations`, { items, nextCursor: null });
+    const c = items.find((x) => x.id === id);
+    if (c?.appointmentId && c.closedAt) links.set(c.appointmentId, { appointmentId: c.appointmentId, consultationId: c.id, clientId, closedAt: c.closedAt });
+    return c ? json(c) : notFound();
+  }
+  return null;
+}
+
+/** Citas ligadas a consultas: las de esta visita y las grabadas que dicen de qué cita salieron. */
+function demoLinks(path: string): Response {
+  const ids = (new URLSearchParams(path.split('?')[1] ?? '').get('appointmentIds') ?? '').split(',').filter(Boolean);
+  return json(ids.map((id) => links.get(id)).filter(Boolean));
+}
+
+/** La cita queda atendida al iniciar su consulta (D157), también en lo grabado. */
+function attended(j: unknown): unknown {
+  if (!links.size || !j || typeof j !== 'object') return j;
+  const fix = (a: Appointment) => (links.has(a.id) && (a.status === 'confirmed' || a.status === 'requested') ? { ...a, status: 'completed' } : a);
+  const o = j as { appointments?: Appointment[]; upcoming?: Appointment[]; past?: Appointment[] };
+  return {
+    ...o,
+    ...(o.appointments ? { appointments: o.appointments.map(fix) } : {}),
+    ...(o.upcoming ? { upcoming: o.upcoming.filter((a) => !links.has(a.id)) } : {}),
+    ...(o.past || o.upcoming ? { past: [...(o.upcoming ?? []).filter((a) => links.has(a.id)).map(fix), ...(o.past ?? [])] } : {}),
+  };
+}
+
 async function handle(path: string, method: string, body: unknown): Promise<Response> {
   const key = `${method} ${path}`;
   const pathOnly = path.split('?')[0] ?? path;
+  const consult = demoConsultations(pathOnly, method, body);
+  if (consult) return consult;
+  if (method === 'GET' && pathOnly === '/consultations/by-appointment') return demoLinks(path);
+  if (method === 'GET' && links.size && (pathOnly === '/appointments' || /^\/clients\/[0-9a-f-]{36}\/appointments$/i.test(pathOnly))) {
+    const hit = overlay.has(pathOnly) ? { s: 200, j: overlay.get(pathOnly) } : lookup(key);
+    if (hit && hit.s < 400) return json(attended(hit.j));
+  }
   if (method === 'GET') {
     if (overlay.has(pathOnly)) return json(overlay.get(pathOnly));
     if (pathOnly === '/auth/me' && !role) return json({ error: { code: 'unauthorized', message: 'Elegí una vista.' } }, 401);

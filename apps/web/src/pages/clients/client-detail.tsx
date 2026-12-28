@@ -19,6 +19,7 @@ import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFiel
 import { ConditionsSection, FoodAlerts, MedicationsSection } from '@/features/records/conditions-section';
 import { ConsentsSection, RecordAlerts } from '@/features/records/consents-section';
 import { ConsultationsSection } from '@/features/records/consultations-section';
+import { OpenConsultationBar, useFinishConsultation, useOpenConsultation } from '@/features/records/consultation-live';
 import { DocumentsSection } from '@/features/records/documents-section';
 import { IntakeSection } from '@/features/records/intake-section';
 import { MeasurementsSection } from '@/features/measurements/measurements-section';
@@ -70,6 +71,9 @@ export function ClientDetailPage() {
   const [params, setParams] = useSearchParams();
   const showGuide = client.data ? !['archived', 'discharged'].includes(client.data.status) : false;
   const onboarding = useClientOnboarding(id, showGuide);
+  // Consulta en curso (D157): aviso con «Finalizar consulta» en toda la ficha.
+  const openConsultation = useOpenConsultation(id, !!client.data && can('records.read'));
+  const finish = useFinishConsultation(id);
   // Al cambiar de pestaña se vuelve a pedir: lo que se hizo en la anterior ya cuenta.
   const seccion = params.get('seccion');
   const refetchOnboarding = onboarding.refetch;
@@ -210,6 +214,16 @@ export function ClientDetailPage() {
       {notice && <Alert tone="info">{notice}</Alert>}
       {(archive.error ?? invite.error) && <Alert>{(archive.error ?? invite.error)?.message}</Alert>}
 
+      {openConsultation && !(tab === 'resumen' && guide?.complete) && (
+        <OpenConsultationBar
+          clientId={id}
+          consultation={openConsultation}
+          editable={recordsEditable}
+          onView={() => {
+            setParams({ seccion: 'consultas', consulta: openConsultation.id }, { replace: true });
+          }}
+        />
+      )}
       {guide && tab === 'resumen' && (
         <OnboardingGuide
           onboarding={guide}
@@ -218,6 +232,15 @@ export function ClientDetailPage() {
             goTo,
             invite: can('clients.write') && !archived ? { run: () => invite.mutate(), pending: invite.isPending } : undefined,
             edit: can('clients.write') && !archived ? () => setEditing(true) : undefined,
+            finish:
+              openConsultation && recordsEditable
+                ? {
+                    run: () => {
+                      if (window.confirm('Al finalizarla queda su registro y ya no se puede editar. ¿Finalizar la consulta?')) finish.mutate(openConsultation.id);
+                    },
+                    pending: finish.isPending,
+                  }
+                : undefined,
           }}
         />
       )}

@@ -264,9 +264,11 @@ export const consultationInputSchema = z.object({
   planNotes: optionalText(8000),
   nextVisitOn: isoDate(),
   customFields: z.record(z.string(), z.unknown()).optional(),
+  /** Cita de la que se inicia (D157): al guardarla, la cita queda atendida. */
+  appointmentId: z.uuid({ error: 'La cita no es válida.' }).nullish(),
 });
 export type ConsultationInput = z.infer<typeof consultationInputSchema>;
-export const consultationUpdateSchema = consultationInputSchema.partial();
+export const consultationUpdateSchema = consultationInputSchema.omit({ appointmentId: true }).partial();
 export type ConsultationUpdate = z.infer<typeof consultationUpdateSchema>;
 
 export const consultationListQuerySchema = z.object({
@@ -288,8 +290,193 @@ export interface Consultation {
   customFields: Record<string, unknown>;
   membershipId: string;
   professionalName: string;
+  /** Cita de la que se inició (D157). */
+  appointmentId: string | null;
   closedAt: string | null;
   createdAt: string;
+}
+
+/** Consulta ligada a una cita (D157): para el botón «Iniciar» o «Continuar consulta». */
+export interface ConsultationLink {
+  appointmentId: string;
+  consultationId: string;
+  clientId: string;
+  closedAt: string | null;
+}
+
+export const consultationLinksQuerySchema = z.object({
+  appointmentIds: z
+    .string()
+    .trim()
+    .transform((v) => [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))])
+    .pipe(z.array(z.uuid({ error: 'Una de las citas no es válida.' })).max(100, { error: 'Pedí a lo sumo 100 citas.' })),
+});
+export type ConsultationLinksQuery = z.infer<typeof consultationLinksQuerySchema>;
+
+// -----------------------------------------------------------------------------
+// Registro y bitácora de la consulta (D157)
+// -----------------------------------------------------------------------------
+
+export type ConsultationLogKind =
+  | 'consultation'
+  | 'measurement'
+  | 'meal_plan'
+  | 'routine'
+  | 'record'
+  | 'consent'
+  | 'document'
+  | 'appointment'
+  | 'client'
+  | 'questionnaire'
+  | 'photo';
+
+/** Una línea de la bitácora: qué pasó, cuándo y quién. Sin datos de salud. */
+export interface ConsultationLogEntry {
+  at: string;
+  kind: ConsultationLogKind;
+  label: string;
+  actorName: string;
+  /** Veces seguidas que la misma persona hizo lo mismo (guardar un borrador varias veces). */
+  times: number;
+}
+
+/** Lo que se hizo en la consulta, contado desde la bitácora. */
+export interface ConsultationSummary {
+  measurements: number;
+  mealPlanPublished: boolean;
+  routinePublished: boolean;
+  recordChanges: number;
+  appointmentsBooked: number;
+}
+
+export interface ConsultationRecord {
+  consultationId: string;
+  /** Desde y hasta cuándo se cuenta lo hecho (hasta ahora si sigue abierta). */
+  from: string;
+  to: string;
+  open: boolean;
+  summary: ConsultationSummary;
+  log: ConsultationLogEntry[];
+}
+
+/** Un cambio tal como lo guarda audit_log: {"columna": [antes, después]} en un cambio. */
+export interface AuditEvent {
+  entityType: string;
+  action: string;
+  changes: Record<string, unknown> | null;
+}
+
+/** Cuánto antes de iniciarla se cuenta lo hecho, si la consulta se anotó tarde. */
+export const CONSULTATION_RECORD_LEAD_HOURS = 12;
+
+function changedTo(e: AuditEvent, key: string): unknown {
+  const pair = e.changes?.[key];
+  return Array.isArray(pair) ? pair[1] : undefined;
+}
+function changed(e: AuditEvent, key: string): boolean {
+  return !!e.changes && key in e.changes;
+}
+/** Un cambio que solo toca columnas de mantenimiento (recordatorio enviado, etc.) no cuenta. */
+function onlyTouches(e: AuditEvent, keys: readonly string[]): boolean {
+  return !!e.changes && Object.keys(e.changes).every((k) => keys.includes(k));
+}
+
+/**
+ * Qué dice la bitácora de la consulta de un cambio de audit_log (D157), o null
+ * si no va. Solo nombra lo que se hizo, nunca los valores (pesos, diagnósticos).
+ */
+export function consultationLogEvent(e: AuditEvent): { kind: ConsultationLogKind; label: string } | null {
+  const ins = e.action === 'insert';
+  const upd = e.action === 'update';
+  const del = e.action === 'delete';
+  switch (e.entityType) {
+    case 'consultations':
+      if (ins) return { kind: 'consultation', label: 'Inició la consulta' };
+      if (upd && changedTo(e, 'closed_at')) return { kind: 'consultation', label: 'Finalizó la consulta' };
+      if (upd) return { kind: 'consultation', label: 'Anotó en la consulta' };
+      return null;
+    case 'measurement_sessions':
+      if (ins) return { kind: 'measurement', label: 'Registró mediciones' };
+      if (upd) return { kind: 'measurement', label: 'Corrigió mediciones' };
+      return null;
+    case 'meal_plans':
+    case 'training_routines': {
+      const plan = e.entityType === 'meal_plans';
+      const kind = plan ? 'meal_plan' : 'routine';
+      const what = plan ? 'el plan alimenticio' : 'la rutina';
+      if (ins) return { kind, label: plan ? 'Empezó un plan alimenticio' : 'Empezó una rutina' };
+      if (upd && changedTo(e, 'status') === 'active') return { kind, label: `Publicó ${what}` };
+      if (upd && changedTo(e, 'status') === 'archived') return null; // lo deja la versión nueva
+      if (upd) return { kind, label: `Editó ${what}` };
+      return null;
+    }
+    case 'client_intake':
+      return ins || upd ? { kind: 'record', label: 'Actualizó objetivos y hábitos' } : null;
+    case 'client_conditions':
+      if (ins) return { kind: 'record', label: 'Agregó una condición o antecedente' };
+      if (upd) return { kind: 'record', label: 'Editó una condición o antecedente' };
+      return del ? { kind: 'record', label: 'Quitó una condición o antecedente' } : null;
+    case 'client_medications':
+      if (ins) return { kind: 'record', label: 'Agregó un medicamento o suplemento' };
+      if (upd) return { kind: 'record', label: 'Editó un medicamento o suplemento' };
+      return del ? { kind: 'record', label: 'Quitó un medicamento o suplemento' } : null;
+    case 'client_consents':
+      return ins ? { kind: 'consent', label: 'Registró un consentimiento' } : null;
+    case 'client_documents':
+      return ins ? { kind: 'document', label: 'Subió un documento' } : null;
+    case 'progress_photos':
+      return ins ? { kind: 'photo', label: 'Subió una foto de progreso' } : null;
+    case 'client_questionnaire_schedules':
+      return ins || upd ? { kind: 'questionnaire', label: 'Programó el cuestionario semanal' } : null;
+    case 'appointments': {
+      if (ins) return { kind: 'appointment', label: 'Agendó una cita' };
+      if (!upd || onlyTouches(e, ['reminded_at'])) return null;
+      const status = changedTo(e, 'status');
+      if (status === 'completed') return { kind: 'appointment', label: 'Marcó la cita como atendida' };
+      if (status === 'confirmed') return { kind: 'appointment', label: 'Confirmó una cita' };
+      if (status === 'cancelled') return { kind: 'appointment', label: 'Canceló una cita' };
+      if (status === 'no_show') return { kind: 'appointment', label: 'Marcó que no se presentó a una cita' };
+      if (changed(e, 'starts_at')) return { kind: 'appointment', label: 'Cambió la hora de una cita' };
+      return { kind: 'appointment', label: 'Editó una cita' };
+    }
+    case 'clients': {
+      if (!upd) return null;
+      const status = changedTo(e, 'status');
+      if (status === 'active') return { kind: 'client', label: 'Pasó a cliente activo' };
+      if (status) return { kind: 'client', label: 'Cambió el estado del cliente' };
+      if (onlyTouches(e, ['last_activity_at'])) return null;
+      return { kind: 'client', label: 'Editó los datos del cliente' };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Arma la bitácora (en orden, juntando lo que la misma persona repitió seguido)
+ * y el resumen de lo hecho.
+ */
+export function buildConsultationLog(
+  events: ReadonlyArray<AuditEvent & { at: string; actorName: string }>,
+): { log: ConsultationLogEntry[]; summary: ConsultationSummary } {
+  const summary: ConsultationSummary = { measurements: 0, mealPlanPublished: false, routinePublished: false, recordChanges: 0, appointmentsBooked: 0 };
+  const log: ConsultationLogEntry[] = [];
+  for (const e of events) {
+    const ev = consultationLogEvent(e);
+    if (!ev) continue;
+    if (e.entityType === 'measurement_sessions' && e.action === 'insert') summary.measurements += 1;
+    if (ev.label === 'Publicó el plan alimenticio') summary.mealPlanPublished = true;
+    if (ev.label === 'Publicó la rutina') summary.routinePublished = true;
+    if (ev.kind === 'record') summary.recordChanges += 1;
+    if (e.entityType === 'appointments' && e.action === 'insert') summary.appointmentsBooked += 1;
+    const last = log[log.length - 1];
+    if (last && last.label === ev.label && last.actorName === e.actorName) {
+      last.times += 1;
+      continue;
+    }
+    log.push({ at: e.at, kind: ev.kind, label: ev.label, actorName: e.actorName, times: 1 });
+  }
+  return { log, summary };
 }
 
 // -----------------------------------------------------------------------------

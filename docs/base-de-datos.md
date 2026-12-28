@@ -303,6 +303,8 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Buscar cliente por nombre, número o correo (sin tildes) | `search_text LIKE '%jose perez%'` | `clients_search_idx` sin RLS; con RLS recorre `clients_list_idx` de la organización (decisión D29) |
 | Lista de "mis clientes" | por profesional | `client_care_team_member_idx` |
 | Consultas de un cliente, página por página | `(occurred_at, id) < cursor`, de la más reciente | `consultations_client_idx` (0,4 ms con 120 000 consultas) |
+| Consulta de una cita (D157) | `appointment_id = ANY(...)`, hasta 100 citas | `consultations_appointment_uq` (parcial, único) |
+| Registro de una consulta (D157) | bitácora del cliente entre que empezó y que se finalizó, solo altas, cambios y borrados | `audit_log_client_idx` en la partición del mes (0,2 ms) |
 | Documentos de un cliente | cliente, sin retirados | `client_documents_client_idx` (parcial) |
 | Consentimientos vigentes de un cliente | cliente, tipo y fecha | `client_consents_current_idx` |
 | Mediciones de un cliente, página por página | `(measured_at, id) < cursor`, de la más reciente | `measurement_sessions_client_idx` (0,2 ms con 120 000 sesiones) |

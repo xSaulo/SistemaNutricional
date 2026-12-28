@@ -17,6 +17,10 @@ import {
   Consultation,
   ConsultationInput,
   consultationInputSchema,
+  ConsultationLink,
+  ConsultationLinksQuery,
+  consultationLinksQuerySchema,
+  ConsultationRecord,
   ConsultationListQuery,
   consultationListQuerySchema,
   ConsultationUpdate,
@@ -135,6 +139,12 @@ export class RecordsController {
   @Get('consultations/:id')
   getConsultation(@CurrentActor() actor: Actor, @Param('clientId', uuid) clientId: string, @Param('id', uuid) id: string): Promise<Consultation> {
     return this.consultations.get(actor, clientId, id);
+  }
+
+  @RequirePermission('records.read')
+  @Get('consultations/:id/record')
+  consultationRecord(@CurrentActor() actor: Actor, @Param('clientId', uuid) clientId: string, @Param('id', uuid) id: string): Promise<ConsultationRecord> {
+    return this.consultations.record(actor, clientId, id);
   }
 
   @RequirePermission('records.write')
@@ -258,5 +268,17 @@ export class ConsentDocumentsController {
   @Post(':id/publish')
   publish(@CurrentActor() actor: Actor, @Param('id', uuid) id: string): Promise<ConsentDocument> {
     return this.consents.publishDocument(actor, id);
+  }
+}
+
+/** Consultas ligadas a citas (D157): la agenda y la ficha saben si toca iniciar o continuar. */
+@Controller('consultations')
+export class ConsultationLinksController {
+  constructor(private readonly consultations: ConsultationsService) {}
+
+  @RequirePermission('records.read')
+  @Get('by-appointment')
+  links(@CurrentActor() actor: Actor, @Query(new ZodBody(consultationLinksQuerySchema)) query: ConsultationLinksQuery): Promise<ConsultationLink[]> {
+    return this.consultations.links(actor, query.appointmentIds);
   }
 }

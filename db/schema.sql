@@ -1484,6 +1484,8 @@ CREATE INDEX appointments_remind_idx ON appointments (starts_at) WHERE status = 
 
 ALTER TABLE consultations
   ADD FOREIGN KEY (organization_id, appointment_id) REFERENCES appointments(organization_id, id);
+-- Una cita tiene a lo sumo una consulta: la que se inició desde ella (D157).
+CREATE UNIQUE INDEX consultations_appointment_uq ON consultations (organization_id, appointment_id) WHERE appointment_id IS NOT NULL;
 
 CREATE TABLE learning_resources (
   id               uuid PRIMARY KEY DEFAULT app.uuid_v7(),
@@ -1896,7 +1898,7 @@ BEGIN
     'clients','client_care_team','client_intake','client_conditions','client_medications','consultations',
     'client_documents','client_consents','measurement_sessions','meal_plans','training_routines',
     'progress_photos','memberships','role_permissions','subscriptions','client_questionnaire_schedules',
-    'ai_summaries'
+    'ai_summaries','appointments'
   ] LOOP
     EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION app.audit_row_change()',
                    t || '_audit', t);

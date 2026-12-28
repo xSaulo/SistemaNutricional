@@ -14,6 +14,8 @@ import { AppointmentItem } from '@/features/appointments/appointment-item';
 import { dayOf, formatDay, formatTime, groupByDay } from '@/features/appointments/format';
 import { useAgenda, useAgendaOptions, useAppointmentRequests, useAvailability } from '@/features/appointments/queries';
 import { Loading } from '@/components/loading';
+import { useCan } from '@/features/auth/permissions';
+import { useConsultationLinks } from '@/features/records/queries';
 
 const ALL = 'todos';
 const OPEN = new Set(['requested', 'confirmed']);
@@ -66,6 +68,13 @@ export function AgendaPage() {
       maxDaysAhead: 3650,
     }).map((s) => ({ startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() }));
   }, [availability.data, agenda.data, several, selected, from, to, tz]);
+  // Consulta desde la cita (D157): las citas del día elegido que ya tienen la suya.
+  const can = useCan();
+  const consults = can('records.write');
+  const links = useConsultationLinks(
+    (agenda.data?.appointments ?? []).filter((a) => dayOf(a.startsAt, tz) === day).map((a) => a.id),
+    consults,
+  );
 
   if (options.isPending) return <Loading />;
   if (options.error) return <Alert>{options.error.message}</Alert>;
@@ -227,7 +236,15 @@ export function AgendaPage() {
             <ul className="mt-3 divide-y">
               {rows.map((r) =>
                 r.kind === 'appointment' ? (
-                  <AppointmentItem key={r.a.id} a={r.a} timeZone={tz} show={several ? 'both' : 'client'} manageable onEdit={(editing) => setForm({ editing })} />
+                  <AppointmentItem
+                    key={r.a.id}
+                    a={r.a}
+                    timeZone={tz}
+                    show={several ? 'both' : 'client'}
+                    manageable
+                    onEdit={(editing) => setForm({ editing })}
+                    consultation={consults && links.isSuccess ? (links.data.get(r.a.id) ?? null) : undefined}
+                  />
                 ) : r.kind === 'free' ? (
                   <li key={`libre-${r.startsAt}`} className="flex items-center gap-3 py-2.5">
                     <span className="min-w-0 flex-1">
