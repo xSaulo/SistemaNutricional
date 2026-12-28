@@ -13,6 +13,7 @@ import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/auth/permissions';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { ClientForm } from '@/features/clients/client-form';
+import { ClientSectionsNav } from '@/features/clients/client-sections-nav';
 import { celebrate } from '@/components/form/celebrate';
 import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFields } from '@/features/clients/queries';
 import { ConditionsSection, FoodAlerts, MedicationsSection } from '@/features/records/conditions-section';
@@ -26,7 +27,6 @@ import { MealPlansSection } from '@/features/nutrition/meal-plans-section';
 import { RoutinesSection } from '@/features/training/routines-section';
 import { QuestionnaireSection } from '@/features/questionnaires/questionnaire-section';
 import { api, fieldErrorsOf } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import { RemindersCard } from '@/features/reminders/reminders-card';
 import { ProgressSection } from '@/features/reports/progress-section';
 import { ClientAppointmentsSection } from '@/features/appointments/client-appointments-section';
@@ -228,34 +228,14 @@ export function ClientDetailPage() {
       {guide && tab !== 'resumen' && !guide.complete && (
         <OnboardingStrip onboarding={guide} onOpen={() => goTo('resumen')} onNext={goTo} current={tab} />
       )}
-      <nav id="secciones-cliente" className="flex scroll-mt-24 gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible" aria-label="Secciones del expediente">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            aria-current={tab === t.key ? 'page' : undefined}
-            onClick={() =>
-              setParams(t.key === 'resumen' ? {} : { seccion: t.key }, {
-                replace: true,
-              })
-            }
-            className={cn(
-              'min-h-10 whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              tab === t.key
-                ? 'bg-secondary text-secondary-foreground ring-1 ring-primary/30'
-                : 'bg-card text-muted-foreground ring-1 ring-border hover:text-foreground hover:ring-primary/40',
-            )}
-          >
-            {t.label}
-            {t.key === nextSection && tab !== t.key && (
-              <span className="relative ml-1.5 inline-flex size-2 align-middle" title="Paso que sigue">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
-                <span className="relative inline-flex size-2 rounded-full bg-primary" />
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
+      <ClientSectionsNav
+        id="secciones-cliente"
+        sections={tabs}
+        current={tab}
+        next={nextSection}
+        title={`Secciones de ${c.firstName}`}
+        onSelect={(key) => setParams(key === 'resumen' ? {} : { seccion: key }, { replace: true })}
+      />
 
       {tab === 'expediente' && (
         <div className="grid gap-6 lg:grid-cols-2">

@@ -79,4 +79,37 @@ test.describe('Panel del equipo', () => {
     await expect(card.getByText('Bajar grasa')).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
+
+  test('las secciones de la ficha van por categoría y se abren desde su menú', async ({ page, isMobile }) => {
+    await login(page, DEMO.owner, /\/app/);
+    const created = await api<{ id: string }>(page, 'POST', '/clients', { firstName: 'Menu', lastName: uniq('Secciones') });
+    expect(created.status).toBe(201);
+    await page.goto(`/app/clientes/${created.body.id}`);
+    const nav = page.getByRole('navigation', { name: 'Secciones del expediente' });
+
+    if (isMobile) {
+      // En el celular, un botón con la sección actual abre la hoja con todas las categorías.
+      await nav.getByRole('button', { name: /Secciones/ }).click();
+      const sheet = page.getByRole('dialog', { name: /Secciones de Menu/ });
+      await expect(sheet.getByRole('region', { name: 'Seguimiento' })).toBeVisible();
+      await sheet.getByRole('region', { name: 'Plan y rutina' }).getByRole('button', { name: 'Plan alimenticio' }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(nav.getByRole('button', { name: /Plan y rutina.*Plan alimenticio/ })).toBeVisible();
+    } else {
+      // En la computadora, cada categoría despliega sus secciones y la activa dice cuál está abierta.
+      await nav.getByRole('button', { name: /^Plan y rutina/ }).click();
+      const menu = page.locator('#menu-plan');
+      await expect(menu.getByRole('button', { name: /Entrenamiento/ })).toBeVisible();
+      await menu.getByRole('button', { name: /Plan alimenticio/ }).click();
+      await expect(menu).toHaveCount(0);
+      await expect(nav.getByRole('button', { name: /^Plan y rutina.*Plan alimenticio/ })).toHaveAttribute('aria-expanded', 'false');
+      // Esc cierra el menú sin cambiar de sección.
+      await nav.getByRole('button', { name: /^Seguimiento/ }).click();
+      await expect(page.locator('#menu-seguimiento')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#menu-seguimiento')).toHaveCount(0);
+    }
+    await expect(page).toHaveURL(/seccion=plan/);
+    await expectNoHorizontalOverflow(page);
+  });
 });
