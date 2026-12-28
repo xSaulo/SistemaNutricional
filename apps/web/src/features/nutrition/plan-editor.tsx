@@ -20,7 +20,7 @@ import {
   type PlanType,
   sumNutrients,
 } from '@sn/shared';
-import { Apple, ChevronDown, Plus, Search, Settings2, Trash2, Type } from 'lucide-react';
+import { Apple, ChevronDown, Plus, Search, Send, Settings2, Trash2, Type } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { type ActiveDrag, Board, BoardBox, BoardCard, BoardColumn, DragHandle, type HandleProps, LibraryItem, moveBetween } from '@/components/board/board';
 import { DaysPicker, daysLabel, EditorToolbar } from '@/components/board/editor-toolbar';
@@ -240,6 +240,10 @@ export interface PlanEditorProps {
   alertCodes?: readonly string[];
   /** Gasto energético total de la última medición, como referencia para la meta. */
   referenceKcal?: number | null;
+  /** Guarda y publica el borrador (solo planes de cliente). */
+  onPublish?: () => Promise<void>;
+  /** Versión vigente de la que salió este borrador, para decirlo arriba. */
+  baseVersion?: number | null;
 }
 
 /**
@@ -248,7 +252,7 @@ export interface PlanEditorProps {
  * alimentos se arrastran a la opción visible de cada tiempo, se reordenan y
  * pasan de un tiempo a otro; la cantidad y la medida se ajustan en la tarjeta.
  */
-export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], referenceKcal }: PlanEditorProps) {
+export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], referenceKcal, onPublish, baseVersion }: PlanEditorProps) {
   const [draft, setDraft] = useState<Draft>(() => {
     const d = draftOf(plan);
     // Un plan vacío empieza con los tres tiempos de siempre, para tener dónde soltar.
@@ -259,6 +263,7 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [warnings, setWarnings] = useState(plan.warnings);
   const [picked, setPicked] = useState<Map<string, Food>>(new Map());
   const [activeOption, setActiveOption] = useState<Record<string, string>>({});
@@ -313,8 +318,16 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
           ...m,
           options: m.options.map((o) => {
             if (o.key !== ok) return o;
+            // El mismo alimento con la misma medida no se repite: se suma una porción (o 100 g).
+            const fresh = foodItem(f);
+            const same = o.items.find((i) => i.foodId === f.id && i.unit === fresh.unit && i.portionId === fresh.portionId && !i.description.trim());
+            const q = same ? num(same.quantity) : null;
+            if (same && q != null && !Number.isNaN(q)) {
+              const step = num(fresh.quantity) ?? 1;
+              return { ...o, items: o.items.map((i) => (i.key === same.key ? { ...i, quantity: String(Math.round((q + step) * 100) / 100) } : i)) };
+            }
             const items = [...o.items];
-            items.splice(index ?? items.length, 0, foodItem(f));
+            items.splice(index ?? items.length, 0, fresh);
             return { ...o, items };
           }),
         };
@@ -348,7 +361,7 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
       return { ...d, meals };
     });
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     const parsed = mealPlanContentSchema.safeParse(contentOf(draft, kind === 'client'));
     if (!parsed.success) {
       const errs = zodFieldErrors(parsed.error);
@@ -356,7 +369,7 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
       setErrors(errs);
       if (['title', 'validFrom', 'validTo', 'energyKcal', 'proteinG', 'carbsG', 'fatG', 'waterGoalMl', 'notes'].some((k) => errs[k])) setShowData(true);
       setMessage({ tone: 'error', text: 'Revisá los datos marcados en rojo.' });
-      return;
+      return false;
     }
     setSaving(true);
     try {
@@ -365,11 +378,31 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
       setDirty(false);
       setWarnings(saved.warnings);
       setMessage({ tone: 'info', text: 'Cambios guardados' });
+      return true;
     } catch (err) {
       setErrors(fieldErrorsOf(err));
       setMessage({ tone: 'error', text: err instanceof Error ? err.message : 'No se pudo guardar.' });
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const publish = async () => {
+    if (!onPublish) return;
+    const msg =
+      baseVersion != null
+        ? `¿Publicar esta versión? El cliente la ve desde hoy y la versión ${baseVersion} pasa al historial.`
+        : '¿Publicar el plan? El cliente lo verá en su portal desde hoy.';
+    if (!window.confirm(msg)) return;
+    if (!(await save())) return;
+    setPublishing(true);
+    try {
+      await onPublish();
+    } catch (err) {
+      setMessage({ tone: 'error', text: err instanceof Error ? err.message : 'No se pudo publicar.' });
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -455,12 +488,23 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
     <div className="space-y-4">
       <EditorToolbar
         title={draft.title || (kind === 'template' ? 'Plantilla de plan' : 'Borrador de plan')}
-        subtitle={`${kind === 'template' ? 'Plantilla' : 'Borrador'} · ${PLAN_TYPES[draft.planType]} · ${draft.meals.length} ${draft.meals.length === 1 ? 'tiempo de comida' : 'tiempos de comida'}`}
+        subtitle={
+          baseVersion != null
+            ? `Editando la versión ${baseVersion} · el cliente sigue viendo la vigente hasta que publiqués`
+            : `${kind === 'template' ? 'Plantilla' : 'Borrador'} · ${PLAN_TYPES[draft.planType]} · ${draft.meals.length} ${draft.meals.length === 1 ? 'tiempo de comida' : 'tiempos de comida'}`
+        }
         dirty={dirty}
-        saving={saving}
+        saving={saving || publishing}
         message={message}
-        onSave={save}
+        onSave={() => void save()}
         onClose={close}
+        extra={
+          onPublish && (
+            <Button onClick={() => void publish()} disabled={saving || publishing}>
+              <Send className="size-4" aria-hidden /> {publishing ? 'Publicando…' : 'Publicar'}
+            </Button>
+          )
+        }
       />
       {errors.meals && <Alert>{errors.meals}</Alert>}
       {kind === 'client' && <WarningsAlert warnings={dirty ? [] : warnings} />}
@@ -575,7 +619,7 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
         reordenan y pasan de un tiempo a otro arrastrando su agarradera; con el teclado: espacio para tomar, flechas para mover y espacio para soltar.
       </p>
 
-      {/* En el plan de un cliente los suplementos van en «Medicamentos y suplementos» (D155). */}
+      {/* En el plan de un cliente los suplementos van en «Medicamentos y suplementos» (D156). */}
       {kind === 'template' && (
         <SupplementsEditor items={draft.supplements} errors={errors} onChange={(supplements) => update((d) => ({ ...d, supplements }))} />
       )}

@@ -552,7 +552,7 @@ export class MealPlansService {
       .where(and(eq(mealPlans.organizationId, actor.orgId), eq(mealPlans.clientId, clientId)));
     const title = input.title ?? from?.title ?? 'Plan alimenticio';
     let content = from ? contentOf(from, title) : null;
-    // Los suplementos de la plantilla o de la versión anterior van a «Medicamentos y suplementos» (D155).
+    // Los suplementos de la plantilla o de la versión anterior van a «Medicamentos y suplementos» (D156).
     if (content?.supplements.length) {
       await this.records.adoptPlanSupplements(actor.orgId, clientId, content.supplements, actor.userId);
       content = { ...content, supplements: [] };

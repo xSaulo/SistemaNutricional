@@ -207,7 +207,7 @@ export const medicationInputSchema = z.object({
     .nullable()
     .optional()
     .refine((v) => v == null || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), { error: 'Escribí la hora como 07:30.' }),
-  /** Días en que va en el checklist (bits de lunes a domingo); null = solo queda anotado (D155). */
+  /** Días en que va en el checklist (bits de lunes a domingo); null = solo queda anotado (D156). */
   daysOfWeek: z.number({ error: 'Elegí al menos un día.' }).int().min(1, { error: 'Elegí al menos un día.' }).max(127).nullable().optional(),
   startedOn: isoDate(),
   endedOn: isoDate(),

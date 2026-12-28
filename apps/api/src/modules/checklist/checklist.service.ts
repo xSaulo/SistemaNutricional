@@ -49,7 +49,7 @@ interface DayPlan {
   nextPlanFrom: string | null;
   /** Sesiones de entrenamiento planificadas y hechas ese día (D68). */
   workouts: WorkoutDayCounts;
-  /** Medicamentos y suplementos que van ese día, con o sin plan (D155). */
+  /** Medicamentos y suplementos que van ese día, con o sin plan (D156). */
   supplements: ScheduledMedication[];
 }
 
@@ -127,7 +127,7 @@ export class ChecklistService implements OnModuleInit {
 
   async mark(actor: Actor, input: ChecklistMark): Promise<ChecklistDay> {
     const clientId = this.clientOf(actor);
-    // Los suplementos y medicamentos no dependen del plan (D155); las comidas sí.
+    // Los suplementos y medicamentos no dependen del plan (D156); las comidas sí.
     const dayPlan = await this.editableDay(actor.orgId, clientId, input.date, { requirePlan: input.itemType === 'meal' });
     const ref = this.findRef(dayPlan, input.itemType, input.refId);
     if (input.optionId && !ref.optionIds.includes(input.optionId)) throw invalid({ optionId: 'Esa opción no es de esta comida.' });

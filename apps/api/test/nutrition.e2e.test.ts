@@ -204,7 +204,7 @@ describe('Alimentos y planes alimenticios', () => {
       exchanges: { energyKcal: 285, proteinG: 17, carbsG: 40, fatG: 7 },
       firstOptions: { energyKcal: 348.4, proteinG: 16.9, carbsG: 45.3, fatG: 10 },
     });
-    // Los suplementos pasan a «Medicamentos y suplementos» y van en el checklist (D155).
+    // Los suplementos pasan a «Medicamentos y suplementos» y van en el checklist (D156).
     expect(plan.supplements).toEqual([]);
     const meds = await nutri.get(`/clients/${clientId}/medications`);
     expect(meds.body).toEqual([

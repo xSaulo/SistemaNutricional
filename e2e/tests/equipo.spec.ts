@@ -112,7 +112,7 @@ test.describe('Panel del equipo', () => {
     await page.goto(`/app/clientes/${created.body.id}?seccion=plan`);
     await expect(page.getByRole('heading', { name: 'Medicamentos y suplementos' })).toBeVisible();
 
-    // El suplemento lleva días y hora para el checklist; el editor del plan ya no tiene su propia lista (D155).
+    // El suplemento lleva días y hora para el checklist; el editor del plan ya no tiene su propia lista (D156).
     const meds = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Medicamentos y suplementos' }) });
     await meds.getByRole('button', { name: 'Agregar' }).click();
     const med = page.getByRole('dialog', { name: 'Nuevo medicamento o suplemento' });

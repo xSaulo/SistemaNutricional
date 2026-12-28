@@ -154,7 +154,7 @@ describe('Recordatorios y avisos', () => {
       expect((await nutri.post(`/clients/${ana.id}/meal-plans/${draft.body.id}/publish`)).status).toBe(201);
 
       rules = (await ana.portal.get('/portal/reminders')).body.rules;
-      // El suplemento ya no depende del plan: vive en «Medicamentos y suplementos» (D155).
+      // El suplemento ya no depende del plan: vive en «Medicamentos y suplementos» (D156).
       expect(rules.map((r) => [r.title, r.timeOfDay, r.isActive])).toEqual([
         ['Desayuno', '06:45', true],
         ['Vitamina D', '08:00', true],
