@@ -1,23 +1,20 @@
-import { type Lead, LEAD_STATUS_LABELS, LEAD_STATUSES, leadConvertSchema, type LeadStatus, splitFullName } from '@sn/shared';
-import { type FormEvent, useState } from 'react';
-import { Inbox, Mail, Phone } from 'lucide-react';
+import { type AgendaOptions, type Lead, LEAD_STATUS_LABELS, LEAD_STATUSES, type LeadStatus } from '@sn/shared';
+import { useState } from 'react';
+import { Handshake, Inbox, Mail, Phone } from 'lucide-react';
 import { Link } from 'react-router';
-import { celebrate } from '@/components/form/celebrate';
 import { DataPanel, PanelFooter, PanelToolbar } from '@/components/data-panel';
 import { EmptyState } from '@/components/empty-state';
 import { FilterPills } from '@/components/filter-pills';
-import { FormField } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Initials } from '@/components/ui/avatar';
-import { Input } from '@/components/ui/input';
 import { useCan } from '@/features/auth/permissions';
-import { useConvertLead, useLeads, useSetLeadStatus } from '@/features/site/queries';
-import { fieldErrorsOf } from '@/lib/api';
+import { useAgendaOptions } from '@/features/appointments/queries';
+import { CloseLeadSheet } from '@/features/site/close-lead-sheet';
+import { useLeads, useSetLeadStatus } from '@/features/site/queries';
 import { formatDateTime } from '@/lib/format';
-import { zodFieldErrors } from '@/lib/zod-errors';
 import { Loading } from '@/components/loading';
 
 const TONE: Record<LeadStatus, 'primary' | 'neutral' | 'accent' | 'danger'> = {
@@ -27,53 +24,7 @@ const TONE: Record<LeadStatus, 'primary' | 'neutral' | 'accent' | 'danger'> = {
   discarded: 'neutral',
 };
 
-function ConvertForm({ lead, onDone }: { lead: Lead; onDone: () => void }) {
-  const convert = useConvertLead();
-  const [name, setName] = useState(splitFullName(lead.fullName));
-  const [local, setLocal] = useState<Record<string, string>>({});
-  const errors = { ...fieldErrorsOf(convert.error), ...local };
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const parsed = leadConvertSchema.safeParse(name);
-    if (!parsed.success) return setLocal(zodFieldErrors(parsed.error));
-    setLocal({});
-    convert.mutate(
-      { id: lead.id, body: parsed.data },
-      {
-        onSuccess: () => {
-          celebrate({ title: `¡${parsed.data.firstName} ya es cliente!`, description: 'Quedó como prospecto, listo para su primera consulta.', big: true });
-          onDone();
-        },
-      },
-    );
-  }
-
-  return (
-    <form className="space-y-3 rounded-lg border bg-muted/40 p-4 text-sm" onSubmit={submit} noValidate>
-      <p className="text-muted-foreground">Se crea como prospecto con el correo y el teléfono de la solicitud. Revisá cómo se reparte el nombre.</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormField id={`fn-${lead.id}`} label="Nombre" error={errors.firstName}>
-          <Input id={`fn-${lead.id}`} maxLength={80} value={name.firstName} onChange={(e) => setName((n) => ({ ...n, firstName: e.target.value }))} />
-        </FormField>
-        <FormField id={`ln-${lead.id}`} label="Apellidos" error={errors.lastName}>
-          <Input id={`ln-${lead.id}`} maxLength={80} value={name.lastName} onChange={(e) => setName((n) => ({ ...n, lastName: e.target.value }))} />
-        </FormField>
-      </div>
-      {convert.error && !Object.keys(fieldErrorsOf(convert.error)).length && <Alert>{convert.error.message}</Alert>}
-      <div className="flex gap-2">
-        <Button size="sm" type="submit" disabled={convert.isPending}>
-          Crear cliente
-        </Button>
-        <Button size="sm" variant="ghost" type="button" onClick={onDone}>
-          Volver
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function LeadRow({ lead }: { lead: Lead }) {
+function LeadRow({ lead, agenda }: { lead: Lead; agenda: AgendaOptions | null }) {
   const can = useCan();
   const setStatus = useSetLeadStatus();
   const [converting, setConverting] = useState(false);
@@ -124,16 +75,17 @@ function LeadRow({ lead }: { lead: Lead }) {
       )}
       {lead.message && <p className="whitespace-pre-line rounded-lg bg-muted px-4 py-3">{lead.message}</p>}
       {setStatus.error && <Alert>{setStatus.error.message}</Alert>}
-      {open && !converting && (
+      {open && (
         <div className="flex flex-wrap gap-2">
+          {can('clients.write') && (
+            <Button size="sm" onClick={() => setConverting(true)}>
+              <Handshake className="size-4" aria-hidden />
+              {agenda?.professionals.length ? 'Cerrar y agendar' : 'Pasar a cliente'}
+            </Button>
+          )}
           {lead.status !== 'contacted' && (
             <Button size="sm" variant="outline" disabled={setStatus.isPending} onClick={() => setStatus.mutate({ id: lead.id, body: { status: 'contacted' } })}>
               Marcar contactada
-            </Button>
-          )}
-          {can('clients.write') && (
-            <Button size="sm" onClick={() => setConverting(true)}>
-              Convertir en cliente
             </Button>
           )}
           {lead.status !== 'discarded' ? (
@@ -147,7 +99,7 @@ function LeadRow({ lead }: { lead: Lead }) {
           )}
         </div>
       )}
-      {converting && <ConvertForm lead={lead} onDone={() => setConverting(false)} />}
+      {converting && <CloseLeadSheet lead={lead} options={agenda} onClose={() => setConverting(false)} />}
     </li>
   );
 }
@@ -159,6 +111,9 @@ const TABS = [...LEAD_STATUSES, 'all' as const].map((s) => [s, TAB_LABELS[s]] as
 export function LeadsPage() {
   const [status, setStatus] = useState<LeadStatus | 'all'>('new');
   const list = useLeads(status);
+  const can = useCan();
+  // Para cerrar y agendar (D153): con quién se puede agendar y sus servicios.
+  const agenda = useAgendaOptions(can('appointments.manage'));
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
@@ -184,7 +139,7 @@ export function LeadsPage() {
         ) : (
           <ul className="divide-y">
             {items.map((l) => (
-              <LeadRow key={l.id} lead={l} />
+              <LeadRow key={l.id} lead={l} agenda={agenda.data ?? null} />
             ))}
           </ul>
         )}

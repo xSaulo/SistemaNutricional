@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
+  Appointment,
   ClientDetail,
   Lead,
   LeadConvertInput,
@@ -80,7 +81,7 @@ export class LeadsController {
     @CurrentActor() actor: Actor,
     @Param('id', uuid) id: string,
     @Body(new ZodBody(leadConvertSchema)) body: LeadConvertInput,
-  ): Promise<{ lead: Lead; client: ClientDetail }> {
+  ): Promise<{ lead: Lead; client: ClientDetail; appointment: Appointment | null }> {
     return this.site.convert(actor, id, body);
   }
 }

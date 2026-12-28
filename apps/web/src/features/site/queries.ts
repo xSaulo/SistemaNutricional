@@ -1,5 +1,5 @@
-import type { ClientDetail, Lead, LeadConvertInput, LeadInput, LeadPage, LeadStatus, LeadStatusInput, PublicSite, SiteInput, SiteSettings } from '@sn/shared';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Appointment, ClientDetail, Lead, LeadConvertInput, LeadInput, LeadPage, LeadStatus, LeadStatusInput, PublicSite, SiteInput, SiteSettings, SlotList } from '@sn/shared';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 
 /** Sitio publicado de la organización de esta dirección; null si no hay. */
@@ -67,10 +67,25 @@ export function useConvertLead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: LeadConvertInput }) =>
-      api<{ lead: Lead; client: ClientDetail }>(`/leads/${id}/convert`, { method: 'POST', body }),
+      api<{ lead: Lead; client: ClientDetail; appointment: Appointment | null }>(`/leads/${id}/convert`, { method: 'POST', body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['leads'] });
       void qc.invalidateQueries({ queryKey: ['clients'] });
+      void qc.invalidateQueries({ queryKey: ['appointments'] });
     },
+  });
+}
+
+/** Espacios libres de alguien del equipo para agendar al cerrar con un interesado (D153). */
+export function useTeamSlots(q: { membershipId: string; serviceId: string; from: string; to: string } | null) {
+  return useQuery({
+    queryKey: ['appointments', 'slots', q],
+    queryFn: () => {
+      const params = new URLSearchParams({ membershipId: q!.membershipId, from: q!.from, to: q!.to });
+      if (q!.serviceId) params.set('serviceId', q!.serviceId);
+      return api<SlotList>(`/appointments/slots?${params}`);
+    },
+    enabled: !!q,
+    placeholderData: keepPreviousData,
   });
 }
