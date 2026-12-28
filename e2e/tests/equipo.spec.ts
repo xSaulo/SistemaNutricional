@@ -145,4 +145,19 @@ test.describe('Panel del equipo', () => {
     await expect(page).toHaveURL(/seccion=plan/);
     await expectNoHorizontalOverflow(page);
   });
+
+  test('los botones de volver llevan flecha, dicen «Volver» y regresan a donde dicen', async ({ page }) => {
+    await login(page, DEMO.owner, /\/app/);
+    await page.goto('/app/agenda/horario');
+    await page.getByRole('link', { name: 'Volver a la agenda' }).click();
+    await expect(page).toHaveURL(/\/app\/agenda$/);
+
+    const created = await api<{ id: string }>(page, 'POST', '/clients', { firstName: 'Volver', lastName: uniq('Flecha') });
+    expect(created.status).toBe(201);
+    await page.goto(`/app/clientes/${created.body.id}`);
+    const back = page.getByRole('link', { name: 'Volver a Clientes' });
+    await expect(back).toHaveText('Volver');
+    await back.click();
+    await expect(page).toHaveURL(/\/app\/clientes$/);
+  });
 });

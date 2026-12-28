@@ -1,11 +1,11 @@
-import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Initials } from '@/components/ui/avatar';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { useClient } from '@/features/clients/queries';
 import { ChatThread } from './chat-thread';
 import { Loading } from '@/components/loading';
+import { BackButton } from '@/components/back-button';
 
 /** El chat con un cliente desde el equipo: dice por qué no se puede escribir, si es el caso. */
 export function ClientChat({ clientId, className, withHeader, onBack, fill }: { clientId: string; className?: string; withHeader?: boolean; onBack?: () => void; fill?: boolean }) {
@@ -30,9 +30,7 @@ export function ClientChat({ clientId, className, withHeader, onBack, fill }: { 
         withHeader && (
           <div className="flex items-center gap-3">
             {onBack && (
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Volver a los chats" onClick={onBack}>
-                <ArrowLeft className="size-5" aria-hidden />
-              </Button>
+              <BackButton onClick={onBack} where="a los chats" className="lg:hidden" />
             )}
             <Initials name={`${c.firstName} ${c.lastName}`} />
             <div className="min-w-0 flex-1">

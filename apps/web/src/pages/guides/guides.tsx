@@ -28,6 +28,7 @@ import { useCopyGuide, useDeleteGuide, useGuide, useGuides, useSaveGuide } from 
 import { fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { Loading } from '@/components/loading';
+import { BackButton } from '@/components/back-button';
 
 function GuideBadges({ g, all }: { g: LearningResourceSummary; all: LearningResourceSummary[] }) {
   return (
@@ -127,9 +128,7 @@ export function GuideViewPage() {
   const g = guide.data;
   return (
     <div className="space-y-6">
-      <Link to="/app/guias" className="text-sm text-primary hover:underline">
-        ← Guías
-      </Link>
+      <BackButton to="/app/guias" where="a Guías" />
       {guide.isPending ? (
         <Loading />
       ) : guide.error || !g ? (
@@ -309,9 +308,7 @@ export function GuideEditPage() {
   const guide = useGuide(id ?? null);
   return (
     <div className="space-y-6">
-      <Link to="/app/guias" className="text-sm text-primary hover:underline">
-        ← Guías
-      </Link>
+      <BackButton to="/app/guias" where="a Guías" />
       <PageHeader title={id ? 'Editar guía' : 'Nueva guía'} />
       {!id ? (
         <GuideEditor guide={null} />

@@ -36,6 +36,7 @@ import {
   useQuestionnaireTemplates,
 } from './queries';
 import { Loading } from '@/components/loading';
+import { BackButton } from '@/components/back-button';
 
 const AnswerChart = lazy(() => import('./answer-chart'));
 
@@ -492,9 +493,7 @@ function ResponseDetail({ clientId, id, editable, onBack }: { clientId: string; 
     return (
       <div className="space-y-3">
         <Alert>{response.error.message}</Alert>
-        <Button variant="link" onClick={onBack}>
-          ← Volver al cuestionario
-        </Button>
+        <BackButton onClick={onBack} where="al cuestionario" />
       </div>
     );
   const r = response.data;
@@ -502,9 +501,7 @@ function ResponseDetail({ clientId, id, editable, onBack }: { clientId: string; 
 
   return (
     <div className="space-y-4">
-      <Button variant="link" className="px-0" onClick={onBack}>
-        ← Volver al cuestionario
-      </Button>
+      <BackButton onClick={onBack} where="al cuestionario" />
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">{weekLabel(r.periodStart)}</h2>
         <StatusBadge status={r.status} />
