@@ -336,7 +336,7 @@ describe('Citas', () => {
       expect(res.body.endsAt).toBe(at('09:00', addDaysIso(monday, 1)));
     });
 
-    it('ofrece los espacios de hoy que aún no empiezan, salvo que pida anticipación (D150)', async () => {
+    it('ofrece los espacios de hoy que aún no empiezan, salvo que pida anticipación (D151)', async () => {
       const nowCr = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
       const todayDow = weekdayMondayZero(today) + 1;
       const allDay = { dayOfWeek: todayDow, startTime: '00:00', endTime: '23:59' };
