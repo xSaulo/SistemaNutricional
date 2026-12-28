@@ -56,6 +56,8 @@ Formularios guiados (D147), pedidos por Saul el 23 dic: hoja lateral con pasos, 
 
 Secciones de la ficha por categoría (D151), pedidas por Saul el 28 dic: Resumen y cinco categorías (Salud, Plan y rutina, Seguimiento, Contacto, Documentos) que se despliegan al tocarlas; en el celular, una hoja desde abajo. Una sección nueva de la ficha se agrega a su grupo en `client-sections-nav.tsx`.
 
+Botón «Volver» (D153), pedido por Saul el 28 dic: flecha a la izquierda y la palabra «Volver», igual en todas las pantallas (`components/back-button.tsx`). Toda pantalla nueva con vuelta atrás usa `BackButton`.
+
 Demo sin servidor (D149), pedida por Saul el 27 dic para mostrar y vender el sistema desde el teléfono: la web real con respuestas grabadas, ver «Cómo está armado».
 
 Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.
