@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { cn } from '@/lib/cn';
 
 /**
- * Botón para volver a la pantalla anterior (D152): siempre la flecha a la
+ * Botón para volver a la pantalla anterior (D153): siempre la flecha a la
  * izquierda y la palabra «Volver», con forma de botón para que se reconozca a
  * primera vista. `to` lleva a una dirección; `onClick` vuelve dentro de la misma
  * pantalla. `where` dice adónde se vuelve, para lectores de pantalla y al pasar

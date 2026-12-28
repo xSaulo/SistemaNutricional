@@ -50,6 +50,7 @@ export const membershipBookingSettings = pgTable(
     appointmentMinutes: smallint('appointment_minutes'),
     lunchStart: time('lunch_start'),
     lunchEnd: time('lunch_end'),
+    minNoticeMinutes: smallint('min_notice_minutes'),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
