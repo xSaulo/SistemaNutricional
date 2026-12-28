@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Permission } from '@sn/shared';
 import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, Outlet, RouterProvider, matchRoutes, type RouteObject } from 'react-router';
 import { FullPageMessage } from './components/full-page-message';
 import { RequireSession } from './features/auth/require-session';
 import { OrganizationProvider } from './features/organization/organization';
@@ -57,6 +57,11 @@ import { RoutineTemplatesPage } from './pages/training/routine-templates';
 import { VerifyEmailPage } from './pages/verify-email';
 import { registerServiceWorker } from './lib/push';
 import { CelebrationHost } from './components/form/celebrate';
+import { connectDemo, DemoBar, DemoPicker } from './demo/demo-ui';
+import { demoRole } from './demo/mock';
+
+/** Demo sin servidor (VITE_DEMO): respuestas grabadas, enrutador en memoria y selector de vista. */
+const DEMO = import.meta.env.VITE_DEMO === '1';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true } },
@@ -65,7 +70,8 @@ const queryClient = new QueryClient({
 /** Pantalla que pide un permiso; la API igual lo vuelve a revisar. */
 const guard = (permission: Permission, page: ReactNode) => <RequirePermission permission={permission}>{page}</RequirePermission>;
 
-const router = createBrowserRouter([
+const routes: RouteObject[] = [
+  ...(DEMO ? [{ path: '/demo', element: <DemoPicker /> }] : []),
   { path: '/', element: <PublicSitePage /> },
   { path: '/ingresar', element: <LoginPage /> },
   { path: '/recuperar', element: <ForgotPasswordPage /> },
@@ -155,10 +161,24 @@ const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <FullPageMessage title="Página no encontrada" description="Revisá la dirección." /> },
-]);
+];
+
+const demoStart = () => {
+  const r = demoRole();
+  return r === 'client' ? '/portal' : r ? '/app' : '/demo';
+};
+const router = DEMO ? createMemoryRouter(routes, { initialEntries: [demoStart()] }) : createBrowserRouter(routes);
+if (DEMO) {
+  connectDemo((to) => void router.navigate(to), queryClient, (path) => !!matchRoutes(routes, path));
+  router.subscribe((state) => {
+    document.body.dataset.demoPath = state.location.pathname;
+    window.scrollTo(0, 0);
+  });
+  document.body.dataset.demoPath = router.state.location.pathname;
+}
 
 // El service worker muestra los avisos push; sin él, el push no llega.
-void registerServiceWorker();
+if (!DEMO) void registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -166,6 +186,7 @@ createRoot(document.getElementById('root')!).render(
       <OrganizationProvider>
         <RouterProvider router={router} />
         <CelebrationHost />
+        {DEMO && <DemoBar />}
       </OrganizationProvider>
     </QueryClientProvider>
   </StrictMode>,

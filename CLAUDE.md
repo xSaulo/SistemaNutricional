@@ -54,6 +54,8 @@ Arranque del cliente (D144), pedido por Saul el 21 dic: guía paso a paso en la 
 
 Formularios guiados (D147), pedidos por Saul el 23 dic: hoja lateral con pasos, avance, opciones con íconos, visto en vivo y celebración al guardar. Se pasa por partes: expediente y formulario del cliente (#53), resto de la ficha y agenda (#54), configuración y equipo (#56), y portal y entrada.
 
+Demo sin servidor (D149), pedida por Saul el 27 dic para mostrar y vender el sistema desde el teléfono: la web real con respuestas grabadas, ver «Cómo está armado».
+
 Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.
 
 ## Stack
@@ -125,6 +127,7 @@ Pruebas de navegador: `e2e/` con Playwright, proyectos `computadora` y `celular`
 - **Tablero (D143):** `components/board/board.tsx` (`Board`, `BoardColumn`, `BoardBox`, `BoardCard`, `LibraryItem`, con `@dnd-kit`) y `editor-toolbar.tsx` (`EditorToolbar`, `DaysPicker`). Lo usan `RoutineEditor` y `PlanEditor`. Las tarjetas solo se toman por su agarradera para que los campos se puedan usar. Animaciones y `skeleton` en `index.css`; `Loading` (`components/loading.tsx`) en lugar de «Cargando…».
 - **Web push:** `apps/web/public/sw.js` y `manifest.webmanifest`; `src/lib/push.ts` registra el service worker y la suscripción. En iPhone el push solo funciona con la app agregada a la pantalla de inicio.
 - **Errores de la base:** `apiErrorFromDb` traduce `plan_limit` y llaves únicas a respuestas 409.
+- **Demo sin servidor (D149):** carpeta `demo/`. `seed-rich.mjs` llena la organización demo con una clínica completa por la API (más `generated-history.sql` para el historial); `record.mjs` recorre cada pantalla con Playwright como dueña, nutricionista, entrenador y cliente y guarda lo que respondió la API en `demo/fixtures/*.json` (no escribe nada en la base); `build-demo.mjs` compila la web con `vite build --mode demo` y deja todo en `apps/web/dist-demo` (sitio estático). En modo demo (`VITE_DEMO=1`, puesto por `vite.config.ts`) la entrada es `src/demo/entry.ts`: `clock.ts` corre el reloj al día de la grabación (`DEMO_DAY`), `mock.ts` contesta `/api/...` con lo grabado y `demo-ui.tsx` pone el selector de vista (`/demo`) y el botón para cambiarla; el enrutador va en memoria. Para actualizarla tras cambios: levantar API y web, `node demo/seed-rich.mjs`, `node demo/record.mjs`, cambiar `DEMO_DAY` al día de la grabación y `node demo/build-demo.mjs`.
 - **Datos de prueba:** `provisionOrganization()` en `apps/api/src/database/scripts/fixtures.ts`.
 - **Pruebas de RLS:** `apps/api/test/rls.test.ts` falla si una tabla con `organization_id` no tiene RLS forzado.
 - **Scripts que usan servicios de Nest** se compilan antes de correr (tsx no emite los metadatos de los decoradores).
