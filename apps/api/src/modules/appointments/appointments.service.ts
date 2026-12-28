@@ -680,7 +680,7 @@ export class AppointmentsService {
     return bookingDuration(await this.professionalMinutes(orgId, membershipId), serviceMinutes);
   }
 
-  private async slots(orgId: string, membershipId: string, from: string, to: string, durationMin: number, now: Date) {
+  private async slots(orgId: string, membershipId: string, from: string, to: string, durationMin: number, now: Date, noticeOverrideHours?: number) {
     const tz = await this.timeZone(orgId);
     const fromAt = zonedDateTimeToUtc(from, '00:00', tz);
     const toAt = zonedDateTimeToUtc(addDaysIso(to, 1), '00:00', tz);
@@ -695,10 +695,27 @@ export class AppointmentsService {
       durationMin,
       timeZone: tz,
       now,
-      minNoticeHours: schedule.minNoticeMinutes / 60,
+      // El equipo agenda sin la anticipación que pide cada profesional al portal.
+      minNoticeHours: noticeOverrideHours ?? schedule.minNoticeMinutes / 60,
       maxDaysAhead: APPOINTMENT_RULES.maxDaysAhead,
     });
     return { tz, list };
+  }
+
+  /**
+   * Espacios libres para el equipo (D154): mismo horario y horas ocupadas que
+   * en el portal, sin la anticipación mínima del cliente (solo lo que no pasó).
+   */
+  async teamSlots(actor: Actor, query: SlotsQuery): Promise<SlotList> {
+    await this.assertManages(actor, query.membershipId);
+    await this.assertService(actor.orgId, query.serviceId ?? null);
+    const durationMin = await this.durationFor(actor.orgId, query.membershipId, query.serviceId ?? null, null);
+    const { tz, list } = await this.slots(actor.orgId, query.membershipId, query.from, query.to, durationMin, new Date(), 0);
+    return {
+      timezone: tz,
+      durationMin,
+      slots: list.map((s) => ({ startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() })),
+    };
   }
 
   async portalSlots(actor: Actor, query: SlotsQuery): Promise<SlotList> {

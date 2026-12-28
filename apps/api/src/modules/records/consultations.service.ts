@@ -135,6 +135,8 @@ export class ConsultationsService {
         createdBy: actor.userId,
       })
       .returning();
+    // El prospecto arranca con su primera consulta (D154).
+    await this.clients.activateProspect(actor, clientId);
     const [dto] = await this.toDtos(actor.orgId, [row!]);
     return dto!;
   }
