@@ -54,6 +54,8 @@ Arranque del cliente (D144), pedido por Saul el 21 dic: guía paso a paso en la 
 
 Formularios guiados (D147), pedidos por Saul el 23 dic: hoja lateral con pasos, avance, opciones con íconos, visto en vivo y celebración al guardar. Se pasa por partes: expediente y formulario del cliente (#53), resto de la ficha y agenda (#54), configuración y equipo (#56), y portal y entrada. El 28 dic (D150): al terminar «Objetivos y hábitos» sigue de una «Condiciones y antecedentes» (se puede saltar o agregar varias seguidas), y «Medicamentos y suplementos» pasó a la pestaña del plan alimenticio.
 
+Secciones de la ficha por categoría (D151), pedidas por Saul el 28 dic: Resumen y cinco categorías (Salud, Plan y rutina, Seguimiento, Contacto, Documentos) que se despliegan al tocarlas; en el celular, una hoja desde abajo. Una sección nueva de la ficha se agrega a su grupo en `client-sections-nav.tsx`.
+
 Demo sin servidor (D149), pedida por Saul el 27 dic para mostrar y vender el sistema desde el teléfono: la web real con respuestas grabadas, ver «Cómo está armado».
 
 Dominios propios (`consultorio.com`): el 18 dic Saul los dejó para el futuro. No se construyeron; cada organización sigue en su subdominio. La tabla `organization_domains` solo está en `db/schema.sql`, sin migración.
