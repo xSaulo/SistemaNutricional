@@ -28,3 +28,4 @@ export * from './schemas/device-reports';
 export * from './schemas/site';
 export * from './schemas/ai';
 export * from './schemas/onboarding';
+export * from './schemas/day-activity';

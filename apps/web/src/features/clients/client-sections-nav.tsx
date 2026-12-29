@@ -1,4 +1,5 @@
 import {
+  Activity,
   Apple,
   BadgeCheck,
   BellRing,
@@ -13,7 +14,6 @@ import {
   Dumbbell,
   FileText,
   House,
-  ListChecks,
   Lock,
   type LucideIcon,
   MessageCircle,
@@ -45,7 +45,7 @@ type Group = { key: string; label: string; icon: LucideIcon; sections: string[] 
 const GROUPS: Group[] = [
   { key: 'salud', label: 'Salud', icon: Stethoscope, sections: ['expediente', 'consultas', 'mediciones'] },
   { key: 'plan', label: 'Plan y rutina', icon: Salad, sections: ['plan', 'entrenamiento', 'recordatorios'] },
-  { key: 'seguimiento', label: 'Seguimiento', icon: TrendingUp, sections: ['cumplimiento', 'cuestionario', 'avance', 'fotos', 'ia'] },
+  { key: 'seguimiento', label: 'Seguimiento', icon: TrendingUp, sections: ['dia', 'cuestionario', 'avance', 'fotos', 'ia'] },
   { key: 'contacto', label: 'Contacto', icon: MessagesSquare, sections: ['citas', 'mensajes'] },
   { key: 'archivo', label: 'Documentos', icon: ShieldCheck, sections: ['documentos', 'consentimientos', 'privacidad'] },
 ];
@@ -58,7 +58,7 @@ const LOOK: Record<string, { icon: LucideIcon; hint: string }> = {
   plan: { icon: Apple, hint: 'Plan, medicamentos y suplementos' },
   entrenamiento: { icon: Dumbbell, hint: 'Rutinas y lo que ha entrenado' },
   recordatorios: { icon: BellRing, hint: 'Avisos del plan, la rutina y el agua' },
-  cumplimiento: { icon: ListChecks, hint: 'Lo que marca cada día' },
+  dia: { icon: Activity, hint: 'Comidas, agua, fotos y entrenamiento de cada día' },
   cuestionario: { icon: ClipboardCheck, hint: 'Respuestas de cada semana' },
   avance: { icon: ChartLine, hint: 'Reporte de avance para imprimir' },
   fotos: { icon: Camera, hint: 'Fotos de progreso por fecha' },

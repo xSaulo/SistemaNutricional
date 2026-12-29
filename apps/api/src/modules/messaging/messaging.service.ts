@@ -3,6 +3,8 @@ import {
   ChatMessage,
   ConversationsQuery,
   ConversationSummary,
+  DAY_ACTIVITY_MESSAGES_MAX,
+  DayMessage,
   ERROR_CODES,
   MESSAGE_RULES,
   MessagePage,
@@ -94,6 +96,59 @@ export class MessagingService {
       });
     }
     return page;
+  }
+
+  /**
+   * Los mensajes de un lapso (seguimiento del día, D159): cuántos escribió el
+   * cliente y cuántos el equipo, y los últimos del cliente completos. Si se
+   * muestran mensajes, queda en la bitácora como abrir el chat.
+   */
+  async teamDigest(
+    actor: Actor,
+    clientId: string,
+    from: Date,
+    to: Date,
+    meta: { ip?: string; userAgent?: string; requestId?: string } = {},
+  ): Promise<{ fromClient: number; fromTeam: number; recent: DayMessage[] }> {
+    await this.clients.assertAccess(actor, clientId);
+    const conv = await this.findConversation(actor.orgId, clientId);
+    const empty = { fromClient: 0, fromTeam: 0, recent: [] };
+    if (!conv) return empty;
+    const clientUserId = (await this.clients.labelsByClient(actor.orgId, [clientId])).get(clientId)?.userId ?? null;
+    const res = await this.db.tx().execute<{ id: string; created_at: string; sender_user_id: string; body: string | null; total_client: number; total_team: number }>(sql`
+      WITH day AS (
+        SELECT m.id, m.created_at, m.sender_user_id, m.body
+          FROM ${messages} m
+         WHERE m.organization_id = ${actor.orgId} AND m.conversation_id = ${conv.id} AND m.deleted_at IS NULL
+           AND m.created_at >= ${from.toISOString()}::timestamptz AND m.created_at < ${to.toISOString()}::timestamptz
+      ), counted AS (
+        SELECT *, count(*) FILTER (WHERE sender_user_id = ${clientUserId}) OVER () AS total_client,
+               count(*) FILTER (WHERE sender_user_id IS DISTINCT FROM ${clientUserId}) OVER () AS total_team,
+               row_number() OVER (PARTITION BY sender_user_id = ${clientUserId} ORDER BY created_at DESC, id DESC) AS rn
+          FROM day
+      )
+      SELECT id, ${isoUs(sql`created_at`)} AS created_at, sender_user_id, body, total_client::int, total_team::int
+        FROM counted
+       WHERE rn <= ${DAY_ACTIVITY_MESSAGES_MAX}
+       ORDER BY created_at, id`);
+    if (!res.rows.length) return empty;
+    const first = res.rows[0]!;
+    const recent = res.rows
+      .filter((r) => clientUserId !== null && r.sender_user_id === clientUserId)
+      .map((r) => ({ id: r.id, body: r.body ?? '', createdAt: r.created_at }));
+    if (recent.length) {
+      await this.audit.record({
+        organizationId: actor.orgId,
+        actorUserId: actor.userId,
+        action: 'read',
+        entityType: 'messages',
+        clientId,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        requestId: meta.requestId,
+      });
+    }
+    return { fromClient: Number(first.total_client), fromTeam: Number(first.total_team), recent };
   }
 
   async teamSend(actor: Actor, clientId: string, body: string): Promise<ChatMessage> {
