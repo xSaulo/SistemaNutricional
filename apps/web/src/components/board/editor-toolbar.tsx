@@ -70,7 +70,8 @@ const DAY_LETTERS = ['L', 'K', 'M', 'J', 'V', 'S', 'D'];
 /** Días de la semana como botones que se prenden y apagan. */
 export function DaysPicker({ id, value, onChange, compact }: { id: string; value: number; onChange: (v: number) => void; compact?: boolean }) {
   return (
-    <fieldset id={id} className="flex flex-wrap gap-1">
+    // `relative`: la leyenda oculta es absoluta y, sin esto, se escapaba del tablero que se desplaza de lado y ensanchaba la página en el celular.
+    <fieldset id={id} className="relative flex flex-wrap gap-1">
       <legend className="sr-only">Días</legend>
       {WEEKDAY_BITS.map((bit, i) => {
         const on = (value & bit) !== 0;

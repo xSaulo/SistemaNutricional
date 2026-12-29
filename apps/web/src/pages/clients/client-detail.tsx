@@ -19,7 +19,7 @@ import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFiel
 import { ConditionsSection, FoodAlerts, MedicationsSection } from '@/features/records/conditions-section';
 import { ConsentsSection, RecordAlerts } from '@/features/records/consents-section';
 import { ConsultationsSection } from '@/features/records/consultations-section';
-import { OpenConsultationBar, useFinishConsultation, useOpenConsultation } from '@/features/records/consultation-live';
+import { OpenConsultationBar, confirmFinishConsultation, useFinishConsultation, useOpenConsultation } from '@/features/records/consultation-live';
 import { DocumentsSection } from '@/features/records/documents-section';
 import { IntakeSection } from '@/features/records/intake-section';
 import { MeasurementsSection } from '@/features/measurements/measurements-section';
@@ -41,6 +41,7 @@ import { OnboardingGuide, OnboardingStrip } from '@/features/onboarding/onboardi
 import { useClientOnboarding } from '@/features/onboarding/queries';
 import { ONBOARDING_STEPS } from '@sn/shared';
 import { BackButton } from '@/components/back-button';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 function age(birthDate: string | null): string | null {
   if (!birthDate) return null;
@@ -235,8 +236,8 @@ export function ClientDetailPage() {
             finish:
               openConsultation && recordsEditable
                 ? {
-                    run: () => {
-                      if (window.confirm('Al finalizarla queda su registro y ya no se puede editar. ¿Finalizar la consulta?')) finish.mutate(openConsultation.id);
+                    run: async () => {
+                      if (await confirmFinishConsultation()) finish.mutate(openConsultation.id);
                     },
                     pending: finish.isPending,
                   }
@@ -357,8 +358,9 @@ export function ClientDetailPage() {
                     variant="outline"
                     className="w-full"
                     disabled={archive.isPending}
-                    onClick={() => {
-                      if (archived || window.confirm(`¿Archivar a ${c.firstName} ${c.lastName}?`)) archive.mutate(archived ? 'restore' : 'archive');
+                    onClick={async () => {
+                      if (archived || (await confirmDialog({ title: `¿Archivar a ${c.firstName} ${c.lastName}?`, confirmLabel: 'Archivar cliente' })))
+                        archive.mutate(archived ? 'restore' : 'archive');
                     }}
                   >
                     {archived ? 'Restaurar' : 'Archivar cliente'}

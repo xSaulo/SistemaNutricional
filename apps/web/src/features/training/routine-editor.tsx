@@ -15,6 +15,7 @@ import { fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { useExerciseSearch, useMuscleGroups } from './queries';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 // -----------------------------------------------------------------------------
 // Borrador en pantalla
@@ -247,8 +248,18 @@ export function RoutineEditor({ routine, kind, onSave, onClose }: RoutineEditorP
       setSaving(false);
     }
   };
-  const close = () => {
-    if (dirty && !window.confirm('Tenés cambios sin guardar. ¿Cerrar de todos modos?')) return;
+  const close = async () => {
+    if (
+      dirty &&
+      !(await confirmDialog({
+        title: '¿Cerrar de todos modos?',
+        description: 'Tenés cambios sin guardar.',
+        confirmLabel: 'Cerrar sin guardar',
+        cancelLabel: 'Seguir editando',
+        tone: 'danger',
+      }))
+    )
+      return;
     onClose();
   };
 
@@ -368,8 +379,15 @@ export function RoutineEditor({ routine, kind, onSave, onClose }: RoutineEditorP
                 index={si}
                 errors={errors}
                 onChange={(fn) => setSession(x.key, fn)}
-                onRemove={() => {
-                  if (x.exercises.length === 0 || window.confirm(`¿Quitar la sesión «${x.name || 'sin nombre'}» y sus ${x.exercises.length} ejercicios?`)) {
+                onRemove={async () => {
+                  if (
+                    x.exercises.length === 0 ||
+                    (await confirmDialog({
+                      title: `¿Quitar la sesión «${x.name || 'sin nombre'}» y sus ${x.exercises.length} ejercicios?`,
+                      confirmLabel: 'Quitar sesión',
+                      tone: 'danger',
+                    }))
+                  ) {
                     update((d) => ({ ...d, sessions: d.sessions.filter((y) => y.key !== x.key) }));
                   }
                 }}

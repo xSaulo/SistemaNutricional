@@ -29,6 +29,7 @@ import { fieldErrorsOf } from '@/lib/api';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { Loading } from '@/components/loading';
 import { BackButton } from '@/components/back-button';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 function GuideBadges({ g, all }: { g: LearningResourceSummary; all: LearningResourceSummary[] }) {
   return (
@@ -281,9 +282,13 @@ function GuideEditor({ guide }: { guide: LearningResource | null }) {
               variant="ghost"
               className="ml-auto text-destructive"
               disabled={remove.isPending}
-              onClick={() => {
-                const msg = guide.basedOnId ? '¿Borrar esta copia? Vuelve a verse la guía de la plataforma.' : '¿Borrar esta guía?';
-                if (window.confirm(msg)) remove.mutate(guide.id, { onSuccess: () => navigate('/app/guias') });
+              onClick={async () => {
+                const ok = await confirmDialog(
+                  guide.basedOnId
+                    ? { title: '¿Borrar esta copia?', description: 'Vuelve a verse la guía de la plataforma.', confirmLabel: 'Borrar', tone: 'danger' }
+                    : { title: '¿Borrar esta guía?', confirmLabel: 'Borrar', tone: 'danger' },
+                );
+                if (ok) remove.mutate(guide.id, { onSuccess: () => navigate('/app/guias') });
               }}
             >
               Borrar

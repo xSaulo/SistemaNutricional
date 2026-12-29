@@ -57,6 +57,7 @@ import { RoutineTemplatesPage } from './pages/training/routine-templates';
 import { VerifyEmailPage } from './pages/verify-email';
 import { registerServiceWorker } from './lib/push';
 import { CelebrationHost } from './components/form/celebrate';
+import { ConfirmHost } from './components/confirm-dialog';
 import { connectDemo, DemoBar, DemoPicker } from './demo/demo-ui';
 import { demoRole } from './demo/mock';
 
@@ -186,6 +187,7 @@ createRoot(document.getElementById('root')!).render(
       <OrganizationProvider>
         <RouterProvider router={router} />
         <CelebrationHost />
+        <ConfirmHost />
         {DEMO && <DemoBar />}
       </OrganizationProvider>
     </QueryClientProvider>

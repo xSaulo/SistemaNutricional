@@ -25,6 +25,7 @@ import { WorkoutLogCard, workoutStatusTone } from '@/features/training/routines-
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { Loading } from '@/components/loading';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 /** Entrenamiento en el portal: la rutina del día y el registro de lo hecho. */
 export function PortalTrainingPage() {
@@ -196,8 +197,8 @@ function SessionCard({
                     size="sm"
                     variant="ghost"
                     disabled={busy}
-                    onClick={() => {
-                      if (window.confirm('¿Borrar este registro?')) onAction({ kind: 'remove', body: { date: day.date, sessionId: session.id } });
+                    onClick={async () => {
+                      if (await confirmDialog({ title: '¿Borrar este registro?', confirmLabel: 'Borrar registro', tone: 'danger' })) onAction({ kind: 'remove', body: { date: day.date, sessionId: session.id } });
                     }}
                   >
                     Borrar registro

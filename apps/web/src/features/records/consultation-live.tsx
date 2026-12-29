@@ -23,6 +23,18 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { recordKeys, useConsultationRecord, useConsultations } from './queries';
+import { confirmDialog } from '@/components/confirm-dialog';
+
+/** Pregunta antes de finalizar una consulta (D158): se usa en la ficha, en Consultas y en el aviso. */
+export function confirmFinishConsultation() {
+  return confirmDialog({
+    title: '¿Finalizar la consulta?',
+    description: 'Al finalizarla queda su registro y ya no se puede editar.',
+    confirmLabel: 'Finalizar consulta',
+    icon: Flag,
+  });
+}
+
 
 /** La consulta abierta más reciente del cliente, si hay (D157). */
 export function useOpenConsultation(clientId: string, enabled = true): Consultation | null {
@@ -79,8 +91,8 @@ export function OpenConsultationBar({
           <Button
             size="sm"
             disabled={finish.isPending}
-            onClick={() => {
-              if (window.confirm('Al finalizarla queda su registro y ya no se puede editar. ¿Finalizar la consulta?')) finish.mutate(c.id);
+            onClick={async () => {
+              if (await confirmFinishConsultation()) finish.mutate(c.id);
             }}
           >
             <Flag aria-hidden className="size-4" />

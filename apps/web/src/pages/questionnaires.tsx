@@ -20,6 +20,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { Loading } from '@/components/loading';
 import { DataPanel, PanelFooter } from '@/components/data-panel';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 /** Cuestionario semanal: lo que hay por revisar y las plantillas. */
 export function QuestionnairesPage() {
@@ -270,14 +271,18 @@ function TemplatesManager() {
                       <Button
                         variant="ghost"
                         disabled={act.isPending}
-                        onClick={() => {
-                          const msg =
+                        onClick={async () => {
+                          const ok = await confirmDialog(
                             t.status === 'draft'
-                              ? t.version > 1
-                                ? '¿Descartar este borrador? La versión publicada sigue igual.'
-                                : '¿Descartar este borrador?'
-                              : `¿Archivar «${t.name}»? Las respuestas que ya existen no cambian.`;
-                          if (window.confirm(msg)) act.mutate({ action: 'retire', id: t.id });
+                              ? {
+                                  title: '¿Descartar este borrador?',
+                                  description: t.version > 1 ? 'La versión publicada sigue igual.' : undefined,
+                                  confirmLabel: 'Descartar',
+                                  tone: 'danger',
+                                }
+                              : { title: `¿Archivar «${t.name}»?`, description: 'Las respuestas que ya existen no cambian.', confirmLabel: 'Archivar' },
+                          );
+                          if (ok) act.mutate({ action: 'retire', id: t.id });
                         }}
                       >
                         {t.status === 'draft' ? 'Descartar' : 'Archivar'}
