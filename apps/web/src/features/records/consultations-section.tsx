@@ -20,7 +20,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, fromLocalInput, toLocalInput } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { recordKeys, useConsultationLinks, useConsultations, useCustomFieldsFor } from './queries';
-import { ConsultationRecordView, useFinishConsultation } from './consultation-live';
+import { ConsultationRecordView, confirmFinishConsultation, useFinishConsultation } from './consultation-live';
 import { useClientAppointments } from '@/features/appointments/queries';
 import { Loading } from '@/components/loading';
 
@@ -197,8 +197,8 @@ function ConsultationCard({
                 <Button
                   size="sm"
                   disabled={close.isPending}
-                  onClick={() => {
-                    if (window.confirm('Al finalizarla queda su registro y ya no se puede editar. ¿Finalizar la consulta?')) close.mutate(c.id);
+                  onClick={async () => {
+                    if (await confirmFinishConsultation()) close.mutate(c.id);
                   }}
                 >
                   <Flag aria-hidden className="size-4" />

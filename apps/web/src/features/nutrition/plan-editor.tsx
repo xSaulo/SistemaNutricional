@@ -38,6 +38,7 @@ import { formatNumber } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { NutrientsLine, WarningsAlert } from './plan-view';
 import { useDebounced, useFoodGroups, useFoodSearch, useFoodsByIds } from './queries';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 // -----------------------------------------------------------------------------
 // Borrador en pantalla
@@ -390,11 +391,16 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
 
   const publish = async () => {
     if (!onPublish) return;
-    const msg =
+    const ok = await confirmDialog(
       baseVersion != null
-        ? `¿Publicar esta versión? El cliente la ve desde hoy y la versión ${baseVersion} pasa al historial.`
-        : '¿Publicar el plan? El cliente lo verá en su portal desde hoy.';
-    if (!window.confirm(msg)) return;
+        ? {
+            title: '¿Publicar esta versión?',
+            description: `El cliente la ve desde hoy y la versión ${baseVersion} pasa al historial.`,
+            confirmLabel: 'Publicar',
+          }
+        : { title: '¿Publicar el plan?', description: 'El cliente lo verá en su portal desde hoy.', confirmLabel: 'Publicar' },
+    );
+    if (!ok) return;
     if (!(await save())) return;
     setPublishing(true);
     try {
@@ -406,8 +412,18 @@ export function PlanEditor({ plan, kind, onSave, onClose, alertCodes = [], refer
     }
   };
 
-  const close = () => {
-    if (dirty && !window.confirm('Tenés cambios sin guardar. ¿Cerrar de todos modos?')) return;
+  const close = async () => {
+    if (
+      dirty &&
+      !(await confirmDialog({
+        title: '¿Cerrar de todos modos?',
+        description: 'Tenés cambios sin guardar.',
+        confirmLabel: 'Cerrar sin guardar',
+        cancelLabel: 'Seguir editando',
+        tone: 'danger',
+      }))
+    )
+      return;
     onClose();
   };
 
@@ -800,7 +816,9 @@ function MealColumn({
                   variant="ghost"
                   size="sm"
                   className="w-full text-destructive hover:bg-destructive/10"
-                  onClick={() => window.confirm(`¿Quitar ${m.name || 'este tiempo de comida'}?`) && onRemove()}
+                  onClick={async () => {
+                    if (await confirmDialog({ title: `¿Quitar ${m.name || 'este tiempo de comida'}?`, confirmLabel: 'Quitar', tone: 'danger' })) onRemove();
+                  }}
                 >
                   <Trash2 className="size-4" aria-hidden /> Quitar tiempo de comida
                 </Button>
@@ -911,8 +929,12 @@ function MealColumn({
                       type="button"
                       aria-label={`Quitar ${shown.label || 'la opción'}`}
                       title="Quitar opción"
-                      onClick={() => {
-                        if (shown.items.length && !window.confirm(`¿Quitar ${shown.label || 'la opción'} y sus alimentos?`)) return;
+                      onClick={async () => {
+                        if (
+                          shown.items.length &&
+                          !(await confirmDialog({ title: `¿Quitar ${shown.label || 'la opción'} y sus alimentos?`, confirmLabel: 'Quitar', tone: 'danger' }))
+                        )
+                          return;
                         onChange((x) => ({ ...x, options: x.options.filter((y) => y.key !== shown.key) }));
                       }}
                       className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"

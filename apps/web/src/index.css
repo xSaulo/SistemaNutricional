@@ -346,6 +346,15 @@
       animation-name: sheet-in-right;
     }
   }
+  /* Ventana emergente (D159): sube desde abajo en el celular y aparece al centro en la computadora. */
+  .confirm-window {
+    animation: sheet-in-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  @media (min-width: 640px) {
+    .confirm-window {
+      animation: pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    }
+  }
   .sheet-dialog::backdrop {
     background: color-mix(in srgb, var(--foreground) 35%, transparent);
     animation: fade-in 0.25s ease-out;

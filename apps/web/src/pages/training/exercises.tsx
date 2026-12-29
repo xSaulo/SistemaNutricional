@@ -33,6 +33,7 @@ import { EmptyState } from '@/components/empty-state';
 import { Loading } from '@/components/loading';
 import { DataPanel, PanelFooter, PanelToolbar, SearchField } from '@/components/data-panel';
 import { BackButton } from '@/components/back-button';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 export function muscleLine(e: Pick<Exercise, 'primaryMuscleGroup' | 'secondaryMuscleGroups'>): string {
   return [e.primaryMuscleGroup?.name, ...e.secondaryMuscleGroups.map((m) => m.name)].filter(Boolean).join(', ');
@@ -283,8 +284,8 @@ function ExerciseDetail({
               media={e.media}
               onRemove={
                 manage
-                  ? (m) => {
-                      if (window.confirm('¿Quitar este archivo del ejercicio?')) removeMedia.mutate(m);
+                  ? async (m) => {
+                      if (await confirmDialog({ title: '¿Quitar este archivo del ejercicio?', confirmLabel: 'Quitar archivo', tone: 'danger' })) removeMedia.mutate(m);
                     }
                   : undefined
               }

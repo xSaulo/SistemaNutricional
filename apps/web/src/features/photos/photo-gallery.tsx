@@ -18,6 +18,7 @@ import { zodFieldErrors } from '@/lib/zod-errors';
 import { preparePhoto } from './prepare';
 import { type PhotoOwner, photoUrl, usePhotos, useRetirePhoto, useUploadPhoto } from './queries';
 import { Loading } from '@/components/loading';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 const POSE_ICON: Record<PhotoPose, LucideIcon> = { front: User, side: PersonStanding, back: RotateCcw, other: ScanFace };
 
@@ -193,8 +194,14 @@ function PhotoViewer({ owner, photo, archived, onClose }: { owner: PhotoOwner; p
             <Button
               variant="ghost"
               disabled={retire.isPending}
-              onClick={() => {
-                if (window.confirm('¿Quitar esta foto? Deja de verse aquí, pero queda guardada en el expediente.')) {
+              onClick={async () => {
+                const ok = await confirmDialog({
+                  title: '¿Quitar esta foto?',
+                  description: 'Deja de verse aquí, pero queda guardada en el expediente.',
+                  confirmLabel: 'Quitar foto',
+                  tone: 'danger',
+                });
+                if (ok) {
                   retire.mutate(photo.id, { onSuccess: onClose });
                 }
               }}

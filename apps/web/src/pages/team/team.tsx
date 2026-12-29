@@ -22,6 +22,7 @@ import { memberName } from '@/features/clients/queries';
 import { api, fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { zodFieldErrors } from '@/lib/zod-errors';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 const STATUS_LABEL: Record<MemberStatus, string> = { invited: 'Invitación enviada', active: 'Activo', disabled: 'Desactivado' };
 
@@ -126,9 +127,16 @@ export function TeamPage() {
                       size="sm"
                       variant="outline"
                       disabled={update.isPending}
-                      onClick={() => {
+                      onClick={async () => {
                         if (m.status === 'disabled') update.mutate({ id: m.id, status: 'active' });
-                        else if (window.confirm(`¿Desactivar a ${memberName(m)}? Pierde el acceso de inmediato.`))
+                        else if (
+                          await confirmDialog({
+                            title: `¿Desactivar a ${memberName(m)}?`,
+                            description: 'Pierde el acceso de inmediato.',
+                            confirmLabel: 'Desactivar',
+                            tone: 'danger',
+                          })
+                        )
                           update.mutate({ id: m.id, status: 'disabled' });
                       }}
                     >

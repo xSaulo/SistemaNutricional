@@ -49,9 +49,23 @@ test.describe('Consulta desde la cita', () => {
     await expect(page.getByRole('button', { name: 'Continuar consulta' })).toBeVisible();
     await expect(page.getByText('Atendida').first()).toBeVisible();
 
+    // Finalizar pregunta en una ventana propia, no en la del navegador (D159): Esc cancela.
+    page.on('dialog', (d) => {
+      throw new Error(`Apareció una alerta del navegador: ${d.message()}`);
+    });
+    const finishButton = page.getByRole('region', { name: 'Consulta en curso' }).getByRole('button', { name: 'Finalizar consulta' });
+    await finishButton.click();
+    const ask = page.getByRole('alertdialog', { name: '¿Finalizar la consulta?' });
+    await expect(ask.getByText('Al finalizarla queda su registro y ya no se puede editar.')).toBeVisible();
+    await expect(ask.getByRole('button', { name: 'Finalizar consulta' })).toBeFocused();
+    await expectNoHorizontalOverflow(page);
+    await page.keyboard.press('Escape');
+    await expect(ask).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Consulta en curso' })).toBeVisible();
+
     // Finalizar deja el registro con la bitácora.
-    page.once('dialog', (d) => void d.accept());
-    await page.getByRole('region', { name: 'Consulta en curso' }).getByRole('button', { name: 'Finalizar consulta' }).click();
+    await finishButton.click();
+    await ask.getByRole('button', { name: 'Finalizar consulta' }).click();
     await expect(page.getByText('Consulta finalizada')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Consulta en curso' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Ver consulta' }).click();
