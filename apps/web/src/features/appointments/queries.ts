@@ -30,6 +30,8 @@ function useInvalidateAppointments() {
   return () => {
     void qc.invalidateQueries({ queryKey: keys.all });
     void qc.invalidateQueries({ queryKey: ['client'], predicate: (q) => q.queryKey[2] === 'appointments' });
+    // El paso «Próxima cita» del arranque sale de las citas.
+    void qc.invalidateQueries({ queryKey: ['clients', 'onboarding'] });
   };
 }
 
@@ -51,9 +53,10 @@ export function useAppointmentRequests(enabled = true) {
   return useQuery({ queryKey: [...keys.all, 'requests'], queryFn: () => api<Appointment[]>('/appointments/requests'), enabled });
 }
 
-export function useClientAppointments(clientId: string) {
+export function useClientAppointments(clientId: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: ['client', clientId, 'appointments'],
+    enabled,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => api<AppointmentPage>(`/clients/${clientId}/appointments?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     getNextPageParam: (last) => last.nextCursor,

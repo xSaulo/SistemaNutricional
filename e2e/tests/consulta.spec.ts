@@ -1,5 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { api, DEMO, expectNoHorizontalOverflow, login, uniq } from './helpers';
+
+/** Abre los pasos del arranque si están plegados (en el celular empiezan así). */
+async function openSteps(board: Locator) {
+  const toggle = board.getByRole('button', { name: /pasos$/ });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+}
 
 /** Consulta desde la cita (D157): iniciarla, seguirla, finalizarla y ver su registro. */
 test.describe('Consulta desde la cita', () => {
@@ -27,6 +34,15 @@ test.describe('Consulta desde la cita', () => {
     }
     expect(appointmentId).not.toBe('');
 
+    // La cita vigente sale arriba en la ficha y como «Consulta de hoy» en el tablero del arranque (D161).
+    await page.goto(`/app/clientes/${clientId}`);
+    const current = page.getByRole('region', { name: 'Cita vigente' });
+    await expect(current.getByRole('button', { name: 'Iniciar consulta' })).toBeVisible();
+    const board = page.getByRole('region', { name: 'Arranque del plan' });
+    await openSteps(board);
+    await expect(board.getByRole('region', { name: 'Por hacer' }).getByRole('article', { name: 'Consulta de hoy' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
     await page.goto(`/app/clientes/${clientId}?seccion=citas`);
     const item = page.locator('li').filter({ hasText: 'Ahora' });
     await expect(item).toHaveCount(1);
@@ -45,6 +61,13 @@ test.describe('Consulta desde la cita', () => {
     // La consulta sigue en curso: el aviso de la ficha y la cita dicen «Continuar».
     const bar = page.getByRole('region', { name: 'Consulta en curso' });
     await expect(bar).toBeVisible();
+    // En el tablero pasa a «En curso».
+    await page.goto(`/app/clientes/${clientId}`);
+    await expect(page.getByRole('region', { name: 'Cita vigente' })).toHaveCount(0);
+    const board2 = page.getByRole('region', { name: 'Arranque del plan' });
+    await openSteps(board2);
+    await expect(board2.getByRole('region', { name: 'En curso' }).getByRole('article', { name: 'Consulta en curso' })).toBeVisible();
+
     await page.goto(`/app/clientes/${clientId}?seccion=citas`);
     await expect(page.getByRole('button', { name: 'Continuar consulta' })).toBeVisible();
     await expect(page.getByText('Atendida').first()).toBeVisible();
@@ -74,5 +97,11 @@ test.describe('Consulta desde la cita', () => {
     await expect(log.getByText('Finalizó la consulta')).toBeVisible();
     await expect(page.getByText(/^Finalizada el /)).toBeVisible();
     await expectNoHorizontalOverflow(page);
+
+    // Y en el tablero, a «Listo».
+    await page.goto(`/app/clientes/${clientId}`);
+    const board3 = page.getByRole('region', { name: 'Arranque del plan' });
+    await openSteps(board3);
+    await expect(board3.getByRole('region', { name: 'Listo' }).getByRole('article', { name: 'Consulta de hoy' })).toBeVisible();
   });
 });
