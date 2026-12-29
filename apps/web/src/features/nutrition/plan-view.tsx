@@ -447,16 +447,24 @@ export function PlanView({
           ))}
         </div>
       )}
-      {lines.length > 0 && <SupplementsList items={lines} title={supplements ? 'Suplementos y medicamentos' : 'Suplementos'} print={print} />}
+      {lines.length > 0 && <SupplementsList items={lines} title={supplements ? 'Medicamentos y suplementos' : 'Suplementos'} print={print} />}
     </div>
   );
 }
 
-export type SupplementLine = Pick<MealPlanSupplement, 'id' | 'name' | 'dose' | 'timingNote' | 'scheduledTime' | 'daysOfWeek'>;
+/** Un suplemento de una plantilla o un medicamento o suplemento del cliente (con o sin días). */
+export type SupplementLine = Pick<MealPlanSupplement, 'id' | 'name' | 'dose' | 'timingNote' | 'scheduledTime'> & {
+  daysOfWeek: number | null;
+  kind?: 'medication' | 'supplement';
+  frequency?: string | null;
+};
 
-/** Lo de «Medicamentos y suplementos» que va en el checklist: es lo que sale con el plan (D156). */
+/**
+ * Lo de «Medicamentos y suplementos» que sale con el plan: todo lo activo,
+ * con o sin días (D156; desde D163 también los que no van en el checklist).
+ */
 export function checklistMedications(meds: readonly Medication[] | undefined): SupplementLine[] {
-  return (meds ?? []).filter((m): m is Medication & { daysOfWeek: number } => m.isActive && m.daysOfWeek != null);
+  return (meds ?? []).filter((m) => m.isActive);
 }
 
 function SupplementsList({ items, title, print }: { items: readonly SupplementLine[]; title: string; print: boolean }) {
@@ -465,18 +473,29 @@ function SupplementsList({ items, title, print }: { items: readonly SupplementLi
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Pill className="size-4 text-primary" aria-hidden /> {title}
       </h3>
-      <ul className="flex flex-wrap gap-2">
-        {items.map((s) => (
-          <li key={s.id} className={cn('rounded-xl border px-3 py-1.5', print ? 'py-0.5 text-[11px]' : 'text-sm')}>
-            <span className="font-medium">{s.name}</span>
-            <span className="text-muted-foreground">
-              {s.dose && ` · ${s.dose}`}
-              {s.timingNote && ` · ${s.timingNote}`}
-              {s.scheduledTime && ` · ${s.scheduledTime}`}
-              {s.daysOfWeek !== 127 && ` · ${daysLabel(s.daysOfWeek)}`}
-            </span>
-          </li>
-        ))}
+      <ul className={cn('grid gap-2', print ? 'grid-cols-3 gap-1.5' : 'sm:grid-cols-2 lg:grid-cols-3')}>
+        {items.map((s) => {
+          const when = [
+            ...new Set(
+              [
+                s.dose,
+                s.frequency,
+                s.timingNote,
+                s.scheduledTime,
+                s.daysOfWeek == null ? null : s.daysOfWeek === 127 ? 'Todos los días' : daysLabel(s.daysOfWeek),
+              ].filter(Boolean),
+            ),
+          ].join(' · ');
+          return (
+            <li key={s.id} className={cn('break-inside-avoid rounded-xl border px-3', print ? 'py-1 text-[11px] leading-snug' : 'py-1.5 text-sm')}>
+              <p>
+                <span className="font-semibold">{s.name}</span>
+                {s.kind && <span className="text-muted-foreground"> · {s.kind === 'medication' ? 'Medicamento' : 'Suplemento'}</span>}
+              </p>
+              {when && <p className="text-muted-foreground">{when}</p>}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

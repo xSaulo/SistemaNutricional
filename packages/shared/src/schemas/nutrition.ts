@@ -409,11 +409,24 @@ export interface MealPlanSupplement {
   daysOfWeek: number;
 }
 
+/** Un medicamento o suplemento como sale junto al plan (vista y PDF). */
+export interface PlanMedicationLine {
+  id: string;
+  kind: 'medication' | 'supplement';
+  name: string;
+  dose: string | null;
+  frequency: string | null;
+  timingNote: string | null;
+  scheduledTime: string | null;
+  /** Días en que va en el checklist; null = sin días (solo anotado). */
+  daysOfWeek: number | null;
+}
+
 /** Plan vigente del cliente en su portal, para bajarlo en PDF (D163). */
 export interface PortalMealPlan {
   plan: MealPlan | null;
-  /** Medicamentos y suplementos con días, que salen con el plan (D156). */
-  supplements: MealPlanSupplement[];
+  /** Medicamentos y suplementos activos del cliente, con o sin días, que salen con el plan (D156, D163). */
+  supplements: PlanMedicationLine[];
 }
 
 /** Un alimento del plan que choca con una alergia, intolerancia o restricción del cliente. */
