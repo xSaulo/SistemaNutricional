@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { api, DEMO, expectNoHorizontalOverflow, login, uniq } from './helpers';
 
-/** «Mi rutina semanal» en el portal (D164): resumen, semana por día y registrar la sesión. */
+/** Entrenamiento del portal (D164): sesiones con check por ejercicio y lo entrenado en los últimos días. */
 test.describe('Portal: entrenamiento de la semana', () => {
-  test('el cliente ve su semana con el estado de cada día y registra la sesión de hoy', async ({ page, browser }) => {
+  test('el cliente marca cada ejercicio y la sesión queda hecha hoy', async ({ page, browser }) => {
     await login(page, DEMO.client, /\/portal/);
     const me = await api<{ client: { id: string } | null }>(page, 'GET', '/auth/me');
     const clientId = me.body.client!.id;
@@ -33,17 +33,22 @@ test.describe('Portal: entrenamiento de la semana', () => {
     await page.goto('/portal/entrenamiento');
     const hero = page.getByRole('region', { name: 'Tu rutina' });
     await expect(hero.getByText(name)).toBeVisible();
-    await expect(hero.getByText('7', { exact: true })).toBeVisible();
-    await expect(page.getByText('Sesiones libres')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Hoy' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pierna diaria' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cardio libre' })).toBeVisible();
     await expect(page.getByText('20 kg').first()).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
-    // Registrar la sesión de hoy la deja completada en la semana.
-    const session = page.locator('div').filter({ has: page.getByText('Pierna diaria', { exact: true }) }).filter({ has: page.getByRole('button', { name: 'Registrar la sesión' }) }).last();
-    await session.getByRole('button', { name: 'Registrar la sesión' }).click();
-    await page.getByRole('button', { name: /^Guardar/ }).click();
-    await expect(page.getByRole('button', { name: 'Cambiar registro' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /: Completado$/ })).toHaveCount(1);
+    // Marcar el único ejercicio deja la sesión completada hoy y sale en «Lo que entrenaste».
+    const card = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Pierna diaria' }) });
+    await card.getByRole('checkbox', { name: /^Marcar (?!Pierna)/ }).click();
+    await expect(card.getByText('Completada hoy')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Cambiar series y cargas' })).toBeVisible();
+    const recent = page.getByRole('region', { name: 'Lo que entrenaste' });
+    await expect(recent.getByText('Hoy')).toBeVisible();
+    await expect(recent.getByText('Pierna diaria')).toBeVisible();
+
+    // Desmarcarlo borra lo de hoy.
+    await card.getByRole('checkbox', { name: /^Desmarcar (?!Pierna)/ }).click();
+    await expect(card.getByText('Sin empezar hoy')).toBeVisible();
   });
 });

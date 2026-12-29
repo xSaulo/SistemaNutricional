@@ -1,7 +1,8 @@
 import {
   addDaysIso,
   type RoutineSession,
-  weekdayMondayZero,
+  WORKOUT_WEEK_MAX_DAYS,
+  type WorkoutWeekLog,
   WORKOUT_STATUS_LABELS,
   type WorkoutDay,
   type WorkoutDaySession,
@@ -10,23 +11,23 @@ import {
   workoutLogInputSchema,
   type WorkoutStatus,
 } from '@sn/shared';
-import { BedDouble, Check, ChevronDown, Dumbbell, PlayCircle } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { CalendarDays, ChevronDown, CircleCheck, CircleDashed, CircleX, Dumbbell, NotebookPen, PlayCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { mondayOf, PdfButton } from '@/features/checklist/diet-day';
+import { CheckButton, mondayOf, PdfButton } from '@/features/checklist/diet-day';
+import { celebrate } from '@/components/form/celebrate';
 import { ExerciseMediaGallery } from '@/features/training/exercise-media';
 import { usePortalTraining, usePortalTrainingWeek, usePortalWorkoutHistory, useWorkoutActions, type WorkoutAction } from '@/features/training/queries';
 import { prescription, sessionDays } from '@/features/training/routine-view';
-import { buildWeek, dayName, ExerciseStats, sessionGroup, StateChip, TrainingHero, TrainingIcon, TrainingWeekStrip, WeekDayCard, type WeekDayInfo, type WeekRoutine } from '@/features/training/week-view';
+import { completedThisWeek, ExerciseStats, sessionGroup, TrainingHero, TrainingIcon, type WeekRoutine } from '@/features/training/week-view';
 import { cn } from '@/lib/cn';
-import { WorkoutLogCard, workoutStatusTone } from '@/features/training/routines-section';
+import { WorkoutLogCard } from '@/features/training/routines-section';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { Loading } from '@/components/loading';
@@ -34,73 +35,55 @@ import { confirmDialog } from '@/components/confirm-dialog';
 
 /** Entrenamiento en el portal: la rutina del día y el registro de lo hecho. */
 export function PortalTrainingPage() {
-  const [date, setDate] = useState('');
-  const day = usePortalTraining(date);
-  const actions = useWorkoutActions(date);
+  const day = usePortalTraining('');
+  const actions = useWorkoutActions('');
   const [showHistory, setShowHistory] = useState(false);
-  const detailRef = useRef<HTMLDivElement>(null);
-  const monday = day.data ? mondayOf(day.data.date) : '';
-  const weekLogs = usePortalTrainingWeek(monday, monday ? addDaysIso(monday, 6) : '');
+  const today = day.data?.today ?? '';
+  const from = today ? addDaysIso(today, -(WORKOUT_WEEK_MAX_DAYS - 1)) : '';
+  const recent = usePortalTrainingWeek(from, today);
+  const logs = recent.data?.from === from ? recent.data.logs : [];
   const routine: WeekRoutine | null = day.data?.routine ? { ...day.data.routine, sessions: day.data.sessions.map((x) => x.session) } : null;
-  const week = day.data ? buildWeek(routine, monday, day.data.today, weekLogs.data?.from === monday ? weekLogs.data.logs : []) : [];
-  const select = (d: string) => setDate(d === day.data?.today ? '' : d);
+  const doneToday = day.data?.sessions.filter((s) => s.log?.status === 'completed').length ?? 0;
 
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">Entrenamiento</h1>
-          <p className="text-sm text-muted-foreground">Tu semana, tus sesiones y lo que vas haciendo.</p>
+          <p className="text-sm text-muted-foreground">Elegí la sesión que vas a hacer y marcá cada ejercicio.</p>
         </div>
         {day.data?.routine && <PdfButton to="/portal-imprimir/entrenamiento" label="Bajar mi rutina en PDF" />}
       </div>
       {day.error && !day.data && <Alert>No pudimos cargar tu entrenamiento. Probá de nuevo en un momento.</Alert>}
       {day.isPending && <Loading />}
-      {day.data && (
+      {day.data && !routine && <NoRoutine nextFrom={day.data.nextRoutineFrom} />}
+      {day.data && routine && (
         <>
-          {routine ? (
-            <TrainingHero routine={routine} week={week} />
-          ) : (
-            <NoRoutine nextFrom={day.data.nextRoutineFrom} />
-          )}
-          <section aria-label="Semana" className="rounded-3xl border bg-gradient-to-b from-secondary/60 to-card p-3 shadow-sm">
-            <TrainingWeekStrip week={week} selected={day.data.date} today={day.data.today} onSelect={select} />
+          <TrainingHero routine={routine} doneWeek={completedThisWeek(logs, mondayOf(today))} doneToday={doneToday} />
+          {day.data.routine?.notes && <p className="whitespace-pre-line rounded-2xl bg-muted/60 px-4 py-3 text-sm">{day.data.routine.notes}</p>}
+          {actions.error && <Alert>{actions.error.message}</Alert>}
+          <section aria-label="Tus sesiones" className="space-y-3">
+            <h2 className="px-1 text-sm font-bold uppercase tracking-wide text-muted-foreground">Tus sesiones</h2>
+            <div className="stagger space-y-3">
+              {day.data.sessions.map((s) => (
+                <SessionCard
+                  key={s.session.id}
+                  item={s}
+                  day={day.data!}
+                  logs={logs}
+                  actions={actions}
+                  // Abierta la que lleva algo hoy; si ninguna, la sugerida para hoy o, si es una sola, esa.
+                  defaultOpen={!!s.log || (!day.data!.sessions.some((x) => x.log) && (s.planned || day.data!.sessions.length === 1))}
+                />
+              ))}
+            </div>
           </section>
-          <div ref={detailRef} className="scroll-mt-4">
-            <TrainingDayView
-              key={day.data.date}
-              day={day.data}
-              info={week.find((w) => w.date === day.data!.date)}
-              busy={actions.isPending || day.isPlaceholderData}
-              error={actions.error}
-              onAction={(a) => actions.mutate(a)}
-            />
-          </div>
-          {day.data.routine && (
-            <section aria-label="Toda la semana" className="space-y-2">
-              <h2 className="px-1 text-sm font-bold uppercase tracking-wide text-muted-foreground">Toda la semana</h2>
-              <div className="stagger grid gap-2">
-                {week.map((w) => (
-                  <WeekDayCard
-                    key={w.date}
-                    day={w}
-                    today={day.data!.today}
-                    selected={w.date === day.data!.date}
-                    onSelect={() => {
-                      select(w.date);
-                      detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                  />
-                ))}
-              </div>
-              <FreeSessions routine={routine!} />
-            </section>
-          )}
+          <RecentTraining logs={logs} today={today} />
         </>
       )}
       <div className="pt-2">
         <Button variant="outline" className="w-full" onClick={() => setShowHistory((v) => !v)}>
-          {showHistory ? 'Ocultar lo que he registrado' : 'Ver lo que he registrado'}
+          {showHistory ? 'Ocultar todo lo que he registrado' : 'Ver todo lo que he registrado'}
         </Button>
       </div>
       {showHistory && <PortalHistory />}
@@ -115,232 +98,356 @@ function NoRoutine({ nextFrom }: { nextFrom: string | null }) {
         <Dumbbell aria-hidden className="size-7" />
       </span>
       <div className="text-sm">
-        <p className="font-semibold">No tenés una rutina para este día.</p>
-        <p className="text-muted-foreground">{nextFrom ? `Tu próxima rutina empieza el ${formatDate(nextFrom)}.` : 'Tu entrenador te la va a asignar pronto.'}</p>
+        <p className="font-semibold">Todavía no tenés una rutina.</p>
+        <p className="text-muted-foreground">
+          {nextFrom ? `Tu próxima rutina empieza el ${formatDate(nextFrom)}.` : 'Tu entrenador te la va a asignar pronto.'}
+        </p>
       </div>
     </section>
   );
 }
 
-/** Sesiones sin día fijo: se hacen cuando el cliente quiera y se registran ese día. */
-function FreeSessions({ routine }: { routine: WeekRoutine }) {
-  const free = routine.sessions.filter((s) => s.daysOfWeek === 0);
-  if (free.length === 0) return null;
+const shortDate = (date: string) =>
+  new Intl.DateTimeFormat('es-CR', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+    .format(new Date(`${date}T12:00:00`))
+    .replace(/\./g, '');
+
+function dayLabel(date: string, today: string): string {
+  if (date === today) return 'Hoy';
+  if (date === addDaysIso(today, -1)) return 'Ayer';
+  const t = shortDate(date);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+const STATUS_LOOK: Record<WorkoutStatus, { icon: typeof CircleCheck; chip: string }> = {
+  completed: { icon: CircleCheck, chip: 'bg-primary text-primary-foreground' },
+  partial: {
+    icon: CircleDashed,
+    chip: 'bg-warning-soft text-warning-soft-foreground',
+  },
+  skipped: { icon: CircleX, chip: 'bg-muted text-muted-foreground' },
+};
+
+const STATUS_RANK: Record<WorkoutStatus, number> = {
+  completed: 2,
+  partial: 1,
+  skipped: 0,
+};
+
+/** Una sesión por nombre y día (con su mejor estado), aunque venga de versiones distintas de la rutina. */
+function uniqueByName(logs: readonly WorkoutWeekLog[]): WorkoutWeekLog[] {
+  const best = new Map<string, WorkoutWeekLog>();
+  for (const l of logs) {
+    const prev = best.get(l.sessionName);
+    if (!prev || STATUS_RANK[l.status] > STATUS_RANK[prev.status]) best.set(l.sessionName, l);
+  }
+  return [...best.values()];
+}
+
+/** Lo que entrenó en las últimas dos semanas: cada día con sus sesiones. */
+function RecentTraining({ logs, today }: { logs: readonly WorkoutWeekLog[]; today: string }) {
+  const days = [...new Set(logs.map((l) => l.date))].sort().reverse();
   return (
-    <div className="space-y-2 pt-2">
-      <h2 className="px-1 text-sm font-bold uppercase tracking-wide text-muted-foreground">Sesiones libres</h2>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {free.map((s) => (
-          <div key={s.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-primary/40 bg-secondary/40 p-3">
-            <TrainingIcon text={`${sessionGroup(s)} ${s.name}`} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold">{s.name}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {sessionGroup(s)} · {s.exercises.length} {s.exercises.length === 1 ? 'ejercicio' : 'ejercicios'}
-              </p>
-            </div>
-            <span className="shrink-0 rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-primary ring-1 ring-primary/20">Sin día fijo</span>
-          </div>
-        ))}
-      </div>
-      <p className="px-1 text-xs text-muted-foreground">Hacelas el día que quieras y registralas en ese día.</p>
-    </div>
+    <section aria-label="Lo que entrenaste" className="space-y-2">
+      <h2 className="px-1 text-sm font-bold uppercase tracking-wide text-muted-foreground">Lo que entrenaste</h2>
+      {days.length === 0 ? (
+        <p className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">Todavía no registraste entrenamientos en estas dos semanas.</p>
+      ) : (
+        <ol className="stagger divide-y overflow-hidden rounded-2xl border bg-card shadow-sm">
+          {days.map((d) => (
+            <li key={d} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3">
+              <span className={cn('w-24 shrink-0 text-sm font-semibold', d === today && 'text-primary')}>{dayLabel(d, today)}</span>
+              <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                {uniqueByName(logs.filter((l) => l.date === d)).map((l) => {
+                  const look = STATUS_LOOK[l.status];
+                  return (
+                    <span key={l.sessionId} className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold', look.chip)}>
+                      <look.icon aria-hidden className="size-3.5" strokeWidth={2.5} />
+                      {l.sessionName}
+                      <span className="sr-only">: {WORKOUT_STATUS_LABELS[l.status]}</span>
+                    </span>
+                  );
+                })}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 
-function TrainingDayView({
-  day,
-  info,
-  busy,
-  error,
-  onAction,
-}: {
-  day: WorkoutDay;
-  info: WeekDayInfo | undefined;
-  busy: boolean;
-  error: Error | null;
-  onAction: (a: WorkoutAction) => void;
-}) {
-  if (!day.routine) return null;
-  const planned = day.sessions.filter((s) => s.planned);
-  const others = day.sessions.filter((s) => !s.planned);
-  const weekday = weekdayMondayZero(day.date);
-  const isToday = day.date === day.today;
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2 px-1">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight">{isToday ? 'Hoy' : dayName(weekday)}</h2>
-          <p className="text-xs text-muted-foreground first-letter:uppercase">{formatDate(day.date)}</p>
-        </div>
-        {info && info.state !== 'rest' && <StateChip state={info.state} />}
-      </div>
-      {!day.editable && day.date < day.today && <p className="px-1 text-xs text-muted-foreground">Este día ya no se puede cambiar.</p>}
-      {!day.editable && day.date > day.today && <p className="px-1 text-xs text-muted-foreground">Vas a poder registrarlo ese día.</p>}
-      {error && <Alert>{error.message}</Alert>}
-      {planned.length === 0 && (
-        <div className="flex items-center gap-3 rounded-2xl bg-muted/60 p-4 text-sm">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-card text-muted-foreground shadow-sm">
-            <BedDouble aria-hidden className="size-6" />
-          </span>
-          <div>
-            <p className="font-semibold">Día de descanso</p>
-            <p className="text-muted-foreground">{others.length > 0 && day.editable ? 'Si entrenaste igual, registralo en una de las sesiones de abajo.' : 'Descansar también es parte del plan.'}</p>
-          </div>
-        </div>
-      )}
-      <div className="stagger space-y-3">
-        {planned.map((s) => (
-          <SessionCard key={s.session.id} item={s} day={day} busy={busy} onAction={onAction} />
-        ))}
-      </div>
-      {others.length > 0 && (planned.length === 0 ? day.editable : true) && (
-        <details className="group rounded-2xl" open={planned.length === 0 && others.some((o) => o.log)}>
-          <summary className="cursor-pointer list-none px-1 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground hover:text-foreground">
-            Otras sesiones de tu rutina ({others.length})
-            <ChevronDown aria-hidden className="ml-1 inline size-4 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="mt-2 space-y-3">
-            {others.map((s) => (
-              <SessionCard key={s.session.id} item={s} day={day} busy={busy} onAction={onAction} collapsed />
-            ))}
-          </div>
-        </details>
-      )}
-    </div>
-  );
+/** Ejercicios marcados según el registro: una sesión completa sin detalle cuenta todos. */
+function checkedFromLog(session: RoutineSession, log: WorkoutLog | null): Set<string> {
+  if (!log || log.status === 'skipped') return new Set();
+  if (log.exercises.length === 0) return log.status === 'completed' ? new Set(session.exercises.map((e) => e.id)) : new Set();
+  return new Set(log.exercises.filter((e) => e.completed).map((e) => e.routineExerciseId));
 }
+
+const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
 function SessionCard({
   item,
   day,
-  busy,
-  onAction,
-  collapsed = false,
+  logs,
+  actions,
+  defaultOpen,
 }: {
   item: WorkoutDaySession;
   day: WorkoutDay;
-  busy: boolean;
-  onAction: (a: WorkoutAction) => void;
-  collapsed?: boolean;
+  logs: readonly WorkoutWeekLog[];
+  actions: ReturnType<typeof useWorkoutActions>;
+  defaultOpen: boolean;
 }) {
   const { session, log } = item;
-  const [open, setOpen] = useState(!collapsed || !!log);
+  const [open, setOpen] = useState(defaultOpen);
   const [form, setForm] = useState(false);
   const [howTo, setHowTo] = useState<string | null>(null);
+  const [checked, setChecked] = useState(() => checkedFromLog(session, log));
+  // Lo que falta mandar: los checks se mandan de a uno y el último que se marcó es el que queda.
+  const queued = useRef<Set<string> | null>(null);
+  const sending = useRef(false);
   const group = sessionGroup(session);
+  const total = session.exercises.length;
+  const done = session.exercises.filter((e) => checked.has(e.id)).length;
+  const complete = total > 0 && done === total;
+  const last = logs.filter((l) => (l.sessionId === session.id || l.sessionName === session.name) && l.status !== 'skipped' && l.date < day.today).at(-1);
+
+  useEffect(() => {
+    if (!sending.current) setChecked(checkedFromLog(session, log));
+  }, [session, log]);
+
+  const send = async (next: Set<string>) => {
+    if (sending.current) {
+      queued.current = next;
+      return;
+    }
+    sending.current = true;
+    try {
+      let target: Set<string> | null = next;
+      while (target) {
+        queued.current = null;
+        const body: WorkoutAction =
+          target.size === 0
+            ? {
+                kind: 'remove',
+                body: { date: day.date, sessionId: session.id },
+              }
+            : {
+                kind: 'log',
+                body: workoutLogInputSchema.parse({
+                  date: day.date,
+                  sessionId: session.id,
+                  status: session.exercises.every((e) => target!.has(e.id)) ? 'completed' : 'partial',
+                  perceivedEffort: log?.perceivedEffort ?? null,
+                  rating: log?.rating ?? null,
+                  durationMin: log?.durationMin ?? null,
+                  comment: log?.comment ?? null,
+                  exercises: session.exercises.map((e) => {
+                    const prev = log?.exercises.find((x) => x.routineExerciseId === e.id);
+                    return {
+                      routineExerciseId: e.id,
+                      completed: target!.has(e.id),
+                      sets: prev?.sets ?? [],
+                      note: prev?.note ?? null,
+                    };
+                  }),
+                }),
+              };
+        if (body.kind === 'remove' && !log) break;
+        await actions.mutateAsync(body).catch(() => undefined);
+        target = queued.current;
+      }
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  const toggle = (id: string) => {
+    const next = new Set(checked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    const nowComplete = total > 0 && session.exercises.every((e) => next.has(e.id));
+    if (nowComplete && !complete)
+      celebrate({
+        title: '¡Sesión completada!',
+        description: `${session.name} quedó hecha hoy.`,
+        big: true,
+      });
+    setChecked(next);
+    void send(next);
+  };
+
+  const markAll = () => {
+    const next = complete ? new Set<string>() : new Set(session.exercises.map((e) => e.id));
+    if (!complete)
+      celebrate({
+        title: '¡Sesión completada!',
+        description: `${session.name} quedó hecha hoy.`,
+        big: true,
+      });
+    setChecked(next);
+    void send(next);
+  };
 
   return (
-    <div className={cn('overflow-hidden rounded-3xl border bg-card shadow-sm', log?.status === 'completed' && 'border-primary/40')}>
-      <div className={cn('flex items-center gap-3 p-4', log?.status === 'completed' ? 'bg-gradient-to-r from-secondary to-card' : 'bg-gradient-to-r from-muted/60 to-card')}>
+    <article className={cn('overflow-hidden rounded-3xl border bg-card shadow-sm transition-colors', complete && 'border-primary/50 ring-1 ring-primary/20')}>
+      <div className={cn('flex items-center gap-3 p-4', complete ? 'bg-gradient-to-r from-secondary to-card' : 'bg-gradient-to-r from-muted/60 to-card')}>
         <TrainingIcon text={`${group} ${session.name}`} className="size-12" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-bold">{session.name}</p>
-          <p className="truncate text-xs text-muted-foreground">{[group !== session.name ? group : null, sessionDays(session.daysOfWeek), session.scheduledTime].filter(Boolean).join(' · ')}</p>
-        </div>
-        {log ? <Badge tone={workoutStatusTone(log.status)}>{WORKOUT_STATUS_LABELS[log.status]}</Badge> : item.planned ? <Badge>Pendiente</Badge> : null}
-      </div>
-      <div className="space-y-3 p-4 pt-2">
-        {!open ? (
-          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-            Ver la sesión
-          </Button>
-        ) : form ? (
-          <WorkoutForm
-            session={session}
-            date={day.date}
-            log={log}
-            busy={busy}
-            onCancel={() => setForm(false)}
-            onSave={(body) => {
-              onAction({ kind: 'log', body });
-              setForm(false);
-            }}
-          />
-        ) : (
-          <>
-            {session.notes && <p className="whitespace-pre-line text-sm">{session.notes}</p>}
-            <ol className="divide-y">
-              {session.exercises.map((e, i) => {
-                const media = day.media[e.exerciseId] ?? [];
-                const instructions = day.instructions[e.exerciseId];
-                const done = log?.exercises.find((x) => x.routineExerciseId === e.id)?.completed;
-                return (
-                  <li key={e.id} className="flex gap-3 py-3">
-                    <div className="relative">
-                      <TrainingIcon text={`${e.primaryMuscle ?? ''} ${e.exerciseName}`} className="size-11" />
-                      <span className="absolute -left-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-card px-1 text-[10px] font-bold text-muted-foreground shadow ring-1 ring-border">
-                        {e.blockLabel ?? i + 1}
-                      </span>
-                      {done && (
-                        <span className="absolute -bottom-1 -right-1 grid size-5 animate-pop place-items-center rounded-full bg-primary text-primary-foreground shadow">
-                          <Check aria-hidden className="size-3" strokeWidth={3} />
-                        </span>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1 text-sm">
-                      <p className="font-semibold leading-tight">{e.exerciseName}</p>
-                      {e.primaryMuscle && <p className="text-xs text-muted-foreground">{e.primaryMuscle}</p>}
-                      <ExerciseStats e={e} />
-                      {e.notes && <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{e.notes}</p>}
-                      {(media.length > 0 || instructions) &&
-                        (howTo === e.id ? (
-                          <div className="mt-2 animate-enter space-y-2">
-                            {instructions && <p className="whitespace-pre-line">{instructions}</p>}
-                            <ExerciseMediaGallery media={media} />
-                            <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => setHowTo(null)}>
-                              Ocultar
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                            onClick={() => setHowTo(e.id)}
-                          >
-                            <PlayCircle aria-hidden className="size-3.5" />
-                            Cómo se hace
-                          </button>
-                        ))}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-            {log && <LoggedSummary log={log} />}
-            {day.editable && (
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={busy} onClick={() => setForm(true)}>
-                  {log ? 'Cambiar registro' : 'Registrar la sesión'}
-                </Button>
-                {!log && item.planned && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => onAction({ kind: 'log', body: workoutLogInputSchema.parse({ date: day.date, sessionId: session.id, status: 'skipped' }) })}
-                  >
-                    No la hice
-                  </Button>
-                )}
-                {log && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={async () => {
-                      if (await confirmDialog({ title: '¿Borrar este registro?', confirmLabel: 'Borrar registro', tone: 'danger' })) onAction({ kind: 'remove', body: { date: day.date, sessionId: session.id } });
-                    }}
-                  >
-                    Borrar registro
-                  </Button>
-                )}
-              </div>
+          <h3 className="truncate text-base font-bold">{session.name}</h3>
+          <p className="truncate text-xs text-muted-foreground">{group !== session.name ? group : `${total} ${total === 1 ? 'ejercicio' : 'ejercicios'}`}</p>
+          <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
+            {session.daysOfWeek !== 0 && (
+              <span className="inline-flex items-center gap-1">
+                <CalendarDays aria-hidden className="size-3" />
+                Sugerida: {sessionDays(session.daysOfWeek).toLowerCase()}
+                {session.scheduledTime && ` · ${session.scheduledTime}`}
+              </span>
             )}
-          </>
+            {last && <span>Última vez: {shortDate(last.date)}</span>}
+          </p>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className="mt-1 inline-flex items-center gap-1 rounded text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {open ? 'Ocultar ejercicios' : `Ver ${total} ${total === 1 ? 'ejercicio' : 'ejercicios'}`}
+            <ChevronDown aria-hidden className={cn('size-3.5 transition-transform', open && 'rotate-180')} />
+          </button>
+        </div>
+        {day.editable && total > 0 && (
+          <CheckButton size="lg" checked={complete} label={complete ? `Desmarcar ${session.name}` : `Marcar ${session.name} completa`} onClick={markAll} />
         )}
       </div>
-    </div>
+      {total > 0 && (
+        <div className="px-4">
+          <div className="flex items-center justify-between text-xs font-semibold">
+            <span className={cn(complete ? 'text-primary' : 'text-muted-foreground')}>
+              {complete ? 'Completada hoy' : done > 0 ? 'En curso' : 'Sin empezar hoy'}
+            </span>
+            <span className="tabular-nums text-muted-foreground">
+              {done} de {total}
+            </span>
+          </div>
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
+            <div
+              className="progress-motion h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
+              style={{ width: `${total ? (done / total) * 100 : 0}%` }}
+            />
+          </div>
+        </div>
+      )}
+      {open && (
+        <div className="animate-enter space-y-3 p-4 pt-2">
+          {form ? (
+            <WorkoutForm
+              session={session}
+              date={day.date}
+              log={log}
+              busy={actions.isPending}
+              onCancel={() => setForm(false)}
+              onSave={(body) => {
+                actions.mutate({ kind: 'log', body });
+                setForm(false);
+              }}
+            />
+          ) : (
+            <>
+              {session.notes && <p className="whitespace-pre-line text-sm">{session.notes}</p>}
+              <ol className="divide-y">
+                {session.exercises.map((e, i) => {
+                  const media = day.media[e.exerciseId] ?? [];
+                  const instructions = day.instructions[e.exerciseId];
+                  const isDone = checked.has(e.id);
+                  return (
+                    <li key={e.id} className={cn('flex gap-3 py-3 transition-opacity', isDone && 'opacity-80')}>
+                      <div className="relative">
+                        <TrainingIcon text={`${e.primaryMuscle ?? ''} ${e.exerciseName}`} className="size-11" />
+                        <span className="absolute -left-1.5 -top-1.5 grid min-w-5 place-items-center rounded-full bg-card px-1 text-[10px] font-bold text-muted-foreground shadow ring-1 ring-border">
+                          {e.blockLabel ?? i + 1}
+                        </span>
+                      </div>
+                      <div className="min-w-0 flex-1 text-sm">
+                        <p className={cn('font-semibold leading-tight', isDone && 'text-muted-foreground line-through decoration-primary/60')}>
+                          {e.exerciseName}
+                        </p>
+                        {e.primaryMuscle && <p className="text-xs text-muted-foreground">{e.primaryMuscle}</p>}
+                        <ExerciseStats e={e} />
+                        {e.notes && <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">{e.notes}</p>}
+                        {(media.length > 0 || instructions) &&
+                          (howTo === e.id ? (
+                            <div className="mt-2 animate-enter space-y-2">
+                              {instructions && <p className="whitespace-pre-line">{instructions}</p>}
+                              <ExerciseMediaGallery media={media} />
+                              <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => setHowTo(null)}>
+                                Ocultar
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                              onClick={() => setHowTo(e.id)}
+                            >
+                              <PlayCircle aria-hidden className="size-3.5" />
+                              Cómo se hace
+                            </button>
+                          ))}
+                      </div>
+                      {day.editable && (
+                        <CheckButton
+                          checked={isDone}
+                          label={isDone ? `Desmarcar ${e.exerciseName}` : `Marcar ${e.exerciseName}`}
+                          onClick={() => toggle(e.id)}
+                        />
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+              {log && <LoggedSummary log={log} />}
+              {day.editable && (
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" disabled={actions.isPending} onClick={() => setForm(true)}>
+                    <NotebookPen aria-hidden className="size-4" />
+                    {log ? 'Cambiar series y cargas' : 'Anotar series y cargas'}
+                  </Button>
+                  {log && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={actions.isPending}
+                      onClick={async () => {
+                        if (
+                          await confirmDialog({
+                            title: '¿Borrar lo registrado hoy en esta sesión?',
+                            confirmLabel: 'Borrar registro',
+                            tone: 'danger',
+                          })
+                        )
+                          actions.mutate({
+                            kind: 'remove',
+                            body: { date: day.date, sessionId: session.id },
+                          });
+                      }}
+                    >
+                      Borrar registro
+                    </Button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {!open && <div className="h-3" />}
+    </article>
   );
 }
 
@@ -380,10 +487,23 @@ function initialExercises(session: RoutineSession, log: WorkoutLog | null): Exer
   return session.exercises.map((e) => {
     const prev = log?.exercises.find((x) => x.routineExerciseId === e.id);
     if (prev) {
-      return { routineExerciseId: e.id, completed: prev.completed, note: prev.note ?? '', sets: prev.sets.map((s) => ({ reps: str(s.reps), loadKg: str(s.loadKg) })) };
+      return {
+        routineExerciseId: e.id,
+        completed: prev.completed,
+        note: prev.note ?? '',
+        sets: prev.sets.map((s) => ({
+          reps: str(s.reps),
+          loadKg: str(s.loadKg),
+        })),
+      };
     }
     const count = Math.min(Math.max(e.sets ?? 1, 1), 10);
-    return { routineExerciseId: e.id, completed: true, note: '', sets: Array.from({ length: count }, () => ({ reps: '', loadKg: '' })) };
+    return {
+      routineExerciseId: e.id,
+      completed: true,
+      note: '',
+      sets: Array.from({ length: count }, () => ({ reps: '', loadKg: '' })),
+    };
   });
 }
 
@@ -466,20 +586,35 @@ function WorkoutForm({
                         inputMode="numeric"
                         placeholder="Reps"
                         value={st.reps}
-                        onChange={(ev) => setEx(i, (y) => ({ ...y, sets: y.sets.map((z, k) => (k === si ? { ...z, reps: ev.target.value } : z)) }))}
+                        onChange={(ev) =>
+                          setEx(i, (y) => ({
+                            ...y,
+                            sets: y.sets.map((z, k) => (k === si ? { ...z, reps: ev.target.value } : z)),
+                          }))
+                        }
                       />
                       <Input
                         aria-label={`Peso en kilos de la serie ${si + 1}`}
                         inputMode="decimal"
                         placeholder="kg"
                         value={st.loadKg}
-                        onChange={(ev) => setEx(i, (y) => ({ ...y, sets: y.sets.map((z, k) => (k === si ? { ...z, loadKg: ev.target.value } : z)) }))}
+                        onChange={(ev) =>
+                          setEx(i, (y) => ({
+                            ...y,
+                            sets: y.sets.map((z, k) => (k === si ? { ...z, loadKg: ev.target.value } : z)),
+                          }))
+                        }
                       />
                       <Button
                         variant="ghost"
                         size="sm"
                         aria-label={`Quitar la serie ${si + 1}`}
-                        onClick={() => setEx(i, (y) => ({ ...y, sets: y.sets.filter((_, k) => k !== si) }))}
+                        onClick={() =>
+                          setEx(i, (y) => ({
+                            ...y,
+                            sets: y.sets.filter((_, k) => k !== si),
+                          }))
+                        }
                       >
                         ✕
                       </Button>
@@ -493,12 +628,27 @@ function WorkoutForm({
                         {msg}
                       </p>
                     ))}
-                  <Button variant="outline" size="sm" disabled={x.sets.length >= 50} onClick={() => setEx(i, (y) => ({ ...y, sets: [...y.sets, { reps: '', loadKg: '' }] }))}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={x.sets.length >= 50}
+                    onClick={() =>
+                      setEx(i, (y) => ({
+                        ...y,
+                        sets: [...y.sets, { reps: '', loadKg: '' }],
+                      }))
+                    }
+                  >
                     Agregar serie
                   </Button>
                 </div>
               )}
-              <Input aria-label={`Nota sobre ${e.exerciseName}`} placeholder="Nota (opcional)" value={x.note} onChange={(ev) => setEx(i, (y) => ({ ...y, note: ev.target.value }))} />
+              <Input
+                aria-label={`Nota sobre ${e.exerciseName}`}
+                placeholder="Nota (opcional)"
+                value={x.note}
+                onChange={(ev) => setEx(i, (y) => ({ ...y, note: ev.target.value }))}
+              />
             </li>
           );
         })}
