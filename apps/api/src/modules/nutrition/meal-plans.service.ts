@@ -28,7 +28,7 @@ import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
 import { DatabaseService } from '../../database/database.service';
 import { ExportRow, forExport, groupRows } from '../../database/export-rows';
-import { foodPortions, foods, mealPlanItems, mealPlanMeals, mealPlanOptions, mealPlans, mealPlanSupplements } from '../../database/schema';
+import { foodGroups, foodPortions, foods, mealPlanItems, mealPlanMeals, mealPlanOptions, mealPlans, mealPlanSupplements } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { OrganizationsService } from '../platform/organizations.service';
 import { RecordsService } from '../records/records.service';
@@ -219,21 +219,23 @@ export class MealPlansService {
     const optionIds = options.map((o) => o.id);
     const items = optionIds.length
       ? await tx
-          .select({ item: mealPlanItems, foodName: foods.name, allergenCodes: foods.allergenCodes, portionName: foodPortions.name })
+          .select({ item: mealPlanItems, foodName: foods.name, allergenCodes: foods.allergenCodes, portionName: foodPortions.name, groupCode: foodGroups.code })
           .from(mealPlanItems)
           .leftJoin(foods, eq(foods.id, mealPlanItems.foodId))
+          .leftJoin(foodGroups, eq(foodGroups.id, foods.foodGroupId))
           .leftJoin(foodPortions, eq(foodPortions.id, mealPlanItems.foodPortionId))
           .where(and(eq(mealPlanItems.organizationId, orgId), inArray(mealPlanItems.optionId, optionIds)))
           .orderBy(asc(mealPlanItems.optionId), asc(mealPlanItems.sortOrder))
       : [];
 
     const itemsByOption = new Map<string, MealPlanItem[]>();
-    for (const { item: i, foodName, allergenCodes, portionName } of items) {
+    for (const { item: i, foodName, allergenCodes, portionName, groupCode } of items) {
       const list = itemsByOption.get(i.optionId) ?? [];
       list.push({
         id: i.id,
         foodId: i.foodId ?? null,
         foodName: foodName ?? null,
+        foodGroup: (groupCode as FoodGroupCode | null) ?? null,
         portionId: i.foodPortionId ?? null,
         portionName: portionName ?? null,
         description: i.description ?? null,

@@ -363,6 +363,8 @@ export interface MealPlanItem {
   id: string;
   foodId: string | null;
   foodName: string | null;
+  /** Grupo de intercambio del alimento (para su ícono en el portal, D163). */
+  foodGroup?: FoodGroupCode | null;
   portionId: string | null;
   portionName: string | null;
   description: string | null;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isRealDate } from '../dates';
-import type { MealPlanMeal, MealPlanSupplement } from './nutrition';
+import { type Nutrients, sumNutrients, ZERO_NUTRIENTS } from '../formulas/nutrition';
+import type { MealPlanItem, MealPlanMeal, MealPlanSupplement } from './nutrition';
 
 /**
  * Checklist diario del cliente (lo que marca en el portal) y adherencia
@@ -48,6 +49,19 @@ export const checklistUnmarkSchema = z.object({
 });
 export type ChecklistUnmark = z.infer<typeof checklistUnmarkSchema>;
 
+/**
+ * Check de un alimento de una comida (D163). Al marcar todos los alimentos de
+ * una opción, la comida queda cumplida con esa opción; al desmarcar uno de una
+ * comida cumplida, la comida vuelve a quedar pendiente con los demás marcados.
+ */
+export const checklistFoodSchema = z.object({
+  date: dateField,
+  mealId: uuidField('Indicá la comida.'),
+  itemId: uuidField('Indicá el alimento.'),
+  checked: z.boolean({ error: 'Indicá si lo comiste.' }),
+});
+export type ChecklistFood = z.infer<typeof checklistFoodSchema>;
+
 export const WATER_STEP_ML = 250;
 export const waterInputSchema = z.object({
   date: dateField,
@@ -71,8 +85,10 @@ export interface ChecklistEntry {
   recordedAt: string;
 }
 
-export interface ChecklistMeal extends Pick<MealPlanMeal, 'id' | 'name' | 'mealType' | 'scheduledTime' | 'instructions' | 'exchanges' | 'options'> {
+export interface ChecklistMeal extends Pick<MealPlanMeal, 'id' | 'name' | 'mealType' | 'scheduledTime' | 'instructions' | 'exchanges' | 'exchangeTotals' | 'options'> {
   entry: ChecklistEntry | null;
+  /** Alimentos marcados uno por uno (ids de las líneas del plan), mientras la comida no está cumplida (D163). */
+  checkedItems: string[];
 }
 
 /** Un suplemento o medicamento de «Medicamentos y suplementos» que va ese día (D156). */
@@ -116,7 +132,17 @@ export interface ChecklistDay {
   today: string;
   /** El cliente puede marcar ese día (hoy y los días permitidos hacia atrás). */
   editable: boolean;
-  plan: { id: string; title: string; version: number; notes: string | null } | null;
+  /** Plan del día, con sus metas de energía y macronutrientes (las que el profesional haya puesto). */
+  plan: {
+    id: string;
+    title: string;
+    version: number;
+    notes: string | null;
+    energyKcal: number | null;
+    proteinG: number | null;
+    carbsG: number | null;
+    fatG: number | null;
+  } | null;
   /** Si no hay plan ese día pero ya hay uno publicado que empieza después. */
   nextPlanFrom: string | null;
   meals: ChecklistMeal[];
@@ -135,4 +161,85 @@ export interface AdherenceReport {
   averagePct: number | null;
   /** Días terminados con algo planificado (base del promedio). */
   daysCounted: number;
+}
+
+// -----------------------------------------------------------------------------
+// Calorías y macronutrientes del día (D163)
+// -----------------------------------------------------------------------------
+
+export type NutrientKey = keyof Nutrients;
+export const NUTRIENT_KEYS: readonly NutrientKey[] = ['energyKcal', 'proteinG', 'carbsG', 'fatG'];
+
+/** Lo que aporta un tiempo de comida y de dónde sale el número. */
+export interface MealNutrition {
+  n: Nutrients;
+  /**
+   * option: la opción marcada (o la única que hay); first_option: la primera
+   * opción, porque no se dijo cuál; exchanges: los intercambios del tiempo;
+   * none: el plan no trae datos para calcular.
+   */
+  source: 'option' | 'first_option' | 'exchanges' | 'none';
+}
+
+export interface DayNutrition {
+  /** Hay datos para mostrar calorías: metas del plan o alimentos con valores. */
+  available: boolean;
+  /** Meta de cada valor: la del plan o, si no la puso, lo que suma el plan del día; null si no hay ninguna. */
+  goal: Record<NutrientKey, number | null>;
+  /** De dónde sale la meta de energía. */
+  goalSource: 'plan' | 'estimate' | null;
+  /** Lo que suman los tiempos cumplidos y los alimentos marcados uno por uno. */
+  eaten: Nutrients;
+  /** Algún cumplido se calculó aproximado (sin opción elegida o con intercambios). */
+  eatenApprox: boolean;
+  /** Lo que aporta cada tiempo de comida, por id. */
+  meals: Record<string, MealNutrition>;
+}
+
+const hasEnergy = (n: Nutrients | null | undefined): n is Nutrients => !!n && n.energyKcal > 0;
+
+/** Las líneas del plan marcadas una por una en una comida todavía sin cumplir. */
+export function checkedItemsOf(meal: Pick<ChecklistMeal, 'options' | 'checkedItems'>): MealPlanItem[] {
+  const ids = new Set(meal.checkedItems ?? []);
+  if (!ids.size) return [];
+  return meal.options.flatMap((o) => o.items.filter((i) => ids.has(i.id)));
+}
+
+/**
+ * Aporte de un tiempo de comida. Si se marcó con una opción, esa; si se marcó
+ * sin opción («otra cosa parecida»), los intercambios o la primera opción; si
+ * no está marcado, la opción única, los intercambios o la primera opción.
+ */
+export function mealNutrition(meal: Pick<ChecklistMeal, 'options' | 'exchangeTotals' | 'entry'>): MealNutrition {
+  const chosen = meal.entry?.optionId ? meal.options.find((o) => o.id === meal.entry!.optionId) : undefined;
+  if (chosen) return { n: chosen.totals, source: 'option' };
+  if (meal.options.length === 1 && !meal.entry && hasEnergy(meal.options[0]!.totals)) return { n: meal.options[0]!.totals, source: 'option' };
+  if (hasEnergy(meal.exchangeTotals)) return { n: meal.exchangeTotals, source: 'exchanges' };
+  const first = meal.options[0];
+  if (first && hasEnergy(first.totals)) return { n: first.totals, source: meal.options.length === 1 && !meal.entry ? 'option' : 'first_option' };
+  return { n: ZERO_NUTRIENTS, source: 'none' };
+}
+
+/**
+ * Calorías y macronutrientes de un día del checklist: lo que el cliente marcó
+ * como cumplido frente a la meta del plan. Si el plan no trae meta, se usa lo
+ * que suma el plan de ese día. Los tiempos marcados como no cumplidos no suman.
+ */
+export function dayNutrition(day: Pick<ChecklistDay, 'plan' | 'meals'>): DayNutrition {
+  const meals: Record<string, MealNutrition> = {};
+  for (const m of day.meals) meals[m.id] = mealNutrition(m);
+  const planned = sumNutrients(day.meals.map((m) => meals[m.id]!.n));
+  const done = day.meals.filter((m) => m.entry?.status === 'done');
+  const partial = day.meals.filter((m) => !m.entry && (m.checkedItems?.length ?? 0) > 0);
+  const eaten = sumNutrients([...done.map((m) => meals[m.id]!.n), ...partial.flatMap((m) => checkedItemsOf(m))]);
+  const eatenApprox = done.some((m) => meals[m.id]!.source !== 'option');
+
+  const goal = {} as Record<NutrientKey, number | null>;
+  for (const k of NUTRIENT_KEYS) {
+    const target = day.plan?.[k] ?? null;
+    goal[k] = target != null && target > 0 ? target : planned[k] > 0 ? planned[k] : null;
+  }
+  const planTarget = day.plan?.energyKcal != null && day.plan.energyKcal > 0;
+  const goalSource = planTarget ? 'plan' : goal.energyKcal != null ? 'estimate' : null;
+  return { available: !!day.plan && goal.energyKcal != null, goal, goalSource, eaten, eatenApprox, meals };
 }

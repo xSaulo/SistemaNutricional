@@ -227,7 +227,7 @@ function MealCard({
   );
 }
 
-function SupplementRow({
+export function SupplementRow({
   s,
   date,
   editable,
@@ -301,10 +301,22 @@ function WaterGlasses({ totalMl, goalMl }: { totalMl: number; goalMl: number }) 
   );
 }
 
-function WaterCard({ day, editable, busy, onAction }: { day: ChecklistDay; editable: boolean; busy: boolean; onAction?: (a: ChecklistAction) => void }) {
+export function WaterCard({
+  day,
+  editable,
+  busy,
+  onAction,
+  className,
+}: {
+  day: ChecklistDay;
+  editable: boolean;
+  busy: boolean;
+  onAction?: (a: ChecklistAction) => void;
+  className?: string;
+}) {
   const { goalMl, totalMl, entries } = day.water;
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-base">
           <span className="grid size-8 place-items-center rounded-full bg-secondary text-primary">

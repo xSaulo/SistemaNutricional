@@ -938,8 +938,8 @@ CREATE TABLE checklist_entries (
   id               uuid NOT NULL DEFAULT app.uuid_v7(),
   entry_date       date NOT NULL,                 -- día del cliente en su zona horaria
   client_id        uuid NOT NULL,
-  item_type        text NOT NULL CHECK (item_type IN ('meal','supplement','water','workout')),
-  ref_id           uuid,                          -- meal_plan_meals.id / meal_plan_supplements.id / routine_sessions.id
+  item_type        text NOT NULL CHECK (item_type IN ('meal','supplement','water','workout','food')),
+  ref_id           uuid,                          -- meal_plan_meals.id / meal_plan_supplements.id / routine_sessions.id / meal_plan_items.id (food, D163)
   plan_id          uuid,                          -- meal_plans.id o training_routines.id vigente ese día
   status           text NOT NULL DEFAULT 'done' CHECK (status IN ('done','skipped')),
   meal_option_id   uuid,                          -- qué opción del menú comió
