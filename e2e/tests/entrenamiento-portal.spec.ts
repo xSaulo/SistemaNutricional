@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { api, DEMO, DEMO_PASSWORD, expectNoHorizontalOverflow, login, uniq } from './helpers';
+import { api, DEMO, expectNoHorizontalOverflow, login, uniq } from './helpers';
 
 /** «Mi rutina semanal» en el portal (D164): resumen, semana por día y registrar la sesión. */
 test.describe('Portal: entrenamiento de la semana', () => {
@@ -11,11 +11,8 @@ test.describe('Portal: entrenamiento de la semana', () => {
     // La dueña le publica una rutina con una sesión todos los días y una libre.
     const team = await browser.newContext();
     const owner = await team.newPage();
-    await owner.goto('/ingresar');
-    await owner.getByLabel('Correo').fill(DEMO.owner);
-    await owner.getByLabel('Contraseña').fill(DEMO_PASSWORD);
-    await owner.getByRole('button', { name: 'Ingresar' }).click();
-    await expect(owner).toHaveURL(/\/app/);
+    // Con la sesión de esta corrida: el ingreso tiene un tope por minuto.
+    await login(owner, DEMO.owner, /\/app/);
     const exercises = await api<{ items: Array<{ id: string }> }>(owner, 'GET', '/exercises?q=sentadilla&limit=5');
     const exerciseId = exercises.body.items[0]!.id;
     const name = uniq('Rutina semanal');
