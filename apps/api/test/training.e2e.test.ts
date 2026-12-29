@@ -220,6 +220,81 @@ describe('Entrenamiento', () => {
     });
   });
 
+  describe('asignar rutinas (D158)', () => {
+    type Row = { client: { id: string }; active: { id: string; name: string } | null; draft: { name: string } | null; lastWorkout: unknown };
+    let template: Routine;
+    let caro: string;
+    let dani: string;
+    let ajeno: string;
+    const rows = async (b: Browser, qs = '') => {
+      const res = await b.get(`/training/clients${qs}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.items as Row[];
+    };
+    const idsOf = (list: Row[]) => list.map((r) => r.client.id);
+
+    beforeAll(async () => {
+      const client = async (firstName: string, careTeam: string[]) => {
+        const c = await owner.post('/clients', { firstName, lastName: 'Asignar' });
+        expect(c.status).toBe(201);
+        for (const membershipId of careTeam) expect((await owner.post(`/clients/${c.body.id}/care-team`, { membershipId })).status).toBeLessThan(300);
+        return c.body.id as string;
+      };
+      caro = await client('Caro', team);
+      dani = await client('Dani', team);
+      ajeno = await client('Ajeno', []);
+      const t = await trainer.post('/routine-templates', { name: 'Fuerza base' });
+      expect(t.status).toBe(201);
+      template = t.body;
+    });
+
+    it('una plantilla sin sesiones no se asigna', async () => {
+      const res = await trainer.post('/training/assignments', { templateId: template.id, clientIds: [caro] });
+      expect(res.status).toBe(400);
+      const saved = await trainer.put(`/routine-templates/${template.id}`, {
+        name: 'Fuerza base',
+        sessions: [{ name: 'Único', daysOfWeek: 127, exercises: [{ exerciseId: squat.id, sets: 3, reps: '10' }] }],
+      });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    });
+
+    it('si uno de los clientes no es suyo, no se asigna a ninguno', async () => {
+      const res = await trainer.post('/training/assignments', { templateId: template.id, clientIds: [caro, dani, ajeno] });
+      expect(res.status).toBe(404);
+      const without = idsOf(await rows(trainer, '?routine=without'));
+      expect(without).toEqual(expect.arrayContaining([caro, dani]));
+      expect(without).not.toContain(ajeno);
+      expect((await trainer.get(`/clients/${caro}/routines`)).body).toHaveLength(0);
+    });
+
+    it('asigna a varios de una vez y cada uno queda con su copia vigente', async () => {
+      const res = await trainer.post('/training/assignments', { templateId: template.id, clientIds: [caro, dani, caro] });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body).toEqual({ assigned: 2 });
+      const withRoutine = await rows(trainer, '?routine=with&q=asignar');
+      expect(idsOf(withRoutine).sort()).toEqual([caro, dani].sort());
+      for (const r of withRoutine) expect(r).toMatchObject({ active: { name: 'Fuerza base' }, draft: null, lastWorkout: null });
+      expect(withRoutine[0]!.active!.id).not.toBe(withRoutine[1]!.active!.id);
+      const own = await trainer.get(`/clients/${caro}/routines/${withRoutine.find((r) => r.client.id === caro)!.active!.id}`);
+      expect(own.body.sessions[0].exercises[0].exerciseId).toBe(squat.id);
+    });
+
+    it('asignar otra reemplaza la vigente y deja la anterior en el historial', async () => {
+      expect((await trainer.post('/training/assignments', { templateId: template.id, clientIds: [caro] })).status).toBe(201);
+      const list = (await trainer.get(`/clients/${caro}/routines`)).body as Routine[];
+      expect(list.map((r) => r.status).sort()).toEqual(['active', 'archived']);
+    });
+
+    it('la nutricionista ve la lista pero no asigna; otra organización no usa la plantilla ni los clientes', async () => {
+      expect(idsOf(await rows(nutri))).toContain(caro);
+      expect((await nutri.post('/training/assignments', { templateId: template.id, clientIds: [caro] })).status).toBe(403);
+      expect((await other.post('/training/assignments', { templateId: template.id, clientIds: [caro] })).status).toBe(404);
+      expect(await rows(other)).toHaveLength(0);
+      expect(idsOf(await rows(owner))).toContain(ajeno);
+      expect((await ana.portal.get('/training/clients')).status).toBe(403);
+    });
+  });
+
   describe('portal del cliente', () => {
     let day: WorkoutDay;
     const legs = () => day.sessions.find((s) => s.session.name === 'Día A · Pierna')!;
@@ -291,6 +366,8 @@ describe('Entrenamiento', () => {
       expect(history.status).toBe(200);
       expect(history.body.items.map((l: { performedOn: string }) => l.performedOn)).toEqual([today, addDaysIso(today, -1)]);
       expect(history.body.items[0].sessionName).toBe('Día A · Pierna');
+      const overview = await trainer.get('/training/clients?q=ana');
+      expect(overview.body.items.find((r: { client: { id: string } }) => r.client.id === ana.id).lastWorkout).toMatchObject({ performedOn: addDaysIso(today, -1), sessionName: 'Cardio libre' });
       const paged = await trainer.get(`/clients/${ana.id}/workouts?limit=1`);
       const next = await trainer.get(`/clients/${ana.id}/workouts?limit=1&cursor=${paged.body.nextCursor}`);
       expect(next.body.items[0].performedOn).toBe(addDaysIso(today, -1));

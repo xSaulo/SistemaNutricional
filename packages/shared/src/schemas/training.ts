@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isRealDate } from '../dates';
+import type { ClientSummary } from './clients';
 
 /**
  * Entrenamiento: biblioteca de ejercicios (con imágenes y videos de YouTube),
@@ -299,6 +300,45 @@ export interface RoutineSession {
 export interface Routine extends RoutineSummary {
   notes: string | null;
   sessions: RoutineSession[];
+}
+
+// -----------------------------------------------------------------------------
+// Asignar rutinas (D158)
+// -----------------------------------------------------------------------------
+
+/** Clientes a los que se asigna una plantilla en un solo paso. */
+export const ROUTINE_ASSIGN_MAX_CLIENTS = 30;
+
+export const trainingClientsQuerySchema = z.object({
+  q: z.string().trim().max(80).optional(),
+  /** without: sin rutina vigente; with: con rutina vigente. */
+  routine: z.enum(['all', 'without', 'with']).default('all'),
+  cursor: z.string().max(400).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type TrainingClientsQuery = z.infer<typeof trainingClientsQuerySchema>;
+
+export const routineAssignSchema = z.object({
+  templateId: z.uuid({ error: 'Elegí la rutina.' }),
+  clientIds: z
+    .array(z.uuid())
+    .min(1, { error: 'Elegí al menos un cliente.' })
+    .max(ROUTINE_ASSIGN_MAX_CLIENTS, { error: `Se asigna a ${ROUTINE_ASSIGN_MAX_CLIENTS} clientes como máximo por vez.` })
+    .transform((ids) => [...new Set(ids)]),
+});
+export type RoutineAssignInput = z.infer<typeof routineAssignSchema>;
+
+export interface RoutineAssignResult {
+  assigned: number;
+}
+
+/** Un cliente en «Entrenamientos»: su rutina y lo último que registró. */
+export interface TrainingClientRow {
+  client: ClientSummary;
+  active: { id: string; name: string; validFrom: string | null; validTo: string | null } | null;
+  /** Borrador sin publicar más reciente: el cliente no lo ve. */
+  draft: { id: string; name: string } | null;
+  lastWorkout: { performedOn: string; sessionName: string; status: WorkoutStatus } | null;
 }
 
 // -----------------------------------------------------------------------------

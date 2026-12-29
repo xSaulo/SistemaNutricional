@@ -14,6 +14,9 @@ import {
   MuscleGroup,
   Page,
   Routine,
+  RoutineAssignInput,
+  RoutineAssignResult,
+  routineAssignSchema,
   RoutineContent,
   routineContentSchema,
   RoutineCreate,
@@ -23,6 +26,9 @@ import {
   RoutineSummary,
   TemplateListQuery,
   templateListQuerySchema,
+  TrainingClientRow,
+  TrainingClientsQuery,
+  trainingClientsQuerySchema,
   WorkoutDay,
   workoutDayQuerySchema,
   WorkoutHistoryQuery,
@@ -129,6 +135,20 @@ export class RoutinesController {
     private readonly routines: RoutinesService,
     private readonly workouts: WorkoutsService,
   ) {}
+
+  /** «Entrenamientos» (D158): quién tiene rutina, cuál y qué fue lo último que hizo. */
+  @RequirePermission('clients.read', 'training.routines.read')
+  @Get('training/clients')
+  clientsOverview(@CurrentActor() actor: Actor, @Query(new ZodBody(trainingClientsQuerySchema)) query: TrainingClientsQuery): Promise<Page<TrainingClientRow>> {
+    return this.workouts.clientsOverview(actor, query);
+  }
+
+  /** Copia una plantilla a uno o varios clientes y la deja vigente (D158). */
+  @RequirePermission('clients.read', 'training.routines.write')
+  @Post('training/assignments')
+  assign(@CurrentActor() actor: Actor, @Body(new ZodBody(routineAssignSchema)) body: RoutineAssignInput): Promise<RoutineAssignResult> {
+    return this.routines.assign(actor, body);
+  }
 
   @RequirePermission('training.routines.read')
   @Get('clients/:clientId/routines')

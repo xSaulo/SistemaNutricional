@@ -6,10 +6,16 @@ import {
   type Availability,
   bookingDuration,
   buildOnboarding,
+  type ClientOnboardingRow,
   type Consultation,
   type ConsultationLink,
   type ConsultationRecord,
   type Page,
+  type Routine,
+  type RoutineAssignInput,
+  type RoutineSummary,
+  type TrainingClientRow,
+  type WorkoutLog,
   scheduleWindows,
 } from '@sn/shared';
 
@@ -317,9 +323,72 @@ function attended(j: unknown): unknown {
   };
 }
 
+const routinesOf = (clientId: string): RoutineSummary[] => {
+  const path = `/clients/${clientId}/routines`;
+  if (overlay.has(path)) return overlay.get(path) as RoutineSummary[];
+  return freshClients.has(clientId) ? [] : ((lookup(`GET ${path}`, true)?.j as RoutineSummary[] | undefined) ?? []);
+};
+
+/** «Entrenamientos» (D158): se arma con la lista de clientes y las rutinas y registros grabados de cada uno. */
+function demoTrainingClients(path: string): Response {
+  const q = new URLSearchParams(path.split('?')[1] ?? '');
+  const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const recorded = lookup('GET /onboarding/clients?status=current&limit=100')?.j as Page<ClientOnboardingRow> | undefined;
+  const items: TrainingClientRow[] = (recorded?.items ?? [])
+    .filter(({ client }) => client.status !== 'discharged')
+    .map(({ client }) => {
+      const routines = routinesOf(client.id);
+      const active = routines.find((r) => r.status === 'active');
+      const draft = routines.find((r) => r.status === 'draft');
+      const log = (lookup(`GET /clients/${client.id}/workouts?limit=10`, true)?.j as Page<WorkoutLog> | undefined)?.items.find((l) => l.status !== 'skipped');
+      return {
+        client,
+        active: active ? { id: active.id, name: active.name, validFrom: active.validFrom, validTo: active.validTo } : null,
+        draft: draft ? { id: draft.id, name: draft.name } : null,
+        lastWorkout: log ? { performedOn: log.performedOn, sessionName: log.sessionName, status: log.status } : null,
+      };
+    });
+  const text = plain(q.get('q') ?? '');
+  const routine = q.get('routine') ?? 'all';
+  return json({
+    items: items.filter(
+      (r) => (routine === 'all' || (routine === 'with') === !!r.active) && plain(`${r.client.firstName} ${r.client.lastName} ${r.client.code} ${r.client.email ?? ''}`).includes(text),
+    ),
+    nextCursor: null,
+  });
+}
+
+/** Asignar en la demo: la plantilla queda vigente en cada cliente durante esta visita. */
+function demoAssign(input: RoutineAssignInput): Response {
+  const template = lookup(`GET /routine-templates/${input.templateId}`, true)?.j as Routine | undefined;
+  if (!template) return notFound();
+  const now = new Date().toISOString();
+  for (const clientId of input.clientIds) {
+    const before = routinesOf(clientId);
+    const next: Routine = {
+      ...template,
+      id: newId(),
+      clientId,
+      isTemplate: false,
+      status: 'active',
+      version: Math.max(0, ...before.map((r) => r.version)) + 1,
+      validFrom: now.slice(0, 10),
+      basedOnRoutineId: template.id,
+      publishedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    };
+    overlay.set(`/clients/${clientId}/routines/${next.id}`, next);
+    overlay.set(`/clients/${clientId}/routines`, [next, ...before.map((r) => (r.status === 'active' ? { ...r, status: 'archived' as const, archivedAt: now } : r))]);
+  }
+  return json({ assigned: input.clientIds.length }, 201);
+}
+
 async function handle(path: string, method: string, body: unknown): Promise<Response> {
   const key = `${method} ${path}`;
   const pathOnly = path.split('?')[0] ?? path;
+  if (method === 'GET' && pathOnly === '/training/clients') return demoTrainingClients(path);
+  if (method === 'POST' && pathOnly === '/training/assignments') return demoAssign((body ?? {}) as RoutineAssignInput);
   const consult = demoConsultations(pathOnly, method, body);
   if (consult) return consult;
   if (method === 'GET' && pathOnly === '/consultations/by-appointment') return demoLinks(path);

@@ -53,6 +53,7 @@ import { PrintClientPlanPage, PrintTemplatePage } from './pages/nutrition/print-
 import { TemplatesPage } from './pages/nutrition/templates';
 import { TeamPage } from './pages/team/team';
 import { ExercisesPage } from './pages/training/exercises';
+import { TrainingClientsPage } from './pages/training/training-clients';
 import { RoutineTemplatesPage } from './pages/training/routine-templates';
 import { VerifyEmailPage } from './pages/verify-email';
 import { registerServiceWorker } from './lib/push';
@@ -93,6 +94,7 @@ const routes: RouteObject[] = [
       { path: 'mensajes', element: guard('messages.manage', <MessagesPage />) },
       { path: 'plantillas', element: guard('nutrition.plans.read', <TemplatesPage />) },
       { path: 'alimentos', element: guard('nutrition.plans.read', <FoodsPage />) },
+      { path: 'entrenamientos', element: guard('training.routines.read', <TrainingClientsPage />) },
       { path: 'rutinas', element: guard('training.routines.read', <RoutineTemplatesPage />) },
       { path: 'ejercicios', element: guard('training.routines.read', <ExercisesPage />) },
       { path: 'cuestionarios', element: guard('questionnaires.read', <QuestionnairesPage />) },

@@ -1,4 +1,4 @@
-import type { Exercise, MuscleGroup, Page, Routine, RoutineSummary, WorkoutDay, WorkoutLog, WorkoutLogDelete, WorkoutLogInput } from '@sn/shared';
+import type { Exercise, MuscleGroup, Page, Routine, RoutineSummary, TrainingClientRow, TrainingClientsQuery, WorkoutDay, WorkoutLog, WorkoutLogDelete, WorkoutLogInput } from '@sn/shared';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -7,6 +7,7 @@ export const trainingKeys = {
   exercises: ['exercises'] as const,
   exerciseSearch: (q: string, muscle: string, scope: string, inactive: boolean) => ['exercises', 'search', q, muscle, scope, inactive] as const,
   exercise: (id: string) => ['exercises', 'one', id] as const,
+  clients: ['training', 'clients'] as const,
   routines: (clientId: string) => ['client', clientId, 'routines'] as const,
   routine: (clientId: string, id: string) => ['client', clientId, 'routines', id] as const,
   templates: (archived: boolean) => ['routine-templates', archived] as const,
@@ -42,6 +43,23 @@ export function useExerciseSearch(opts: { q: string; muscle?: string; scope?: 'a
 
 export function useExercise(id: string | null) {
   return useQuery({ queryKey: trainingKeys.exercise(id ?? ''), queryFn: () => api<Exercise>(`/exercises/${id}`), enabled: !!id });
+}
+
+/** «Entrenamientos» (D158): los clientes con su rutina y lo último que hicieron. */
+export function useTrainingClients({ q = '', routine, enabled = true }: { q?: string; routine: TrainingClientsQuery['routine']; enabled?: boolean }) {
+  return useInfiniteQuery({
+    queryKey: [...trainingKeys.clients, { q, routine }],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ routine });
+      if (q) params.set('q', q);
+      if (pageParam) params.set('cursor', pageParam);
+      return api<Page<TrainingClientRow>>(`/training/clients?${params}`);
+    },
+    getNextPageParam: (last) => last.nextCursor,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
 }
 
 export function useRoutines(clientId: string) {

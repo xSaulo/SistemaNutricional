@@ -4,6 +4,8 @@ import {
   dateInZone,
   ERROR_CODES,
   Routine,
+  RoutineAssignInput,
+  RoutineAssignResult,
   RoutineContent,
   RoutineCreate,
   RoutineExercise,
@@ -11,8 +13,9 @@ import {
   RoutineSession,
   RoutineStatus,
   RoutineSummary,
+  TrainingClientRow,
 } from '@sn/shared';
-import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, type AnyColumn, asc, desc, eq, inArray, isNotNull, ne, type SQL, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
@@ -612,6 +615,58 @@ export class RoutinesService {
       )
       .limit(1);
     return row ? this.load(orgId, row) : null;
+  }
+
+  /** Condición para listas de clientes (D158): la fila tiene una rutina vigente. Recibe la columna del id del cliente. */
+  hasActiveCondition(orgId: string, clientIdColumn: AnyColumn): SQL {
+    return sql`EXISTS (SELECT 1 FROM training_routines tr
+                        WHERE tr.organization_id = ${orgId} AND tr.client_id = ${clientIdColumn} AND tr.status = 'active')`;
+  }
+
+  /** Rutina vigente y borrador más reciente de cada cliente (D158). Uso interno: quien llama ya verificó el acceso. */
+  async currentByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, Pick<TrainingClientRow, 'active' | 'draft'>>> {
+    const out = new Map<string, Pick<TrainingClientRow, 'active' | 'draft'>>();
+    if (!clientIds.length) return out;
+    const rows = await this.db
+      .tx()
+      .select({
+        id: trainingRoutines.id,
+        clientId: trainingRoutines.clientId,
+        name: trainingRoutines.name,
+        status: trainingRoutines.status,
+        validFrom: trainingRoutines.validFrom,
+        validTo: trainingRoutines.validTo,
+      })
+      .from(trainingRoutines)
+      .where(
+        and(eq(trainingRoutines.organizationId, orgId), inArray(trainingRoutines.clientId, [...clientIds]), inArray(trainingRoutines.status, ['draft', 'active'])),
+      )
+      .orderBy(desc(trainingRoutines.createdAt));
+    for (const r of rows) {
+      const entry = out.get(r.clientId!) ?? { active: null, draft: null };
+      if (r.status === 'active') entry.active = { id: r.id, name: r.name, validFrom: r.validFrom ?? null, validTo: r.validTo ?? null };
+      else entry.draft ??= { id: r.id, name: r.name };
+      out.set(r.clientId!, entry);
+    }
+    return out;
+  }
+
+  /**
+   * Asignar (D158): copia la plantilla a cada cliente y la publica. Todo va en
+   * la transacción de la petición: si un cliente falla, no se asigna a ninguno.
+   */
+  async assign(actor: Actor, input: RoutineAssignInput): Promise<RoutineAssignResult> {
+    const template = await this.templateRow(actor, input.templateId);
+    if (template.status === 'archived') throw conflict('La plantilla está archivada. Restaurala para asignarla.');
+    if (!(await this.sessionCounts(actor.orgId, [template.id])).get(template.id)) {
+      throw invalid({ templateId: 'Esa plantilla no tiene sesiones. Agregale al menos una antes de asignarla.' });
+    }
+    // Siempre en el mismo orden, para que dos asignaciones a la vez no se bloqueen entre sí.
+    for (const clientId of [...input.clientIds].sort()) {
+      const draft = await this.createForClient(actor, clientId, { fromId: template.id });
+      await this.publish(actor, clientId, draft.id);
+    }
+    return { assigned: input.clientIds.length };
   }
 
   /**
