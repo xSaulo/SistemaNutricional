@@ -15,7 +15,7 @@ import {
 import { Check, ChevronLeft, ChevronRight, Droplet, Ellipsis, FileDown, Flame, Pill, RotateCcw, Utensils, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
-import { celebrate } from '@/components/form/celebrate';
+import { celebrate, dismissCelebration } from '@/components/form/celebrate';
 import { daysLabel, exchangesLabel, MEAL_LOOK } from '@/features/nutrition/plan-view';
 import { itemParts, mergeItems } from '@/features/nutrition/portion-text';
 import { ApiError } from '@/lib/api';
@@ -45,15 +45,17 @@ export const MACRO_LOOK = [
 // Números que suben
 // -----------------------------------------------------------------------------
 
-const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-/** El número va del valor anterior al nuevo en un instante, para que se vea sumar. */
-export function useCountUp(value: number, ms = 650): number {
+/**
+ * El número va del valor anterior al nuevo en un instante, para que se vea
+ * sumar (o restar al desmarcar). Corre también con «menos movimiento»: es un
+ * conteo corto, sin desplazamientos.
+ */
+export function useCountUp(value: number, ms = 600): number {
   const [shown, setShown] = useState(value);
   const from = useRef(value);
   useEffect(() => {
     const start = from.current;
-    if (start === value || reducedMotion()) {
+    if (start === value) {
       from.current = value;
       setShown(value);
       return;
@@ -61,8 +63,8 @@ export function useCountUp(value: number, ms = 650): number {
     let raf = 0;
     const t0 = performance.now();
     const step = (t: number) => {
-      const p = Math.min(1, (t - t0) / ms);
-      const eased = 1 - Math.pow(1 - p, 3);
+      const p = Math.max(0, Math.min(1, (t - t0) / ms));
+      const eased = 1 - Math.pow(1 - p, 4);
       const v = start + (value - start) * eased;
       from.current = v;
       setShown(v);
@@ -210,7 +212,8 @@ function CalorieArc({ eaten, goal, children }: { eaten: number; goal: number; ch
           stroke={`url(#kcal-${id})`}
           strokeDasharray={ARC_LEN}
           strokeDashoffset={ARC_LEN * (1 - pct)}
-          style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.2, 0.8, 0.2, 1)', opacity: pct > 0 ? 1 : 0 }}
+          className="progress-motion"
+          style={{ transition: 'stroke-dashoffset 600ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms', opacity: pct > 0 ? 1 : 0 }}
         />
       </svg>
       <div className="absolute inset-x-0 bottom-0 flex flex-col items-center">{children}</div>
@@ -235,7 +238,7 @@ function MacroBar({ label, eaten, goal, bar, soft }: { label: string; eaten: num
         aria-valuemax={goal ?? undefined}
         aria-valuenow={Math.round(eaten)}
       >
-        <div className={cn('h-full rounded-full transition-[width] duration-700 ease-out', bar)} style={{ width: `${pct}%` }} />
+        <div className={cn('progress-motion h-full rounded-full transition-[width] duration-[600ms] ease-[cubic-bezier(0.22,1,0.36,1)]', bar)} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -246,6 +249,8 @@ function DayHero({ day, nut, week }: { day: ChecklistDay; nut: DayNutrition; wee
   const s = day.summary;
   const goal = nut.goal.energyKcal ?? 0;
   const left = Math.round(goal - nut.eaten.energyKcal);
+  // El conteo vive aquí (no en el número) para que el rebote, que vuelve a montar el número, no lo corte.
+  const kcalShown = useCountUp(nut.eaten.energyKcal);
   const mealsPct = s.mealsPlanned ? s.mealsDone / s.mealsPlanned : 0;
   return (
     <section
@@ -261,7 +266,9 @@ function DayHero({ day, nut, week }: { day: ChecklistDay; nut: DayNutrition; wee
             <CalorieArc eaten={nut.eaten.energyKcal} goal={goal}>
               <Flame aria-hidden className="mb-0.5 size-5 text-primary" />
               <p className={cn('font-extrabold leading-none tracking-tight tabular-nums', goal >= 10000 ? 'text-2xl' : 'text-3xl')}>
-                <CountUp value={nut.eaten.energyKcal} />
+                <span key={Math.round(nut.eaten.energyKcal)} className="progress-motion inline-block animate-bump">
+                  {formatNumber(kcalShown, 0)}
+                </span>
                 <span className="text-lg font-semibold text-muted-foreground"> / {formatNumber(goal, 0)}</span>
               </p>
               <p className="mt-1 text-xs font-medium text-muted-foreground">
@@ -625,7 +632,10 @@ export function DietMealCard({
         {rows.length > 1 && !skipped && (
           <div className="flex items-center gap-2 px-2 pt-1">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-              <div className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${(checkedCount / rows.length) * 100}%` }} />
+              <div
+                className="progress-motion h-full rounded-full bg-primary transition-[width] duration-[600ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{ width: `${(checkedCount / rows.length) * 100}%` }}
+              />
             </div>
             <span className="text-[11px] font-semibold text-muted-foreground tabular-nums">
               {checkedCount} de {rows.length}
@@ -654,6 +664,8 @@ function useCelebrations(day: ChecklistDay) {
     const before = prev.current;
     prev.current = { date: day.date, done };
     if (!before || before.date !== day.date || !day.editable) return;
+    // Si una comida dejó de estar cumplida, el aviso de antes ya no vale.
+    if ([...before.done].some((id) => !done.has(id))) dismissCelebration();
     const fresh = day.meals.filter((m) => done.has(m.id) && !before.done.has(m.id));
     if (!fresh.length) return;
     if (done.size === day.meals.length && day.meals.length > 1) {

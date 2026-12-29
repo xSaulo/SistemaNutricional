@@ -56,10 +56,10 @@ function MiniRing({ value }: { value: number }) {
         fill="none"
         strokeWidth="6"
         strokeLinecap="round"
-        className="stroke-accent"
+        className="progress-motion stroke-accent"
         strokeDasharray={c}
         strokeDashoffset={c * (1 - pct)}
-        style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.2, 0.8, 0.2, 1)' }}
+        style={{ transition: 'stroke-dashoffset 600ms cubic-bezier(0.22, 1, 0.36, 1)' }}
       />
     </svg>
   );

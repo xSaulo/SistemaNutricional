@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
  * algo queda completo, confeti. Vive fuera del formulario para verse aunque el
  * formulario se cierre. Con «menos movimiento» solo queda el aviso.
  */
-type Celebration = { id: number; title: string; description?: string; big?: boolean };
+type Celebration = { id: number; title: string; description?: string; big?: boolean; dismissed?: boolean };
 
 let current: Celebration | null = null;
 let seq = 0;
@@ -15,6 +15,13 @@ const emit = () => listeners.forEach((l) => l());
 
 export function celebrate(c: Omit<Celebration, 'id'>) {
   current = { ...c, id: ++seq };
+  emit();
+}
+
+/** Quita el aviso que se esté mostrando (por ejemplo, si lo que se celebró se deshizo). */
+export function dismissCelebration() {
+  if (!current) return;
+  current = { ...current, id: ++seq, dismissed: true };
   emit();
 }
 
@@ -31,6 +38,10 @@ export function CelebrationHost() {
 
   useEffect(() => {
     if (!c) return;
+    if (c.dismissed) {
+      setShown(null);
+      return;
+    }
     setShown(c);
     const t = setTimeout(() => setShown((s) => (s?.id === c.id ? null : s)), c.big ? 3600 : 2600);
     return () => clearTimeout(t);

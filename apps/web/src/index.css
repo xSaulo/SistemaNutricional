@@ -413,6 +413,11 @@
   .confetti-piece {
     display: none;
   }
+  /* El arco, las barras y los números de la dieta se mueven igual (D163): es un avance corto que Saul pidió ver. */
+  .progress-motion {
+    transition-duration: 600ms !important;
+    animation-duration: 260ms !important;
+  }
   .draw-check {
     stroke-dashoffset: 0;
   }
