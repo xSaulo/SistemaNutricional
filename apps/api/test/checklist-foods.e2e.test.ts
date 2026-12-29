@@ -187,4 +187,16 @@ describe('Check por alimento y calorías del día', () => {
     expect((await nutri.get('/portal/meal-plan')).status).toBe(403);
     expect((await nutri.get('/portal/training/routine')).status).toBe(403);
   });
+
+  it('los medicamentos y suplementos sin días o que no tocan ese día salen aparte, sin check (D163)', async () => {
+    const noted = await nutri.post(`/clients/${eva.id}/medications`, { kind: 'supplement', name: 'Vitamina D', dose: '500 UI', frequency: 'Una vez al día' });
+    expect(noted.status, JSON.stringify(noted.body)).toBe(201);
+    const daily = await nutri.post(`/clients/${eva.id}/medications`, { kind: 'supplement', name: 'Omega 3', daysOfWeek: 127 });
+    expect(daily.status, JSON.stringify(daily.body)).toBe(201);
+    const res = await eva.portal.get('/portal/checklist');
+    expect(res.body.supplements.map((x: { name: string }) => x.name)).toEqual(['Omega 3']);
+    expect(res.body.otherMedications).toEqual([
+      { id: noted.body.id, kind: 'supplement', name: 'Vitamina D', dose: '500 UI', frequency: 'Una vez al día', timingNote: null, daysOfWeek: null },
+    ]);
+  });
 });

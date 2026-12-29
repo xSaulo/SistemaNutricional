@@ -43,18 +43,18 @@ function greeting(): string {
 
 /** Anillo chico del resumen: blanco sobre el verde. */
 function MiniRing({ value }: { value: number }) {
-  const r = 34;
+  const r = 46;
   const c = 2 * Math.PI * r;
   const pct = Math.max(0, Math.min(1, value));
   return (
-    <svg viewBox="0 0 80 80" className="size-full -rotate-90" aria-hidden>
-      <circle cx="40" cy="40" r={r} fill="none" strokeWidth="8" className="stroke-current opacity-20" />
+    <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
+      <circle cx="50" cy="50" r={r} fill="none" strokeWidth="6" className="stroke-current opacity-20" />
       <circle
-        cx="40"
-        cy="40"
+        cx="50"
+        cy="50"
         r={r}
         fill="none"
-        strokeWidth="8"
+        strokeWidth="6"
         strokeLinecap="round"
         className="stroke-accent"
         strokeDasharray={c}
@@ -71,6 +71,7 @@ function TodayCard() {
   const training = usePortalTraining('');
   const nut = useMemo(() => (day.data ? dayNutrition(day.data) : null), [day.data]);
   const kcal = useCountUp(nut?.eaten.energyKcal ?? 0);
+  const kcalText = formatNumber(kcal, 0);
   const d = day.data;
   const s = d?.summary;
   const planned = training.data?.sessions.filter((x) => x.planned) ?? [];
@@ -84,20 +85,22 @@ function TodayCard() {
     >
       <div aria-hidden className="pointer-events-none absolute -right-12 -top-12 size-48 rounded-full bg-accent/30 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute -bottom-16 left-10 size-40 rounded-full bg-accent/15 blur-3xl" />
-      <div className="relative flex items-center gap-4">
-        <div className="relative size-24 shrink-0">
+      <div className="relative flex items-center gap-3 sm:gap-4">
+        <div className="relative size-28 shrink-0">
           <MiniRing value={ringValue} />
-          <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+          {/* El texto va en el hueco del anillo, con aire para que nunca lo toque. */}
+          <div className="absolute inset-3.5 flex flex-col items-center justify-center gap-0.5 text-center leading-none">
             {nut?.available ? (
               <>
-                <Flame aria-hidden className="mb-0.5 size-4 text-accent" />
-                <span className="text-xl font-extrabold tabular-nums">{formatNumber(kcal, 0)}</span>
-                <span className="text-[10px] font-medium text-primary-foreground/75">de {formatNumber(nut.goal.energyKcal ?? 0, 0)} kcal</span>
+                <Flame aria-hidden className="size-3.5 text-accent" />
+                <span className={cn('font-extrabold tabular-nums', kcalText.length > 5 ? 'text-base' : 'text-lg')}>{kcalText}</span>
+                <span className="text-[10px] font-medium text-primary-foreground/75">de {formatNumber(nut.goal.energyKcal ?? 0, 0)}</span>
+                <span className="text-[10px] font-medium text-primary-foreground/75">kcal</span>
               </>
             ) : (
               <>
-                <Utensils aria-hidden className="mb-0.5 size-4 text-accent" />
-                <span className="text-xl font-extrabold tabular-nums">{s ? `${s.mealsDone}/${s.mealsPlanned}` : '—'}</span>
+                <Utensils aria-hidden className="size-3.5 text-accent" />
+                <span className="text-lg font-extrabold tabular-nums">{s ? `${s.mealsDone}/${s.mealsPlanned}` : '—'}</span>
                 <span className="text-[10px] font-medium text-primary-foreground/75">comidas</span>
               </>
             )}

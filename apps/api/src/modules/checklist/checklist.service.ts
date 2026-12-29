@@ -52,6 +52,8 @@ interface DayPlan {
   workouts: WorkoutDayCounts;
   /** Medicamentos y suplementos que van ese día, con o sin plan (D156). */
   supplements: ScheduledMedication[];
+  /** Los demás activos (sin días o que no tocan ese día), solo para mostrarlos (D163). */
+  otherMedications: ChecklistDay['otherMedications'];
 }
 
 const invalid = (fields: Record<string, string>) => new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos marcados.', fields);
@@ -442,7 +444,11 @@ export class ChecklistService implements OnModuleInit {
           .sort()[0] ?? null);
     const workouts = (await this.workouts.adherenceCounts(orgId, clientId, day, day, timeZone)).get(day)!;
     const supplements = (await this.records.scheduledMedications(orgId, clientId, day, day)).filter((m) => medicationOnDay(m, day));
-    return { date: day, today, span: plan ? span : null, plan, nextPlanFrom: next, workouts, supplements };
+    const onDay = new Set(supplements.map((m) => m.id));
+    const otherMedications = (await this.records.activeMedications(orgId, clientId))
+      .filter((m) => !onDay.has(m.id))
+      .map((m) => ({ id: m.id, kind: m.kind, name: m.name, dose: m.dose, frequency: m.frequency, timingNote: m.timingNote, daysOfWeek: m.daysOfWeek }));
+    return { date: day, today, span: plan ? span : null, plan, nextPlanFrom: next, workouts, supplements, otherMedications };
   }
 
   /** Un día que el cliente puede completar: hoy o hasta CHECKLIST_BACKFILL_DAYS atrás. */
@@ -549,6 +555,7 @@ export class ChecklistService implements OnModuleInit {
       nextPlanFrom: dayPlan.nextPlanFrom,
       meals,
       supplements,
+      otherMedications: dayPlan.otherMedications,
       water: { goalMl: counts.waterGoalMl, totalMl: counts.waterMl, entries: water },
       summary: this.summary(dayPlan.date, dayPlan.today, plan?.id ?? null, dayPlan.workouts.routineId, counts, entries.length > 0 || counts.workoutsDone > 0),
     };

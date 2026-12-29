@@ -355,6 +355,17 @@ export class RecordsService {
     return toMedication(row);
   }
 
+  /** Medicamentos y suplementos activos del cliente, con o sin días (D163). Uso interno: quien llama ya verificó el acceso. */
+  async activeMedications(orgId: string, clientId: string): Promise<Medication[]> {
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(clientMedications)
+      .where(and(eq(clientMedications.organizationId, orgId), eq(clientMedications.clientId, clientId), eq(clientMedications.isActive, true)))
+      .orderBy(asc(clientMedications.scheduledTime), asc(clientMedications.name));
+    return rows.map(toMedication);
+  }
+
   /**
    * Lo que va en el checklist de un cliente entre dos fechas: los medicamentos
    * y suplementos con días que se cruzan con el rango. Uso interno (checklist y

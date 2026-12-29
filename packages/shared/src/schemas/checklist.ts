@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isRealDate } from '../dates';
 import { type Nutrients, sumNutrients, ZERO_NUTRIENTS } from '../formulas/nutrition';
 import type { MealPlanItem, MealPlanMeal, MealPlanSupplement } from './nutrition';
+import type { Medication } from './records';
 
 /**
  * Checklist diario del cliente (lo que marca en el portal) y adherencia
@@ -147,6 +148,11 @@ export interface ChecklistDay {
   nextPlanFrom: string | null;
   meals: ChecklistMeal[];
   supplements: ChecklistSupplement[];
+  /**
+   * Medicamentos y suplementos activos que no van en el checklist ese día
+   * (sin días, o con días que no tocan hoy): se muestran como lista (D163).
+   */
+  otherMedications: Array<Pick<Medication, 'id' | 'kind' | 'name' | 'dose' | 'frequency' | 'timingNote' | 'daysOfWeek'>>;
   water: { goalMl: number; totalMl: number; entries: WaterEntry[] };
   summary: AdherenceDay;
 }

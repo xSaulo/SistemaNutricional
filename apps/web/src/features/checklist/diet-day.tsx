@@ -16,8 +16,8 @@ import { Check, ChevronLeft, ChevronRight, Droplet, Ellipsis, FileDown, Flame, P
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { celebrate } from '@/components/form/celebrate';
-import { exchangesLabel, MEAL_LOOK } from '@/features/nutrition/plan-view';
-import { itemParts } from '@/features/nutrition/portion-text';
+import { daysLabel, exchangesLabel, MEAL_LOOK } from '@/features/nutrition/plan-view';
+import { itemParts, mergeItems } from '@/features/nutrition/portion-text';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate, formatNumber } from '@/lib/format';
@@ -260,7 +260,7 @@ function DayHero({ day, nut, week }: { day: ChecklistDay; nut: DayNutrition; wee
           <>
             <CalorieArc eaten={nut.eaten.energyKcal} goal={goal}>
               <Flame aria-hidden className="mb-0.5 size-5 text-primary" />
-              <p className="text-3xl font-extrabold leading-none tracking-tight tabular-nums">
+              <p className={cn('font-extrabold leading-none tracking-tight tabular-nums', goal >= 10000 ? 'text-2xl' : 'text-3xl')}>
                 <CountUp value={nut.eaten.energyKcal} />
                 <span className="text-lg font-semibold text-muted-foreground"> / {formatNumber(goal, 0)}</span>
               </p>
@@ -448,6 +448,23 @@ function MenuItem({ onClick, children, disabled }: { onClick: () => void; childr
   );
 }
 
+/**
+ * Las líneas iguales de una opción (mismo alimento y medida) se ven como una
+ * sola, con la cantidad sumada, como en la vista del plan (D155). Cada fila
+ * guarda los ids de sus líneas: su check marca o desmarca todas.
+ */
+function foodRows(items: readonly MealPlanItem[]): Array<{ item: MealPlanItem; ids: string[] }> {
+  const ids = new Map<string, string[]>();
+  const firstOf = new Map<string, string>();
+  for (const i of items) {
+    const key = i.foodId && !i.description && i.unit ? `${i.foodId}|${i.unit}|${i.portionId ?? ''}` : null;
+    const first = key ? (firstOf.get(key) ?? i.id) : i.id;
+    if (key && !firstOf.has(key)) firstOf.set(key, i.id);
+    ids.set(first, [...(ids.get(first) ?? []), i.id]);
+  }
+  return mergeItems(items).map((item) => ({ item, ids: ids.get(item.id) ?? [item.id] }));
+}
+
 function initialOption(meal: ChecklistMeal): string | null {
   if (meal.entry?.optionId) return meal.entry.optionId;
   const withChecks = meal.options.find((o) => o.items.some((i) => meal.checkedItems.includes(i.id)));
@@ -478,9 +495,11 @@ export function DietMealCard({
   const look = MEAL_LOOK[meal.mealType] ?? MEAL_LOOK.other;
   const canMark = editable && !!onAction;
 
-  const isChecked = (i: MealPlanItem) => (done ? meal.entry!.optionId === option?.id : meal.checkedItems.includes(i.id));
+  const isChecked = (id: string) => (done ? meal.entry!.optionId === option?.id : meal.checkedItems.includes(id));
   const items = option?.items ?? [];
-  const checkedCount = items.filter(isChecked).length;
+  const rows = foodRows(items);
+  const rowChecked = (r: { ids: string[] }) => r.ids.every(isChecked);
+  const checkedCount = rows.filter(rowChecked).length;
   const eaten = done
     ? meal.entry!.optionId === option?.id
       ? option!.totals
@@ -582,28 +601,34 @@ export function DietMealCard({
 
         {items.length > 0 && !(done && !meal.entry!.optionId) && (
           <ul className="space-y-1" key={option?.id}>
-            {items.map((i) => (
-              <FoodRow
-                key={i.id}
-                item={i}
-                checked={isChecked(i)}
-                editable={canMark}
-                onToggle={() => onAction?.({ kind: 'food', body: { date, mealId: meal.id, itemId: i.id, checked: !isChecked(i) } })}
-              />
-            ))}
+            {rows.map((r) => {
+              const checked = rowChecked(r);
+              return (
+                <FoodRow
+                  key={r.item.id}
+                  item={r.item}
+                  checked={checked}
+                  editable={canMark}
+                  onToggle={() => {
+                    // Una fila con varias líneas iguales las marca o desmarca todas.
+                    for (const id of r.ids) if (isChecked(id) === checked) onAction?.({ kind: 'food', body: { date, mealId: meal.id, itemId: id, checked: !checked } });
+                  }}
+                />
+              );
+            })}
           </ul>
         )}
         {!items.length && exchanges && <p className="rounded-2xl bg-muted/70 px-3 py-2 text-sm text-muted-foreground">Intercambios: {exchanges}</p>}
         {meal.instructions && <p className="px-2 text-sm text-muted-foreground">{meal.instructions}</p>}
         {meal.entry?.note && <p className="px-2 text-sm italic text-muted-foreground">“{meal.entry.note}”</p>}
 
-        {items.length > 1 && !skipped && (
+        {rows.length > 1 && !skipped && (
           <div className="flex items-center gap-2 px-2 pt-1">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-              <div className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${(checkedCount / items.length) * 100}%` }} />
+              <div className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${(checkedCount / rows.length) * 100}%` }} />
             </div>
             <span className="text-[11px] font-semibold text-muted-foreground tabular-nums">
-              {checkedCount} de {items.length}
+              {checkedCount} de {rows.length}
             </span>
           </div>
         )}
@@ -654,6 +679,7 @@ export function DietDayView({
 }) {
   const nut = useMemo(() => dayNutrition(day), [day]);
   const editable = day.editable;
+  const others = day.otherMedications ?? [];
   useCelebrations(day);
 
   return (
@@ -672,19 +698,44 @@ export function DietDayView({
         ))}
       </div>
 
-      {day.supplements.length > 0 && (
-        <section className="rounded-3xl border bg-card p-4 shadow-[0_1px_3px_rgb(16_24_40/0.06)]">
+      {(day.supplements.length > 0 || others.length > 0) && (
+        <section className="rounded-3xl border bg-card p-4 shadow-[0_1px_3px_rgb(16_24_40/0.06)]" aria-label="Medicamentos y suplementos">
           <h3 className="flex items-center gap-2 text-base font-bold">
             <span className="grid size-9 place-items-center rounded-2xl bg-violet-soft text-violet-soft-foreground">
               <Pill aria-hidden className="size-4" />
             </span>
-            {day.supplements.some((s) => s.kind === 'medication') ? 'Suplementos y medicamentos' : 'Suplementos'}
+            Medicamentos y suplementos
           </h3>
-          <ul className="mt-1 divide-y text-sm">
-            {day.supplements.map((s) => (
-              <SupplementRow key={s.id} s={s} date={day.date} editable={editable} busy={false} onAction={onAction} />
-            ))}
-          </ul>
+          {day.supplements.length > 0 && (
+            <ul className="mt-1 divide-y text-sm">
+              {day.supplements.map((s) => (
+                <SupplementRow key={s.id} s={s} date={day.date} editable={editable} busy={false} onAction={onAction} />
+              ))}
+            </ul>
+          )}
+          {others.length > 0 && (
+            <div className={cn('text-sm', day.supplements.length > 0 && 'mt-2 border-t pt-2')}>
+              {day.supplements.length > 0 && <p className="pb-1 text-xs font-semibold text-muted-foreground">También tenés anotado</p>}
+              <ul className="divide-y">
+                {others.map((m) => {
+                  const detail = [...new Set([m.dose, m.frequency, m.timingNote, m.daysOfWeek ? `Va: ${daysLabel(m.daysOfWeek)}` : null].filter(Boolean))].join(' · ');
+                  return (
+                    <li key={m.id} className="flex items-center gap-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">
+                          {m.name}
+                          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            {m.kind === 'medication' ? 'Medicamento' : 'Suplemento'}
+                          </span>
+                        </p>
+                        {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </section>
       )}
 
