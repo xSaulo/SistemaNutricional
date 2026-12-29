@@ -2,9 +2,13 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import {
   addDaysIso,
   dateInZone,
+  DEFAULT_ROUTINE_EXERCISE_FIELDS,
   ERROR_CODES,
   Routine,
   RoutineAssignInput,
+  RoutineEditorSettings,
+  RoutineEditorSettingsInput,
+  RoutineExerciseField,
   RoutineAssignResult,
   RoutineContent,
   RoutineCreate,
@@ -21,7 +25,7 @@ import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
 import { DatabaseService } from '../../database/database.service';
 import { ExportRow, forExport, groupRows } from '../../database/export-rows';
-import { exercises, routineExercises, routineSessions, trainingRoutines } from '../../database/schema';
+import { exercises, routineEditorSettings, routineExercises, routineSessions, trainingRoutines } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { OrganizationsService } from '../platform/organizations.service';
 import { ExercisesService } from './exercises.service';
@@ -94,6 +98,9 @@ function contentOf(r: Routine, name: string): RoutineContent {
         load: e.load,
         restSeconds: e.restSeconds,
         tempo: e.tempo,
+        effort: e.effort,
+        duration: e.duration,
+        distance: e.distance,
         notes: e.notes,
       })),
     })),
@@ -162,6 +169,42 @@ export class RoutinesService {
       'routineId',
     );
     return routines.map((r) => ({ ...r, sessions: sessionsBy.get(r.id as string) ?? [] }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Campos del editor (D162)
+  // ---------------------------------------------------------------------------
+
+  /** Campos de los ejercicios que esta persona ve en el editor. Sin fila, los de siempre. */
+  async editorSettings(actor: Actor): Promise<RoutineEditorSettings> {
+    const membershipId = this.ownMembership(actor);
+    const [row] = await this.db
+      .tx()
+      .select({ fields: routineEditorSettings.exerciseFields })
+      .from(routineEditorSettings)
+      .where(and(eq(routineEditorSettings.organizationId, actor.orgId), eq(routineEditorSettings.membershipId, membershipId)))
+      .limit(1);
+    if (!row) return { exerciseFields: [...DEFAULT_ROUTINE_EXERCISE_FIELDS], isDefault: true };
+    return { exerciseFields: row.fields as RoutineExerciseField[], isDefault: false };
+  }
+
+  /** Cada quien elige los suyos; no toca lo que ya tienen guardado las rutinas. */
+  async setEditorSettings(actor: Actor, input: RoutineEditorSettingsInput): Promise<RoutineEditorSettings> {
+    const membershipId = this.ownMembership(actor);
+    await this.db
+      .tx()
+      .insert(routineEditorSettings)
+      .values({ organizationId: actor.orgId, membershipId, exerciseFields: input.exerciseFields })
+      .onConflictDoUpdate({
+        target: [routineEditorSettings.organizationId, routineEditorSettings.membershipId],
+        set: { exerciseFields: input.exerciseFields, updatedAt: new Date() },
+      });
+    return { exerciseFields: input.exerciseFields, isDefault: false };
+  }
+
+  private ownMembership(actor: Actor): string {
+    if (!actor.membershipId) throw new ApiError(HttpStatus.FORBIDDEN, ERROR_CODES.FORBIDDEN, 'Solo el equipo configura el editor de rutinas.');
+    return actor.membershipId;
   }
 
   async timeZone(orgId: string): Promise<string> {
@@ -251,6 +294,9 @@ export class RoutinesService {
         load: l.load ?? null,
         restSeconds: l.restSeconds ?? null,
         tempo: l.tempo ?? null,
+        effort: l.effort ?? null,
+        duration: l.duration ?? null,
+        distance: l.distance ?? null,
         notes: l.notes ?? null,
       });
       bySession.set(l.sessionId, list);
@@ -348,6 +394,9 @@ export class RoutinesService {
           load: e.load ?? null,
           restSeconds: e.restSeconds ?? null,
           tempo: e.tempo ?? null,
+          effort: e.effort ?? null,
+          duration: e.duration ?? null,
+          distance: e.distance ?? null,
           notes: e.notes ?? null,
         });
       });

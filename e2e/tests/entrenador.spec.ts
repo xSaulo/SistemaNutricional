@@ -43,3 +43,53 @@ test.describe('Perfil de entrenador (D158)', () => {
     await expectNoHorizontalOverflow(page);
   });
 });
+
+test.describe('Campos de los ejercicios (D162)', () => {
+  test('el entrenador elige con casillas qué campos usa y lo que ya tenía no se pierde', async ({ page }) => {
+    await login(page, DEMO.trainer, /\/app/);
+    // Empieza con los de siempre.
+    expect((await api(page, 'PUT', '/training/editor-settings', { exerciseFields: ['sets', 'reps', 'restSeconds', 'blockLabel', 'load', 'tempo', 'notes'] })).status).toBe(200);
+    const found = await api<{ items: { id: string }[] }>(page, 'GET', '/exercises?q=sentadilla&limit=1');
+    const name = uniq('Campos');
+    const tpl = await api<{ id: string }>(page, 'POST', '/routine-templates', { name });
+    expect(tpl.status).toBe(201);
+    const saved = await api(page, 'PUT', `/routine-templates/${tpl.body.id}`, {
+      name,
+      sessions: [{ name: 'Pierna', exercises: [{ exerciseId: found.body.items[0]!.id, sets: 4, reps: '10', tempo: '3-1-1' }] }],
+    });
+    expect(saved.status).toBe(200);
+
+    await page.goto('/app/rutinas');
+    await page.getByRole('button', { name: new RegExp(name) }).click();
+    await page.getByRole('button', { name: 'Editar' }).click();
+    const panel = page.getByRole('button', { name: /Campos de los ejercicios/ });
+    await expect(panel).toContainText('Series · Reps · Desc. · Bloque · Carga · Tempo · Indicaciones');
+    await panel.click();
+    const box = page.locator('#exercise-fields');
+    await box.getByText('Tempo', { exact: true }).click();
+    await box.getByText('Esfuerzo (RPE o RIR)').click();
+    await box.getByText('Tiempo', { exact: true }).click();
+    await expect(page.getByRole('status').getByText('Guardado')).toBeVisible();
+    await expect(panel).toContainText('Esfuerzo');
+    await expectNoHorizontalOverflow(page);
+
+    // La tarjeta ya pide esfuerzo; el tempo que tenía queda a mano, aparte.
+    const card = page.locator('article').filter({ hasText: 'Sentadilla' }).first();
+    await card.getByRole('button', { name: 'Más detalles' }).click();
+    await expect(card.getByLabel('Esfuerzo')).toBeVisible();
+    await expect(card.getByRole('group', { name: 'Campos ocultos con datos' }).getByLabel('Tempo')).toHaveValue('3-1-1');
+    await card.getByLabel('Esfuerzo').fill('RPE 8');
+    await page.getByRole('button', { name: 'Guardar' }).first().click();
+    await expect(page.getByText('Cambios guardados')).toBeVisible();
+
+    // Al volver a entrar se mantiene, y en la vista solo sale lo que tiene valor.
+    const after = await api<{ exerciseFields: string[] }>(page, 'GET', '/training/editor-settings');
+    expect(after.body.exerciseFields).toEqual(['sets', 'reps', 'restSeconds', 'blockLabel', 'load', 'effort', 'duration', 'notes']);
+    const view = await api<{ sessions: { exercises: { effort: string; tempo: string }[] }[] }>(page, 'GET', `/routine-templates/${tpl.body.id}`);
+    expect(view.body.sessions[0]!.exercises[0]).toMatchObject({ effort: 'RPE 8', tempo: '3-1-1' });
+
+    await box.getByRole('button', { name: 'Volver a los de siempre' }).click();
+    await expect(panel).toContainText('Series · Reps · Desc. · Bloque · Carga · Tempo · Indicaciones');
+    await api(page, 'POST', `/routine-templates/${tpl.body.id}/archive`);
+  });
+});

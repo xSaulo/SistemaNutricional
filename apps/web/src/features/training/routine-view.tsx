@@ -13,10 +13,26 @@ export function sessionDays(mask: number): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Lo que se le pide en un ejercicio: «3 × 10-12 · 20 kg · descanso 90 s». */
-export function prescription(e: Pick<RoutineExercise, 'sets' | 'reps' | 'load' | 'restSeconds' | 'tempo'>): string {
+/**
+ * Lo que se le pide en un ejercicio, solo con lo que tiene valor:
+ * «3 × 10-12 · 20 kg · RPE 8 · tempo 3-1-1 · descanso 90 s» o «20 min · 3 km».
+ */
+export function prescription(
+  e: Pick<RoutineExercise, 'sets' | 'reps' | 'load' | 'restSeconds' | 'tempo'> & Partial<Pick<RoutineExercise, 'effort' | 'duration' | 'distance'>>,
+): string {
   const volume = e.sets && e.reps ? `${e.sets} × ${e.reps}` : e.sets ? `${e.sets} series` : e.reps ? `${e.reps} repeticiones` : null;
-  return [volume, e.load, e.tempo ? `tempo ${e.tempo}` : null, e.restSeconds != null ? `descanso ${e.restSeconds} s` : null].filter(Boolean).join(' · ');
+  return [
+    volume,
+    e.duration,
+    e.distance,
+    e.load,
+    // Un número solo («8») se lee como RPE.
+    e.effort && /^\d+([.,]\d+)?$/.test(e.effort.trim()) ? `RPE ${e.effort.trim()}` : e.effort,
+    e.tempo ? `tempo ${e.tempo}` : null,
+    e.restSeconds != null ? `descanso ${e.restSeconds} s` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function SessionExercises({ session, extra }: { session: RoutineSession; extra?: (e: RoutineExercise) => ReactNode }) {

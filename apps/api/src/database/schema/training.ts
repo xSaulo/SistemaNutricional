@@ -109,7 +109,23 @@ export const routineExercises = pgTable(
     load: text('load'),
     restSeconds: smallint('rest_seconds'),
     tempo: text('tempo'),
+    effort: text('effort'),
+    duration: text('duration'),
+    distance: text('distance'),
     notes: text('notes'),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
+);
+
+/** Campos de los ejercicios que cada persona ve en el editor de rutinas (D162). */
+export const routineEditorSettings = pgTable(
+  'routine_editor_settings',
+  {
+    organizationId: uuid('organization_id').notNull(),
+    id: uuid('id').notNull().default(newId),
+    membershipId: uuid('membership_id').notNull(),
+    exerciseFields: text('exercise_fields').array().notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.id] })],
 );

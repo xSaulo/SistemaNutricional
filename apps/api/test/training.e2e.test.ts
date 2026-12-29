@@ -220,6 +220,67 @@ describe('Entrenamiento', () => {
     });
   });
 
+  describe('campos de los ejercicios (D162)', () => {
+    it('cada persona elige sus campos; sin elegir, los de siempre', async () => {
+      const start = await trainer.get('/training/editor-settings');
+      expect(start.status).toBe(200);
+      expect(start.body).toEqual({ exerciseFields: ['sets', 'reps', 'restSeconds', 'blockLabel', 'load', 'tempo', 'notes'], isDefault: true });
+
+      const saved = await trainer.put('/training/editor-settings', { exerciseFields: ['duration', 'sets', 'distance', 'sets', 'effort'] });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      // Sin repetidos y en el orden de la tarjeta.
+      expect(saved.body).toEqual({ exerciseFields: ['sets', 'effort', 'duration', 'distance'], isDefault: false });
+      expect((await trainer.get('/training/editor-settings')).body.exerciseFields).toEqual(['sets', 'effort', 'duration', 'distance']);
+      expect((await trainer.put('/training/editor-settings', { exerciseFields: [] })).body.exerciseFields).toEqual([]);
+      expect((await trainer.put('/training/editor-settings', { exerciseFields: ['sets', 'reps', 'effort'] })).status).toBe(200);
+
+      // Es de cada quien: la dueña sigue con los de siempre.
+      expect((await owner.get('/training/editor-settings')).body.isDefault).toBe(true);
+
+      const bad = await trainer.put('/training/editor-settings', { exerciseFields: ['sets', 'color'] });
+      expect(bad.status).toBe(400);
+      // Quien no arma rutinas las ve, pero no configura el editor; el cliente no entra.
+      expect((await nutri.get('/training/editor-settings')).status).toBe(200);
+      expect((await nutri.put('/training/editor-settings', { exerciseFields: ['sets'] })).status).toBe(403);
+      expect((await ana.portal.get('/training/editor-settings')).status).toBe(403);
+    });
+
+    it('guarda esfuerzo, tiempo y distancia, y se copian con la plantilla', async () => {
+      const tpl = await trainer.post('/routine-templates', { name: 'Cardio y fuerza' });
+      expect(tpl.status).toBe(201);
+      const content = {
+        name: 'Cardio y fuerza',
+        sessions: [
+          {
+            name: 'Cardio',
+            exercises: [
+              { exerciseId: plank.id, duration: '20 min', distance: '3 km', effort: 'RPE 6' },
+              { exerciseId: squat.id, sets: 3, reps: '10', effort: 'RIR 2', tempo: '3-1-1' },
+            ],
+          },
+        ],
+      };
+      const saved = await trainer.put(`/routine-templates/${tpl.body.id}`, content);
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect(saved.body.sessions[0].exercises[0]).toMatchObject({ duration: '20 min', distance: '3 km', effort: 'RPE 6', sets: null, reps: null });
+      // Un campo que la persona ocultó no se pierde: el tempo sigue guardado.
+      expect(saved.body.sessions[0].exercises[1]).toMatchObject({ effort: 'RIR 2', tempo: '3-1-1' });
+
+      const long = await trainer.put(`/routine-templates/${tpl.body.id}`, {
+        ...content,
+        sessions: [{ name: 'Cardio', exercises: [{ exerciseId: plank.id, effort: 'x'.repeat(21) }] }],
+      });
+      expect(long.status).toBe(400);
+      expect(long.body.error.fields['sessions.0.exercises.0.effort']).toBeTruthy();
+
+      const cata = await owner.post('/clients', { firstName: 'Cata', lastName: 'Cardio' });
+      expect((await owner.post(`/clients/${cata.body.id}/care-team`, { membershipId: team[0] })).status).toBeLessThan(300);
+      const copy = await trainer.post(`/clients/${cata.body.id}/routines`, { fromId: tpl.body.id });
+      expect(copy.status).toBe(201);
+      expect(copy.body.sessions[0].exercises[0]).toMatchObject({ duration: '20 min', distance: '3 km', effort: 'RPE 6' });
+    });
+  });
+
   describe('asignar rutinas (D158)', () => {
     type Row = { client: { id: string }; active: { id: string; name: string } | null; draft: { name: string } | null; lastWorkout: unknown };
     let template: Routine;
