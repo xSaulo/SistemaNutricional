@@ -7,6 +7,7 @@ import {
   Library,
   Sun,
   Apple,
+  BicepsFlexed,
   BookOpen,
   CalendarDays,
   ChartColumn,
@@ -76,6 +77,12 @@ function useNavGroups(): NavGroup[] {
           label: 'Clientes',
           icon: Users,
           show: can('clients.read'),
+        },
+        {
+          to: '/app/entrenamientos',
+          label: 'Entrenamientos',
+          icon: BicepsFlexed,
+          show: can('clients.read') && can('training.routines.write'),
         },
         {
           to: '/app/mensajes',

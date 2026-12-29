@@ -1,7 +1,7 @@
 import type { Routine, RoutineContent } from '@sn/shared';
 import { FilterPills } from '@/components/filter-pills';
 import { EmptyState } from '@/components/empty-state';
-import { Dumbbell, MousePointerClick } from 'lucide-react';
+import { Dumbbell, MousePointerClick, Send } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useCan } from '@/features/auth/permissions';
 import { trainingKeys, useRoutineTemplate, useRoutineTemplates } from '@/features/training/queries';
+import { AssignSheet } from '@/features/training/assign-sheet';
 import { RoutineEditor } from '@/features/training/routine-editor';
 import { RoutineView } from '@/features/training/routine-view';
 import { api } from '@/lib/api';
@@ -27,6 +28,7 @@ export function RoutineTemplatesPage() {
   const list = useRoutineTemplates(archived);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [assigning, setAssigning] = useState(false);
   const shown = useRoutineTemplate(selected);
 
   const refresh = (t: Routine) => {
@@ -151,6 +153,12 @@ export function RoutineTemplatesPage() {
                   {t.archivedAt && <Badge className="mt-1">Archivada</Badge>}
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {writable && can('clients.read') && !t.archivedAt && t.sessionCount > 0 && (
+                    <Button onClick={() => setAssigning(true)}>
+                      <Send aria-hidden className="size-4" />
+                      Asignar a clientes
+                    </Button>
+                  )}
                   {writable && !t.archivedAt && (
                     <Button variant="outline" onClick={() => setEditing(true)}>
                       Editar
@@ -184,6 +192,7 @@ export function RoutineTemplatesPage() {
                 </div>
               </div>
               <RoutineView routine={t} />
+              {assigning && <AssignSheet templateId={t.id} onClose={() => setAssigning(false)} />}
             </>
           )}
         </div>

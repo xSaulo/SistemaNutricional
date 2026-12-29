@@ -346,7 +346,7 @@
       animation-name: sheet-in-right;
     }
   }
-  /* Ventana emergente (D158): sube desde abajo en el celular y aparece al centro en la computadora. */
+  /* Ventana emergente (D159): sube desde abajo en el celular y aparece al centro en la computadora. */
   .confirm-window {
     animation: sheet-in-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }

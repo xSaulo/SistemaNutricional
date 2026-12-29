@@ -39,6 +39,7 @@ Cuentas de la demostración (contraseña `Demo12345!`):
 |---|---|
 | `duena@demo.test` | Dueña de la clínica (todos los permisos) |
 | `nutri@demo.test` | Nutricionista |
+| `entrenador@demo.test` | Entrenador (asigna rutinas en «Entrenamientos») |
 | `cliente@demo.test` | Cliente (portal) |
 
 No hay registro público (D142): <http://localhost:5173>, la dirección de la plataforma, solo muestra un mensaje. Cada clínica la monta el proveedor; queda activa, sin prueba ni plan, en `http://<dirección>.localhost:5173`:

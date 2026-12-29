@@ -49,7 +49,7 @@ test.describe('Consulta desde la cita', () => {
     await expect(page.getByRole('button', { name: 'Continuar consulta' })).toBeVisible();
     await expect(page.getByText('Atendida').first()).toBeVisible();
 
-    // Finalizar pregunta en una ventana propia, no en la del navegador (D158): Esc cancela.
+    // Finalizar pregunta en una ventana propia, no en la del navegador (D159): Esc cancela.
     page.on('dialog', (d) => {
       throw new Error(`Apareció una alerta del navegador: ${d.message()}`);
     });

@@ -9,6 +9,8 @@ import {
   hasWeekday,
   Page,
   Routine,
+  TrainingClientRow,
+  TrainingClientsQuery,
   weekdayMondayZero,
   WorkoutDay,
   WorkoutHistoryQuery,
@@ -385,6 +387,54 @@ export class WorkoutsService {
   async historyForMember(actor: Actor, clientId: string, query: WorkoutHistoryQuery): Promise<Page<WorkoutLog>> {
     await this.clients.assertAccess(actor, clientId);
     return this.history(actor.orgId, clientId, query);
+  }
+
+  /**
+   * «Entrenamientos» (D158): los clientes que el actor atiende, con su rutina y
+   * lo último que registraron. Una página de clientes y dos consultas por lote.
+   */
+  async clientsOverview(actor: Actor, query: TrainingClientsQuery): Promise<Page<TrainingClientRow>> {
+    const { routine, ...rest } = query;
+    const page = await this.clients.list(
+      actor,
+      { ...rest, status: 'current', mine: false },
+      {
+        inCareOnly: true,
+        where: (clientId) => {
+          if (routine === 'all') return undefined;
+          const active = this.routines.hasActiveCondition(actor.orgId, clientId);
+          return routine === 'with' ? active : sql`NOT ${active}`;
+        },
+      },
+    );
+    const ids = page.items.map((c) => c.id);
+    const [current, last] = [await this.routines.currentByClient(actor.orgId, ids), await this.lastByClient(actor.orgId, ids)];
+    return {
+      items: page.items.map((client) => ({
+        client,
+        active: current.get(client.id)?.active ?? null,
+        draft: current.get(client.id)?.draft ?? null,
+        lastWorkout: last.get(client.id) ?? null,
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  /** Última sesión hecha de cada cliente: una búsqueda en el índice por cliente. */
+  private async lastByClient(orgId: string, clientIds: readonly string[]): Promise<Map<string, NonNullable<TrainingClientRow['lastWorkout']>>> {
+    if (!clientIds.length) return new Map();
+    const result = await this.db.tx().execute<{ client_id: string; performed_on: string; status: string; session_name: string }>(sql`
+      SELECT c.id AS client_id, l.performed_on::text AS performed_on, l.status, s.name AS session_name
+        FROM unnest(string_to_array(${clientIds.join(',')}, ',')::uuid[]) AS c(id)
+        CROSS JOIN LATERAL (
+          SELECT wl.performed_on, wl.status, wl.session_id
+            FROM workout_logs wl
+           WHERE wl.organization_id = ${orgId}::uuid AND wl.client_id = c.id AND wl.status <> 'skipped'
+           ORDER BY wl.performed_on DESC
+           LIMIT 1
+        ) l
+        JOIN routine_sessions s ON s.organization_id = ${orgId}::uuid AND s.id = l.session_id`);
+    return new Map(result.rows.map((r) => [r.client_id, { performedOn: r.performed_on, sessionName: r.session_name, status: r.status as WorkoutStatus }]));
   }
 
   // ---------------------------------------------------------------------------

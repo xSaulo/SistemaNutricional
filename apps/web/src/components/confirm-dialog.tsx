@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 
 /**
- * Ventanas emergentes propias (D158): reemplazan `window.confirm` y
+ * Ventanas emergentes propias (D159): reemplazan `window.confirm` y
  * `window.prompt`, que el navegador dibuja con su propio aspecto y la
  * dirección del sitio encima. Se piden desde cualquier lado con
  * `confirmDialog(...)` o `promptDialog(...)` (o con `useConfirm()` en un
