@@ -83,6 +83,44 @@ export class PhotosService {
     return this.page({ actor, clientId, portal: false }, query, true);
   }
 
+  /**
+   * Las fotos que se subieron en un lapso (el seguimiento del día, D160), de la
+   * más vieja a la más nueva. Sin consentimiento no se ve ninguna. Si hay fotos,
+   * verlas queda en la bitácora como la galería.
+   */
+  async uploadedBetween(actor: Actor, clientId: string, from: Date, to: Date, meta: RequestMeta): Promise<{ consent: boolean; items: ProgressPhoto[] }> {
+    await this.clients.assertAccess(actor, clientId);
+    if (!(await this.consents.hasConsent(actor.orgId, clientId, 'progress_photos'))) return { consent: false, items: [] };
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(progressPhotos)
+      .where(
+        and(
+          eq(progressPhotos.organizationId, actor.orgId),
+          eq(progressPhotos.clientId, clientId),
+          isNull(progressPhotos.deletedAt),
+          sql`${progressPhotos.createdAt} >= ${from.toISOString()}::timestamptz`,
+          sql`${progressPhotos.createdAt} < ${to.toISOString()}::timestamptz`,
+        ),
+      )
+      .orderBy(progressPhotos.createdAt, progressPhotos.id)
+      .limit(PHOTO_RULES.pageSize);
+    if (rows.length) {
+      await this.audit.record({
+        organizationId: actor.orgId,
+        actorUserId: actor.userId,
+        action: 'read',
+        entityType: 'progress_photos',
+        clientId,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        requestId: meta.requestId,
+      });
+    }
+    return { consent: true, items: await this.toDtos({ actor, clientId, portal: false }, rows) };
+  }
+
   async teamUpload(actor: Actor, clientId: string, query: PhotoUploadQuery, body: unknown): Promise<ProgressPhoto> {
     await this.clients.assertAccess(actor, clientId, { writable: true });
     await this.requireConsent(actor.orgId, clientId, NO_CONSENT_TEAM);

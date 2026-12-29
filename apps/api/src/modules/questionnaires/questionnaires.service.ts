@@ -463,6 +463,30 @@ export class QuestionnairesService {
     return this.history(actor.orgId, clientId, query);
   }
 
+  /**
+   * Los cuestionarios que el cliente contestó en un lapso (seguimiento del día,
+   * D160). La semana evaluada es anterior a la entrega, así que se busca por el
+   * índice del cliente en las últimas semanas y se filtra por la hora de entrega.
+   */
+  async submittedBetween(actor: Actor, clientId: string, day: string, from: Date, to: Date): Promise<QuestionnaireResponseSummary[]> {
+    await this.clients.assertAccess(actor, clientId);
+    const rows = await this.db
+      .tx()
+      .select()
+      .from(questionnaireResponses)
+      .where(
+        and(
+          eq(questionnaireResponses.organizationId, actor.orgId),
+          eq(questionnaireResponses.clientId, clientId),
+          sql`${questionnaireResponses.periodStart} BETWEEN ${addDaysIso(day, -42)}::date AND ${day}::date`,
+          sql`${questionnaireResponses.submittedAt} >= ${from.toISOString()}::timestamptz`,
+          sql`${questionnaireResponses.submittedAt} < ${to.toISOString()}::timestamptz`,
+        ),
+      )
+      .orderBy(asc(questionnaireResponses.submittedAt));
+    return this.summaries(actor.orgId, rows);
+  }
+
   async getForMember(actor: Actor, clientId: string, id: string): Promise<QuestionnaireResponse> {
     await this.clients.assertAccess(actor, clientId);
     return this.detail(actor.orgId, await this.responseRow(actor.orgId, clientId, id), { forClient: false });

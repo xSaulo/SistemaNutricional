@@ -30,6 +30,7 @@ import { PrivacyModule } from './modules/privacy/privacy.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { TrainingModule } from './modules/training/training.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
+import { ActivityModule } from './modules/activity/activity.module';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { OnboardingModule } from './modules/onboarding/onboarding.module';
     RemindersModule,
     ReportsModule,
     OnboardingModule,
+    ActivityModule,
     AppointmentsModule,
     LearningModule,
     MessagingModule,

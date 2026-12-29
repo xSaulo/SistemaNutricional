@@ -1,6 +1,6 @@
-import { type CareTeamMember, type ClientDetail, type ClientUpdateInput, CLIENT_STATUS_LABELS, maskNationalId } from '@sn/shared';
+import { type CareTeamMember, type ClientDetail, type ClientUpdateInput, CLIENT_STATUS_LABELS, dayTotals, maskNationalId } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Pencil } from 'lucide-react';
+import { Activity, Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/page-header';
@@ -23,11 +23,13 @@ import { OpenConsultationBar, confirmFinishConsultation, useFinishConsultation, 
 import { DocumentsSection } from '@/features/records/documents-section';
 import { IntakeSection } from '@/features/records/intake-section';
 import { MeasurementsSection } from '@/features/measurements/measurements-section';
-import { AdherenceSection } from '@/features/checklist/adherence-section';
+import { DayActivitySection } from '@/features/activity/day-activity-section';
+import { useClientDayActivity } from '@/features/activity/queries';
 import { MealPlansSection } from '@/features/nutrition/meal-plans-section';
 import { RoutinesSection } from '@/features/training/routines-section';
 import { QuestionnaireSection } from '@/features/questionnaires/questionnaire-section';
 import { api, fieldErrorsOf } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { RemindersCard } from '@/features/reminders/reminders-card';
 import { ProgressSection } from '@/features/reports/progress-section';
 import { ClientAppointmentsSection } from '@/features/appointments/client-appointments-section';
@@ -75,6 +77,10 @@ export function ClientDetailPage() {
   // Consulta en curso (D157): aviso con «Finalizar consulta» en toda la ficha.
   const openConsultation = useOpenConsultation(id, !!client.data && can('records.read'));
   const finish = useFinishConsultation(id);
+  // Seguimiento del día (D160): el botón del encabezado dice cuántos movimientos lleva hoy.
+  const canFollowDay = (['adherence.read', 'training.routines.read', 'photos.read', 'questionnaires.read', 'messages.manage'] as const).some((p) => can(p));
+  const today = useClientDayActivity(id, '', !!client.data && canFollowDay);
+  const todayEvents = today.data ? dayTotals(today.data).events : null;
   // Al cambiar de pestaña se vuelve a pedir: lo que se hizo en la anterior ya cuenta.
   const seccion = params.get('seccion');
   const refetchOnboarding = onboarding.refetch;
@@ -125,7 +131,7 @@ export function ClientDetailPage() {
       key: 'entrenamiento',
       label: 'Entrenamiento',
     },
-    can('adherence.read') && { key: 'cumplimiento', label: 'Cumplimiento' },
+    canFollowDay && { key: 'dia', label: 'Seguimiento del día' },
     can('questionnaires.read') && {
       key: 'cuestionario',
       label: 'Cuestionario',
@@ -143,7 +149,9 @@ export function ClientDetailPage() {
     { key: 'consentimientos', label: 'Consentimientos' },
     can('privacy.manage') && { key: 'privacidad', label: 'Privacidad' },
   ].filter(Boolean) as Array<{ key: string; label: string }>;
-  const tab = tabs.find((t) => t.key === params.get('seccion'))?.key ?? 'resumen';
+  // «cumplimiento» era la sección antes del seguimiento del día (D160).
+  const asked = params.get('seccion') === 'cumplimiento' ? 'dia' : params.get('seccion');
+  const tab = tabs.find((t) => t.key === asked)?.key ?? 'resumen';
   const guide = showGuide ? onboarding.data : undefined;
   const nextSection = guide && !guide.complete && guide.next ? ONBOARDING_STEPS[guide.next].section : null;
   const goTo = (section: string) => {
@@ -202,12 +210,15 @@ export function ClientDetailPage() {
             </div>
             <p className="mt-1 text-sm text-muted-foreground">{[`Expediente N.º ${c.code}`, age(c.birthDate), c.city].filter(Boolean).join(' · ')}</p>
           </div>
-          {can('clients.write') && !archived && (
-            <Button variant="outline" className="self-start sm:self-center" onClick={() => setEditing(true)}>
-              <Pencil aria-hidden className="size-4" />
-              Editar
-            </Button>
-          )}
+          <div className="grid w-full grid-cols-[1fr_auto] gap-2 sm:flex sm:w-auto sm:self-center">
+            {canFollowDay && <DayActivityButton count={today.data?.date === today.data?.today ? todayEvents : null} active={tab === 'dia'} onClick={() => goTo('dia')} />}
+            {can('clients.write') && !archived && (
+              <Button variant="outline" className="px-3 sm:px-4" onClick={() => setEditing(true)}>
+                <Pencil aria-hidden className="size-4" />
+                Editar
+              </Button>
+            )}
+          </div>
         </div>
       </section>
       {can('records.read') && <FoodAlerts clientId={id} />}
@@ -271,7 +282,7 @@ export function ClientDetailPage() {
       {tab === 'mediciones' && (
         <MeasurementsSection clientId={id} editable={can('measurements.write') && !archived} profile={{ sex: c.sex ?? null, birthDate: c.birthDate ?? null }} />
       )}
-      {tab === 'cumplimiento' && <AdherenceSection clientId={id} />}
+      {tab === 'dia' && <DayActivitySection clientId={id} firstName={c.firstName} />}
       {tab === 'cuestionario' && <QuestionnaireSection clientId={id} editable={can('questionnaires.manage') && !archived} />}
       {tab === 'avance' && <ProgressSection clientId={id} />}
       {tab === 'recordatorios' && <RemindersCard clientId={id} editable={!archived} />}
@@ -440,5 +451,27 @@ function CareTeamCard({ client, onSaved }: { client: ClientDetail; onSaved: (c: 
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Botón del encabezado de la ficha que lleva al seguimiento del día (D160). */
+function DayActivityButton({ count, active, onClick }: { count: number | null; active: boolean; onClick: () => void }) {
+  return (
+    <Button variant={active ? 'secondary' : 'default'} className="min-w-0 gap-1.5 whitespace-nowrap px-3 sm:gap-2 sm:px-4" onClick={onClick} aria-pressed={active}>
+      <Activity aria-hidden className="size-4" />
+      Seguimiento del día
+      {count !== null && (
+        <span
+          className={cn(
+            'ml-0.5 inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums',
+            active ? 'bg-primary text-primary-foreground' : 'bg-primary-foreground/20 text-primary-foreground',
+          )}
+          title={`${count} ${count === 1 ? 'movimiento' : 'movimientos'} hoy`}
+        >
+          {count}
+          <span className="sr-only"> {count === 1 ? 'movimiento' : 'movimientos'} hoy</span>
+        </span>
+      )}
+    </Button>
   );
 }
