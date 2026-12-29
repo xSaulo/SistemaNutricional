@@ -7,7 +7,7 @@ import type { QuestionnaireResponseSummary } from './questionnaire';
 import { WORKOUT_STATUS_LABELS, type WorkoutLog } from './training';
 
 /**
- * Seguimiento del día (D159): lo que el cliente hizo en un día, junto, para el
+ * Seguimiento del día (D160): lo que el cliente hizo en un día, junto, para el
  * equipo. No tiene tablas: cada parte la da su módulo y solo viene si quien
  * consulta tiene permiso de verla (si no, es null).
  */

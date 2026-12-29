@@ -8,7 +8,7 @@ import { ActivityService } from './activity.service';
 
 const uuid = new ParseUUIDPipe();
 
-/** Seguimiento del día del cliente (D159), para el equipo. */
+/** Seguimiento del día del cliente (D160), para el equipo. */
 @AllowKinds('member')
 @Controller('clients/:clientId/day-activity')
 export class ActivityController {

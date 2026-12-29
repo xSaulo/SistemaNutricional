@@ -8,7 +8,7 @@ import { jpegWithExif } from './images';
 
 const today = dateInZone('America/Costa_Rica');
 
-describe('Seguimiento del día (D159)', () => {
+describe('Seguimiento del día (D160)', () => {
   let app: INestApplication;
   let owner: Browser;
   let nutri: Browser;

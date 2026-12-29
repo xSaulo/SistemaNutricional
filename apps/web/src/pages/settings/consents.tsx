@@ -17,6 +17,7 @@ import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { Loading } from '@/components/loading';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
@@ -104,8 +105,13 @@ function ConsentRow({ doc, onEdit, editingSomething }: { doc: ConsentDocument; o
             <Button
               size="sm"
               disabled={publish.isPending}
-              onClick={() => {
-                if (window.confirm('Una vez publicado, el texto ya no se puede cambiar. ¿Publicarlo?')) publish.mutate();
+              onClick={async () => {
+                const ok = await confirmDialog({
+                  title: '¿Publicar el texto?',
+                  description: 'Una vez publicado, el texto ya no se puede cambiar.',
+                  confirmLabel: 'Publicar',
+                });
+                if (ok) publish.mutate();
               }}
             >
               Publicar

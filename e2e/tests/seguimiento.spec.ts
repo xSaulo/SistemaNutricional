@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { api, DEMO, expectNoHorizontalOverflow, login, uniq } from './helpers';
 
-/** Seguimiento del día (D159): el botón de la ficha lleva a lo que el cliente hizo cada día. */
+/** Seguimiento del día (D160): el botón de la ficha lleva a lo que el cliente hizo cada día. */
 test.describe('Seguimiento del día', () => {
   test('el botón de la ficha abre el día del cliente y deja ir a días anteriores', async ({ page }) => {
     await login(page, DEMO.nutritionist, /\/app/);

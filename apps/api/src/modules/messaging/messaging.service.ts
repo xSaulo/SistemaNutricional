@@ -99,7 +99,7 @@ export class MessagingService {
   }
 
   /**
-   * Los mensajes de un lapso (seguimiento del día, D159): cuántos escribió el
+   * Los mensajes de un lapso (seguimiento del día, D160): cuántos escribió el
    * cliente y cuántos el equipo, y los últimos del cliente completos. Si se
    * muestran mensajes, queda en la bitácora como abrir el chat.
    */

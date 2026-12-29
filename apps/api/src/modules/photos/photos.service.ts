@@ -84,7 +84,7 @@ export class PhotosService {
   }
 
   /**
-   * Las fotos que se subieron en un lapso (el seguimiento del día, D159), de la
+   * Las fotos que se subieron en un lapso (el seguimiento del día, D160), de la
    * más vieja a la más nueva. Sin consentimiento no se ve ninguna. Si hay fotos,
    * verlas queda en la bitácora como la galería.
    */

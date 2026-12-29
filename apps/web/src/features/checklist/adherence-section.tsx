@@ -16,7 +16,7 @@ const RANGES = [
 
 /**
  * Tendencia del cumplimiento del cliente, para el profesional (desde el resumen
- * por día). Tocar un día del gráfico lo abre en el seguimiento del día (D159).
+ * por día). Tocar un día del gráfico lo abre en el seguimiento del día (D160).
  */
 export function AdherenceTrend({ clientId, today, selected, onSelect }: { clientId: string; today: string; selected?: string; onSelect: (date: string) => void }) {
   const [range, setRange] = useState<number>(14);

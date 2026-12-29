@@ -43,7 +43,7 @@ const KIND_LOOK: Record<DayEventKind, { icon: LucideIcon; tone: string; label: s
 };
 
 /**
- * Seguimiento del día (D159): lo que el cliente hizo en un día, junto. Arriba
+ * Seguimiento del día (D160): lo que el cliente hizo en un día, junto. Arriba
  * los números del día, después sus movimientos por hora, las fotos que envió,
  * el detalle de comidas y agua, y la tendencia de los últimos días.
  */

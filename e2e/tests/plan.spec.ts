@@ -41,13 +41,28 @@ test.describe('Plan alimenticio', () => {
     await expectNoHorizontalOverflow(page);
 
     // «Editar versión» arma la versión siguiente y la publica desde el editor.
-    page.on('dialog', (d) => void d.accept());
     await page.getByRole('button', { name: 'Editar versión' }).click();
     await expect(page.getByText('Editando la versión 1')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
     await page.getByRole('button', { name: 'Publicar' }).click();
+    const ask = page.getByRole('alertdialog', { name: '¿Publicar esta versión?' });
+    await expect(ask.getByText('El cliente la ve desde hoy y la versión 1 pasa al historial.')).toBeVisible();
+    await ask.getByRole('button', { name: 'Publicar' }).click();
     await expect(page.getByText(/Versión 2 publicada/)).toBeVisible();
     await expect(page.getByRole('button', { name: /Versión 2 · Vigente/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Versión 1 · Archivado/ })).toBeVisible();
+
+    // «Guardar como plantilla» pide el nombre en una ventana propia, con el nombre del plan de entrada.
+    await page.getByRole('button', { name: 'Guardar como plantilla' }).click();
+    const naming = page.getByRole('alertdialog', { name: 'Guardar como plantilla' });
+    const field = naming.getByLabel('Nombre de la plantilla');
+    await expect(field).toHaveValue('Plan de prueba');
+    await expect(field).toBeFocused();
+    const templateName = uniq('Plantilla');
+    await field.fill(templateName);
+    await naming.getByRole('button', { name: 'Guardar plantilla' }).click();
+    await expect(naming).toHaveCount(0);
+    await expect(page.getByText(`Se guardó la plantilla «${templateName}».`)).toBeVisible();
 
     // La hoja para imprimir trae el plan completo.
     await page.goto(`/imprimir/clientes/${clientId}/planes/${plan.body.id}`);

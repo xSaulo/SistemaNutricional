@@ -17,6 +17,7 @@ import { formatDate } from '@/lib/format';
 import { Loading } from '@/components/loading';
 import { cn } from '@/lib/cn';
 import { Badge } from '@/components/ui/badge';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 /** Plantillas de rutinas de entrenamiento de la organización. */
 export function RoutineTemplatesPage() {
@@ -172,8 +173,15 @@ export function RoutineTemplatesPage() {
                     <Button
                       variant="ghost"
                       disabled={toggle.isPending}
-                      onClick={() => {
-                        if (t.archivedAt || window.confirm(`¿Archivar la plantilla «${t.name}»? Las rutinas copiadas de ella no cambian.`)) {
+                      onClick={async () => {
+                        if (
+                          t.archivedAt ||
+                          (await confirmDialog({
+                            title: `¿Archivar la plantilla «${t.name}»?`,
+                            description: 'Las rutinas copiadas de ella no cambian.',
+                            confirmLabel: 'Archivar',
+                          }))
+                        ) {
                           toggle.mutate({ id: t.id, restore: !!t.archivedAt });
                         }
                       }}

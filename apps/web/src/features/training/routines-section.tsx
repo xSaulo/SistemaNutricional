@@ -13,6 +13,7 @@ import { trainingKeys, useClientWorkouts, useRoutine, useRoutines, useRoutineTem
 import { RoutineEditor } from './routine-editor';
 import { RoutineView } from './routine-view';
 import { Loading } from '@/components/loading';
+import { confirmDialog, promptDialog } from '@/components/confirm-dialog';
 
 const statusTone = (s: RoutineSummary['status']) => (s === 'active' ? 'primary' : s === 'draft' ? 'accent' : 'neutral');
 
@@ -148,11 +149,13 @@ export function RoutinesSection({ clientId, editable }: { clientId: string; edit
                         </Button>
                         <Button
                           disabled={action.isPending}
-                          onClick={() => {
-                            const msg = active
-                              ? `¿Publicar «${r.name}»? La rutina vigente «${active.name}» pasa al historial.`
-                              : `¿Publicar «${r.name}»? El cliente la verá en su portal.`;
-                            if (window.confirm(msg)) action.mutate({ id: r.id, kind: 'publish' });
+                          onClick={async () => {
+                            const ok = await confirmDialog({
+                              title: `¿Publicar «${r.name}»?`,
+                              description: active ? `La rutina vigente «${active.name}» pasa al historial.` : 'El cliente la verá en su portal.',
+                              confirmLabel: 'Publicar',
+                            });
+                            if (ok) action.mutate({ id: r.id, kind: 'publish' });
                           }}
                         >
                           Publicar
@@ -168,8 +171,13 @@ export function RoutinesSection({ clientId, editable }: { clientId: string; edit
                       <Button
                         variant="ghost"
                         disabled={toTemplate.isPending}
-                        onClick={() => {
-                          const name = window.prompt('Nombre de la plantilla', r.name)?.trim();
+                        onClick={async () => {
+                          const name = await promptDialog({
+                            title: 'Guardar como plantilla',
+                            label: 'Nombre de la plantilla',
+                            defaultValue: r.name,
+                            confirmLabel: 'Guardar plantilla',
+                          });
                           if (name) toTemplate.mutate({ id: r.id, name });
                         }}
                       >
@@ -180,12 +188,18 @@ export function RoutinesSection({ clientId, editable }: { clientId: string; edit
                       <Button
                         variant="ghost"
                         disabled={action.isPending}
-                        onClick={() => {
-                          const msg =
+                        onClick={async () => {
+                          const ok = await confirmDialog(
                             r.status === 'active'
-                              ? '¿Archivar la rutina vigente? El cliente se queda sin rutina hasta que publiqués otra.'
-                              : '¿Descartar este borrador? Queda en el historial.';
-                          if (window.confirm(msg)) action.mutate({ id: r.id, kind: 'archive' });
+                              ? {
+                                  title: '¿Archivar la rutina vigente?',
+                                  description: 'El cliente se queda sin rutina hasta que publiqués otra.',
+                                  confirmLabel: 'Archivar',
+                                  tone: 'danger',
+                                }
+                              : { title: '¿Descartar este borrador?', description: 'Queda en el historial.', confirmLabel: 'Descartar', tone: 'danger' },
+                          );
+                          if (ok) action.mutate({ id: r.id, kind: 'archive' });
                         }}
                       >
                         {r.status === 'active' ? 'Archivar' : 'Descartar'}

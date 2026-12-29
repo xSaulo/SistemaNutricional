@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 
 export const dayActivityKey = (clientId: string, date: string) => ['client', clientId, 'day-activity', date] as const;
 
-/** El seguimiento del día del cliente (D159). Sin fecha, el de hoy en la zona de la organización. */
+/** El seguimiento del día del cliente (D160). Sin fecha, el de hoy en la zona de la organización. */
 export function useClientDayActivity(clientId: string, date: string, enabled = true) {
   return useQuery({
     queryKey: dayActivityKey(clientId, date),

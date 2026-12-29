@@ -19,7 +19,7 @@ import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFiel
 import { ConditionsSection, FoodAlerts, MedicationsSection } from '@/features/records/conditions-section';
 import { ConsentsSection, RecordAlerts } from '@/features/records/consents-section';
 import { ConsultationsSection } from '@/features/records/consultations-section';
-import { OpenConsultationBar, useFinishConsultation, useOpenConsultation } from '@/features/records/consultation-live';
+import { OpenConsultationBar, confirmFinishConsultation, useFinishConsultation, useOpenConsultation } from '@/features/records/consultation-live';
 import { DocumentsSection } from '@/features/records/documents-section';
 import { IntakeSection } from '@/features/records/intake-section';
 import { MeasurementsSection } from '@/features/measurements/measurements-section';
@@ -43,6 +43,7 @@ import { OnboardingGuide, OnboardingStrip } from '@/features/onboarding/onboardi
 import { useClientOnboarding } from '@/features/onboarding/queries';
 import { ONBOARDING_STEPS } from '@sn/shared';
 import { BackButton } from '@/components/back-button';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 function age(birthDate: string | null): string | null {
   if (!birthDate) return null;
@@ -76,7 +77,7 @@ export function ClientDetailPage() {
   // Consulta en curso (D157): aviso con «Finalizar consulta» en toda la ficha.
   const openConsultation = useOpenConsultation(id, !!client.data && can('records.read'));
   const finish = useFinishConsultation(id);
-  // Seguimiento del día (D159): el botón del encabezado dice cuántos movimientos lleva hoy.
+  // Seguimiento del día (D160): el botón del encabezado dice cuántos movimientos lleva hoy.
   const canFollowDay = (['adherence.read', 'training.routines.read', 'photos.read', 'questionnaires.read', 'messages.manage'] as const).some((p) => can(p));
   const today = useClientDayActivity(id, '', !!client.data && canFollowDay);
   const todayEvents = today.data ? dayTotals(today.data).events : null;
@@ -148,7 +149,7 @@ export function ClientDetailPage() {
     { key: 'consentimientos', label: 'Consentimientos' },
     can('privacy.manage') && { key: 'privacidad', label: 'Privacidad' },
   ].filter(Boolean) as Array<{ key: string; label: string }>;
-  // «cumplimiento» era la sección antes del seguimiento del día (D159).
+  // «cumplimiento» era la sección antes del seguimiento del día (D160).
   const asked = params.get('seccion') === 'cumplimiento' ? 'dia' : params.get('seccion');
   const tab = tabs.find((t) => t.key === asked)?.key ?? 'resumen';
   const guide = showGuide ? onboarding.data : undefined;
@@ -246,8 +247,8 @@ export function ClientDetailPage() {
             finish:
               openConsultation && recordsEditable
                 ? {
-                    run: () => {
-                      if (window.confirm('Al finalizarla queda su registro y ya no se puede editar. ¿Finalizar la consulta?')) finish.mutate(openConsultation.id);
+                    run: async () => {
+                      if (await confirmFinishConsultation()) finish.mutate(openConsultation.id);
                     },
                     pending: finish.isPending,
                   }
@@ -368,8 +369,9 @@ export function ClientDetailPage() {
                     variant="outline"
                     className="w-full"
                     disabled={archive.isPending}
-                    onClick={() => {
-                      if (archived || window.confirm(`¿Archivar a ${c.firstName} ${c.lastName}?`)) archive.mutate(archived ? 'restore' : 'archive');
+                    onClick={async () => {
+                      if (archived || (await confirmDialog({ title: `¿Archivar a ${c.firstName} ${c.lastName}?`, confirmLabel: 'Archivar cliente' })))
+                        archive.mutate(archived ? 'restore' : 'archive');
                     }}
                   >
                     {archived ? 'Restaurar' : 'Archivar cliente'}
@@ -452,7 +454,7 @@ function CareTeamCard({ client, onSaved }: { client: ClientDetail; onSaved: (c: 
   );
 }
 
-/** Botón del encabezado de la ficha que lleva al seguimiento del día (D159). */
+/** Botón del encabezado de la ficha que lleva al seguimiento del día (D160). */
 function DayActivityButton({ count, active, onClick }: { count: number | null; active: boolean; onClick: () => void }) {
   return (
     <Button variant={active ? 'secondary' : 'default'} className="min-w-0 gap-1.5 whitespace-nowrap px-3 sm:gap-2 sm:px-4" onClick={onClick} aria-pressed={active}>

@@ -25,6 +25,7 @@ import { formatBytes, formatDate } from '@/lib/format';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { recordKeys, useDocuments } from './queries';
 import { Loading } from '@/components/loading';
+import { confirmDialog } from '@/components/confirm-dialog';
 
 /** Exámenes, referencias y otros archivos del expediente. */
 export function DocumentsSection({ clientId, canRead, canUpload, canRetire }: { clientId: string; canRead: boolean; canUpload: boolean; canRetire: boolean }) {
@@ -107,8 +108,14 @@ function DocumentList({ clientId, canRetire }: { clientId: string; canRetire: bo
                     size="sm"
                     variant="ghost"
                     disabled={retire.isPending}
-                    onClick={() => {
-                      if (window.confirm(`¿Quitar «${d.title}» del expediente? Queda guardado en la bitácora.`)) retire.mutate(d.id);
+                    onClick={async () => {
+                      const ok = await confirmDialog({
+                        title: `¿Quitar «${d.title}» del expediente?`,
+                        description: 'Queda guardado en la bitácora.',
+                        confirmLabel: 'Quitar',
+                        tone: 'danger',
+                      });
+                      if (ok) retire.mutate(d.id);
                     }}
                   >
                     Quitar

@@ -465,7 +465,7 @@ export class QuestionnairesService {
 
   /**
    * Los cuestionarios que el cliente contestó en un lapso (seguimiento del día,
-   * D159). La semana evaluada es anterior a la entrega, así que se busca por el
+   * D160). La semana evaluada es anterior a la entrega, así que se busca por el
    * índice del cliente en las últimas semanas y se filtra por la hora de entrega.
    */
   async submittedBetween(actor: Actor, clientId: string, day: string, from: Date, to: Date): Promise<QuestionnaireResponseSummary[]> {

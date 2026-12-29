@@ -18,6 +18,7 @@ import { PlanEditor } from './plan-editor';
 import { checklistMedications, PlanView, WarningsAlert } from './plan-view';
 import { nutritionKeys, useMealPlan, useMealPlans, useTemplates } from './queries';
 import { Loading } from '@/components/loading';
+import { confirmDialog, promptDialog } from '@/components/confirm-dialog';
 
 const statusTone = (s: MealPlanSummary['status']) => (s === 'active' ? 'primary' : s === 'draft' ? 'accent' : 'neutral');
 
@@ -197,11 +198,13 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
                         </Button>
                         <Button
                           disabled={action.isPending}
-                          onClick={() => {
-                            const msg = active
-                              ? `¿Publicar «${plan.title}»? El plan vigente «${active.title}» pasa al historial.`
-                              : `¿Publicar «${plan.title}»? El cliente lo verá en su portal.`;
-                            if (window.confirm(msg)) action.mutate({ id: plan.id, kind: 'publish' });
+                          onClick={async () => {
+                            const ok = await confirmDialog({
+                              title: `¿Publicar «${plan.title}»?`,
+                              description: active ? `El plan vigente «${active.title}» pasa al historial.` : 'El cliente lo verá en su portal.',
+                              confirmLabel: 'Publicar',
+                            });
+                            if (ok) action.mutate({ id: plan.id, kind: 'publish' });
                           }}
                         >
                           <Send className="size-4" aria-hidden /> Publicar
@@ -220,8 +223,13 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
                       <Button
                         variant="ghost"
                         disabled={toTemplate.isPending}
-                        onClick={() => {
-                          const title = window.prompt('Nombre de la plantilla', plan.title)?.trim();
+                        onClick={async () => {
+                          const title = await promptDialog({
+                            title: 'Guardar como plantilla',
+                            label: 'Nombre de la plantilla',
+                            defaultValue: plan.title,
+                            confirmLabel: 'Guardar plantilla',
+                          });
                           if (title) toTemplate.mutate({ id: plan.id, title });
                         }}
                       >
@@ -232,12 +240,18 @@ export function MealPlansSection({ clientId, editable }: { clientId: string; edi
                       <Button
                         variant="ghost"
                         disabled={action.isPending}
-                        onClick={() => {
-                          const msg =
+                        onClick={async () => {
+                          const ok = await confirmDialog(
                             plan.status === 'active'
-                              ? '¿Archivar el plan vigente? El cliente se queda sin plan hasta que publiqués otro.'
-                              : '¿Descartar este borrador? Queda en el historial.';
-                          if (window.confirm(msg)) action.mutate({ id: plan.id, kind: 'archive' });
+                              ? {
+                                  title: '¿Archivar el plan vigente?',
+                                  description: 'El cliente se queda sin plan hasta que publiqués otro.',
+                                  confirmLabel: 'Archivar',
+                                  tone: 'danger',
+                                }
+                              : { title: '¿Descartar este borrador?', description: 'Queda en el historial.', confirmLabel: 'Descartar', tone: 'danger' },
+                          );
+                          if (ok) action.mutate({ id: plan.id, kind: 'archive' });
                         }}
                       >
                         {plan.status === 'active' ? 'Archivar' : 'Descartar'}
