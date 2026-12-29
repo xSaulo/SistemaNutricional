@@ -1,4 +1,4 @@
-import type { AdherenceReport, ChecklistDay, ChecklistFood, ChecklistMark, ChecklistUnmark } from '@sn/shared';
+import { type AdherenceReport, adherenceScore, type ChecklistDay, type ChecklistFood, type ChecklistMark, type ChecklistUnmark } from '@sn/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -104,6 +104,20 @@ export function useChecklistActions(key: string) {
  * de una comida cumplida quedan los demás marcados.
  */
 export function optimistic(day: ChecklistDay, a: ChecklistAction): ChecklistDay {
+  return withSummary(optimisticMarks(day, a));
+}
+
+/** Vuelve a contar las comidas y suplementos cumplidos y la nota del día, como la API. */
+function withSummary(day: ChecklistDay): ChecklistDay {
+  const s = day.summary;
+  const mealsDone = day.meals.filter((m) => m.entry?.status === 'done').length;
+  const supplementsDone = day.supplements.filter((x) => x.entry?.status === 'done').length;
+  if (mealsDone === s.mealsDone && supplementsDone === s.supplementsDone) return day;
+  const scorePct = adherenceScore({ ...s, mealsDone, supplementsDone });
+  return { ...day, summary: { ...s, mealsDone, supplementsDone, scorePct } };
+}
+
+function optimisticMarks(day: ChecklistDay, a: ChecklistAction): ChecklistDay {
   const now = new Date().toISOString();
   if (a.kind === 'food') {
     const { mealId, itemId, checked } = a.body;
@@ -146,6 +160,17 @@ export function optimistic(day: ChecklistDay, a: ChecklistAction): ChecklistDay 
                     }
                   : null,
             },
+      ),
+    };
+  }
+  if ((a.kind === 'mark' || a.kind === 'unmark') && a.body.itemType === 'supplement') {
+    const body = a.body;
+    return {
+      ...day,
+      supplements: day.supplements.map((x) =>
+        x.id !== body.refId
+          ? x
+          : { ...x, entry: a.kind === 'mark' ? { status: a.body.status, optionId: null, note: a.body.note ?? null, recordedAt: now } : null },
       ),
     };
   }
