@@ -10,6 +10,7 @@ import {
   CHECKLIST_BACKFILL_DAYS,
   ChecklistDay,
   ChecklistEntry,
+  ChecklistFood,
   ChecklistItemType,
   ChecklistMark,
   ChecklistStatus,
@@ -25,7 +26,7 @@ import {
   weekdayMondayZero,
   type ClientAdherenceSummary,
 } from '@sn/shared';
-import { and, asc, between, eq, sql } from 'drizzle-orm';
+import { and, asc, between, eq, inArray, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
@@ -128,44 +129,21 @@ export class ChecklistService implements OnModuleInit {
   async mark(actor: Actor, input: ChecklistMark): Promise<ChecklistDay> {
     const clientId = this.clientOf(actor);
     // Los suplementos y medicamentos no dependen del plan (D156); las comidas sí.
+    await this.lockDay(clientId, input.date);
     const dayPlan = await this.editableDay(actor.orgId, clientId, input.date, { requirePlan: input.itemType === 'meal' });
     const ref = this.findRef(dayPlan, input.itemType, input.refId);
     if (input.optionId && !ref.optionIds.includes(input.optionId)) throw invalid({ optionId: 'Esa opción no es de esta comida.' });
 
     const optionId = input.status === 'done' ? (input.optionId ?? null) : null;
-    await this.db
-      .tx()
-      .insert(checklistEntries)
-      .values({
-        organizationId: actor.orgId,
-        id: uuidv7(),
-        entryDate: input.date,
-        clientId,
-        itemType: input.itemType,
-        refId: input.refId,
-        planId: dayPlan.span?.id ?? null,
-        status: input.status,
-        mealOptionId: optionId,
-        note: input.note ?? null,
-        recordedBy: actor.userId,
-      })
-      .onConflictDoUpdate({
-        target: [checklistEntries.organizationId, checklistEntries.clientId, checklistEntries.entryDate, checklistEntries.itemType, checklistEntries.refId],
-        targetWhere: sql`item_type <> 'water'`,
-        set: {
-          status: input.status,
-          mealOptionId: optionId,
-          note: input.note ?? null,
-          planId: dayPlan.span?.id ?? null,
-          recordedAt: sql`now()`,
-          recordedBy: actor.userId,
-        },
-      });
+    await this.upsertMark(actor, clientId, dayPlan, input.itemType, input.refId, input.status, optionId, input.note ?? null);
+    // La comida entera reemplaza los checks por alimento (D163).
+    if (input.itemType === 'meal') await this.clearFoods(actor.orgId, clientId, input.date, this.mealItemIds(dayPlan, input.refId));
     return this.afterWrite(actor.orgId, clientId, dayPlan);
   }
 
   async unmark(actor: Actor, input: ChecklistUnmark): Promise<ChecklistDay> {
     const clientId = this.clientOf(actor);
+    await this.lockDay(clientId, input.date);
     const dayPlan = await this.editableDay(actor.orgId, clientId, input.date, { requirePlan: false });
     await this.db
       .tx()
@@ -179,7 +157,133 @@ export class ChecklistService implements OnModuleInit {
           eq(checklistEntries.refId, input.refId),
         ),
       );
+    if (input.itemType === 'meal' && dayPlan.plan) await this.clearFoods(actor.orgId, clientId, input.date, this.mealItemIds(dayPlan, input.refId));
     return this.afterWrite(actor.orgId, clientId, dayPlan);
+  }
+
+  /**
+   * Check de un alimento (D163). Los checks por alimento solo se guardan
+   * mientras la comida no está cumplida: al completar la opción se cambian por
+   * la marca de la comida con esa opción, y al desmarcar un alimento de una
+   * comida cumplida vuelve a quedar con los demás marcados. Marcar un alimento
+   * de otra opción deja solo esa opción.
+   */
+  async toggleFood(actor: Actor, input: ChecklistFood): Promise<ChecklistDay> {
+    const clientId = this.clientOf(actor);
+    await this.lockDay(clientId, input.date);
+    const dayPlan = await this.editableDay(actor.orgId, clientId, input.date);
+    const wd = weekdayMondayZero(dayPlan.date);
+    const meal = dayPlan.plan!.meals.find((m) => m.id === input.mealId && hasWeekday(m.daysOfWeek, wd));
+    if (!meal) throw ApiError.notFound('Esa comida no está en tu plan de ese día.');
+    const option = meal.options.find((o) => o.items.some((i) => i.id === input.itemId));
+    if (!option) throw ApiError.notFound('Ese alimento no es de esta comida.');
+
+    const mealItemIds = meal.options.flatMap((o) => o.items.map((i) => i.id));
+    const optionItemIds = option.items.map((i) => i.id);
+    const current = await this.entries(actor.orgId, clientId, input.date);
+    const mealEntry = current.find((e) => e.itemType === 'meal' && e.refId === meal.id);
+    const next = new Set<string>(
+      mealEntry?.status === 'done'
+        ? mealEntry.mealOptionId === option.id
+          ? optionItemIds
+          : []
+        : current.filter((e) => e.itemType === 'food' && e.refId && optionItemIds.includes(e.refId)).map((e) => e.refId!),
+    );
+    if (input.checked) next.add(input.itemId);
+    else next.delete(input.itemId);
+
+    await this.clearFoods(actor.orgId, clientId, input.date, mealItemIds);
+    if (next.size === optionItemIds.length) {
+      await this.upsertMark(actor, clientId, dayPlan, 'meal', meal.id, 'done', option.id, mealEntry?.status === 'done' ? (mealEntry.note ?? null) : null);
+    } else {
+      if (mealEntry) {
+        await this.db
+          .tx()
+          .delete(checklistEntries)
+          .where(
+            and(
+              eq(checklistEntries.organizationId, actor.orgId),
+              eq(checklistEntries.clientId, clientId),
+              eq(checklistEntries.entryDate, input.date),
+              eq(checklistEntries.itemType, 'meal'),
+              eq(checklistEntries.refId, meal.id),
+            ),
+          );
+      }
+      for (const itemId of optionItemIds.filter((id) => next.has(id))) {
+        await this.upsertMark(actor, clientId, dayPlan, 'food', itemId, 'done', option.id, null);
+      }
+    }
+    return this.afterWrite(actor.orgId, clientId, dayPlan);
+  }
+
+  /** Una marca a la vez por cliente y día: los checks seguidos no se pisan (D163). */
+  private async lockDay(clientId: string, date: string): Promise<void> {
+    await this.db.tx().execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`checklist:${clientId}:${date}`}))`);
+  }
+
+  /** Las líneas de todas las opciones de una comida del plan del día. */
+  private mealItemIds(dayPlan: DayPlan, mealId: string): string[] {
+    const meal = dayPlan.plan?.meals.find((m) => m.id === mealId);
+    return meal ? meal.options.flatMap((o) => o.items.map((i) => i.id)) : [];
+  }
+
+  /** Quita los checks por alimento de esas líneas. */
+  private async clearFoods(orgId: string, clientId: string, date: string, itemIds: string[]): Promise<void> {
+    if (!itemIds.length) return;
+    await this.db
+      .tx()
+      .delete(checklistEntries)
+      .where(
+        and(
+          eq(checklistEntries.organizationId, orgId),
+          eq(checklistEntries.clientId, clientId),
+          eq(checklistEntries.entryDate, date),
+          eq(checklistEntries.itemType, 'food'),
+          inArray(checklistEntries.refId, itemIds),
+        ),
+      );
+  }
+
+  /** Guarda (o reemplaza) la marca de una comida, un suplemento o un alimento. */
+  private async upsertMark(
+    actor: Actor,
+    clientId: string,
+    dayPlan: DayPlan,
+    itemType: ChecklistItemType | 'food',
+    refId: string,
+    status: ChecklistStatus,
+    optionId: string | null,
+    note: string | null,
+  ): Promise<void> {
+    await this.db
+      .tx()
+      .insert(checklistEntries)
+      .values({
+        organizationId: actor.orgId,
+        id: uuidv7(),
+        entryDate: dayPlan.date,
+        clientId,
+        itemType,
+        refId,
+        planId: dayPlan.span?.id ?? null,
+        status,
+        mealOptionId: optionId,
+        note,
+        recordedBy: actor.userId,
+      })
+      .onConflictDoUpdate({
+        target: [checklistEntries.organizationId, checklistEntries.clientId, checklistEntries.entryDate, checklistEntries.itemType, checklistEntries.refId],
+        targetWhere: sql`item_type <> 'water'`,
+        set: {
+          status,
+          mealOptionId: optionId,
+          note,
+          planId: dayPlan.span?.id ?? null,
+          recordedAt: sql`now()`,
+          recordedBy: actor.userId,
+        },
+      });
   }
 
   async addWater(actor: Actor, input: WaterInput): Promise<ChecklistDay> {
@@ -392,6 +496,7 @@ export class ChecklistService implements OnModuleInit {
       .filter((m) => hasWeekday(m.daysOfWeek, wd))
       .map((m) => {
         const e = byRef.get(`meal:${m.id}`);
+        const checkedItems = e ? [] : m.options.flatMap((o) => o.items.filter((i) => byRef.has(`food:${i.id}`)).map((i) => i.id));
         return {
           id: m.id,
           name: m.name,
@@ -399,8 +504,10 @@ export class ChecklistService implements OnModuleInit {
           scheduledTime: m.scheduledTime,
           instructions: m.instructions,
           exchanges: m.exchanges,
+          exchangeTotals: m.exchangeTotals,
           options: m.options,
           entry: e ? entryOf(e) : null,
+          checkedItems,
         };
       });
     const supplements = dayPlan.supplements.map((s) => {
@@ -427,7 +534,18 @@ export class ChecklistService implements OnModuleInit {
       date: dayPlan.date,
       today: dayPlan.today,
       editable: forClient && back >= 0 && back <= CHECKLIST_BACKFILL_DAYS,
-      plan: plan ? { id: plan.id, title: plan.title, version: plan.version, notes: plan.notes } : null,
+      plan: plan
+        ? {
+            id: plan.id,
+            title: plan.title,
+            version: plan.version,
+            notes: plan.notes,
+            energyKcal: plan.energyKcal,
+            proteinG: plan.proteinG,
+            carbsG: plan.carbsG,
+            fatG: plan.fatG,
+          }
+        : null,
       nextPlanFrom: dayPlan.nextPlanFrom,
       meals,
       supplements,

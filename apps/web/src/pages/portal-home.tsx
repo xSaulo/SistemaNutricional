@@ -1,77 +1,285 @@
-import { addDaysIso } from '@sn/shared';
-import { ChevronRight, Flame } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router';
-import { Alert } from '@/components/ui/alert';
+import { dayNutrition } from '@sn/shared';
+import {
+  Bell,
+  BookOpen,
+  CalendarDays,
+  Camera,
+  ChartLine,
+  ChevronRight,
+  CircleUser,
+  ClipboardCheck,
+  Dumbbell,
+  Droplet,
+  Flame,
+  LogOut,
+  type LucideIcon,
+  MessageCircle,
+  Salad,
+  ShieldCheck,
+  Utensils,
+} from 'lucide-react';
+import { useMemo } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { useCurrentSession } from '@/features/auth/require-session';
-import { ChecklistDayView, DayNav } from '@/features/checklist/checklist-day';
-import { useChecklistActions, usePortalAdherence, usePortalDay } from '@/features/checklist/queries';
-import { formatNumber } from '@/lib/format';
-import { PendingQuestionnaireNotice } from './portal-questionnaire';
+import { useLogout } from '@/features/auth/session';
+import { usePortalAppointments } from '@/features/appointments/queries';
+import { usePortalDay } from '@/features/checklist/queries';
+import { useCountUp } from '@/features/checklist/diet-day';
+import { useUnreadMessages } from '@/features/messaging/queries';
+import { usePortalQuestionnaire } from '@/features/questionnaires/queries';
+import { usePortalTraining } from '@/features/training/queries';
+import { ProfileSwitcher } from '@/layouts/profile-switcher';
+import { cn } from '@/lib/cn';
+import { formatDateTime, formatNumber } from '@/lib/format';
 
-/** Inicio del portal del cliente: el checklist del día. */
-export function PortalHomePage() {
-  const session = useCurrentSession();
-  const [date, setDate] = useState('');
-  const day = usePortalDay(date);
-  const actions = useChecklistActions(date);
-  const today = day.data?.today ?? '';
-  const todayText = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-  const week = usePortalAdherence(today ? addDaysIso(today, -6) : '', today, !!today);
+type Shortcut = { to: string; label: string; hint: string; icon: LucideIcon; tone: string; badge?: number | string | null };
+
+const dateFmt = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+}
+
+/** Anillo chico del resumen: blanco sobre el verde. */
+function MiniRing({ value }: { value: number }) {
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(1, value));
+  return (
+    <svg viewBox="0 0 80 80" className="size-full -rotate-90" aria-hidden>
+      <circle cx="40" cy="40" r={r} fill="none" strokeWidth="8" className="stroke-current opacity-20" />
+      <circle
+        cx="40"
+        cy="40"
+        r={r}
+        fill="none"
+        strokeWidth="8"
+        strokeLinecap="round"
+        className="stroke-accent"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - pct)}
+        style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.2, 0.8, 0.2, 1)' }}
+      />
+    </svg>
+  );
+}
+
+/** Resumen corto de hoy: calorías, comidas, agua y entrenamiento, con acceso a la dieta. */
+function TodayCard() {
+  const day = usePortalDay('');
+  const training = usePortalTraining('');
+  const nut = useMemo(() => (day.data ? dayNutrition(day.data) : null), [day.data]);
+  const kcal = useCountUp(nut?.eaten.energyKcal ?? 0);
+  const d = day.data;
+  const s = d?.summary;
+  const planned = training.data?.sessions.filter((x) => x.planned) ?? [];
+  const workout = planned[0];
+  const ringValue = nut?.available && nut.goal.energyKcal ? nut.eaten.energyKcal / nut.goal.energyKcal : s?.mealsPlanned ? s.mealsDone / s.mealsPlanned : 0;
 
   return (
-    <div className="stagger space-y-4">
-      <div>
-        <p className="text-sm font-medium text-muted-foreground first-letter:uppercase">{todayText}</p>
-        <h1 className="text-2xl font-bold tracking-tight">Hola, {session.user.firstName}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Marcá lo que vas cumpliendo de tu plan.{' '}
-          <Link to="/portal/guias" className="font-semibold text-primary hover:underline">
-            ¿Cómo medir las porciones?
-          </Link>
-        </p>
-      </div>
-      <PendingQuestionnaireNotice />
-
-      {week.data && week.data.averagePct !== null && (
-        <Link to="/portal/avance" className="flex items-center gap-4 rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:border-primary/40">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning-soft-foreground">
-            <Flame aria-hidden className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex items-baseline justify-between gap-2 text-sm">
-              <p className="font-semibold">Tus últimos 7 días</p>
-              <p className="text-lg font-bold tabular-nums text-primary">{formatNumber(week.data.averagePct, 0)} %</p>
-            </div>
-            <div
-              className="h-2 overflow-hidden rounded-full bg-secondary"
-              role="progressbar"
-              aria-label="Cumplimiento de los últimos días"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={week.data.averagePct}
-            >
-              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, week.data.averagePct)}%` }} />
-            </div>
+    <Link
+      to="/portal/dieta"
+      className="group relative block overflow-hidden rounded-3xl bg-gradient-to-br from-primary to-primary-hover p-5 text-primary-foreground shadow-[0_16px_40px_-18px_rgb(21_128_61/0.7)] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
+      <div aria-hidden className="pointer-events-none absolute -right-12 -top-12 size-48 rounded-full bg-accent/30 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-16 left-10 size-40 rounded-full bg-accent/15 blur-3xl" />
+      <div className="relative flex items-center gap-4">
+        <div className="relative size-24 shrink-0">
+          <MiniRing value={ringValue} />
+          <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+            {nut?.available ? (
+              <>
+                <Flame aria-hidden className="mb-0.5 size-4 text-accent" />
+                <span className="text-xl font-extrabold tabular-nums">{formatNumber(kcal, 0)}</span>
+                <span className="text-[10px] font-medium text-primary-foreground/75">de {formatNumber(nut.goal.energyKcal ?? 0, 0)} kcal</span>
+              </>
+            ) : (
+              <>
+                <Utensils aria-hidden className="mb-0.5 size-4 text-accent" />
+                <span className="text-xl font-extrabold tabular-nums">{s ? `${s.mealsDone}/${s.mealsPlanned}` : '—'}</span>
+                <span className="text-[10px] font-medium text-primary-foreground/75">comidas</span>
+              </>
+            )}
           </div>
-          <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-        </Link>
+        </div>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary-foreground/70">Tu día de hoy</p>
+          {!d ? (
+            <p className="text-sm text-primary-foreground/80">Cargando…</p>
+          ) : !d.plan && !workout ? (
+            <p className="text-sm font-medium">Todavía no tenés un plan para hoy.</p>
+          ) : (
+            <ul className="space-y-1 text-sm font-semibold">
+              {s && s.mealsPlanned > 0 && (
+                <li className="flex items-center gap-2">
+                  <Salad aria-hidden className="size-4 text-accent" />
+                  {s.mealsDone} de {s.mealsPlanned} comidas
+                </li>
+              )}
+              {d.water.goalMl > 0 && (
+                <li className="flex items-center gap-2">
+                  <Droplet aria-hidden className="size-4 text-accent" />
+                  {formatNumber(d.water.totalMl / 1000, 2)} de {formatNumber(d.water.goalMl / 1000, 1)} L de agua
+                </li>
+              )}
+              {workout && (
+                <li className="flex items-center gap-2">
+                  <Dumbbell aria-hidden className="size-4 text-accent" />
+                  <span className="truncate">
+                    {workout.session.name}
+                    {workout.log ? ' · hecho' : ' · pendiente'}
+                  </span>
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-primary-foreground/70 transition-transform group-hover:translate-x-0.5" />
+      </div>
+    </Link>
+  );
+}
+
+function ShortcutTile({ s }: { s: Shortcut }) {
+  return (
+    <Link
+      to={s.to}
+      className="group relative flex min-h-28 flex-col justify-between gap-3 rounded-3xl border bg-card p-4 shadow-[0_1px_3px_rgb(16_24_40/0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_10px_24px_-14px_rgb(21_128_61/0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className={cn('grid size-11 place-items-center rounded-2xl transition-transform duration-200 group-hover:scale-105', s.tone)}>
+        <s.icon aria-hidden className="size-5" strokeWidth={2} />
+      </span>
+      <span className="min-w-0">
+        <span className="block font-bold leading-tight">{s.label}</span>
+        <span className="block truncate text-xs text-muted-foreground">{s.hint}</span>
+      </span>
+      {s.badge != null && s.badge !== 0 && (
+        <span className="absolute right-3 top-3 min-w-6 rounded-full bg-attention px-1.5 text-center text-xs font-bold leading-6 text-attention-foreground">{s.badge}</span>
+      )}
+    </Link>
+  );
+}
+
+/** Inicio del portal del cliente (D163): resumen de hoy y accesos directos a todo lo suyo. */
+export function PortalHomePage() {
+  const session = useCurrentSession();
+  const unread = useUnreadMessages(true);
+  const questionnaire = usePortalQuestionnaire();
+  const appointments = usePortalAppointments();
+  const logout = useLogout();
+  const navigate = useNavigate();
+  const next = appointments.data?.pages[0]?.upcoming[0];
+  const pendingQ = questionnaire.data?.current?.status === 'pending' ? questionnaire.data.current : null;
+
+  const main: Shortcut[] = [
+    { to: '/portal/dieta', label: 'Dieta', hint: 'Tu plan y lo que comiste', icon: Salad, tone: 'bg-accent-soft text-accent-soft-foreground' },
+    { to: '/portal/entrenamiento', label: 'Entrenamiento', hint: 'Tu rutina de hoy', icon: Dumbbell, tone: 'bg-info-soft text-info-soft-foreground' },
+    { to: '/portal/avance', label: 'Mi avance', hint: 'Mediciones y cumplimiento', icon: ChartLine, tone: 'bg-violet-soft text-violet-soft-foreground' },
+    { to: '/portal/mensajes', label: 'Mensajes', hint: 'Escribile a tu equipo', icon: MessageCircle, tone: 'bg-secondary text-secondary-foreground', badge: unread.data },
+    { to: '/portal/citas', label: 'Citas', hint: 'Tus citas y pedir una', icon: CalendarDays, tone: 'bg-warning-soft text-warning-soft-foreground' },
+    {
+      to: '/portal/cuestionario',
+      label: 'Cuestionario',
+      hint: pendingQ ? 'Te toca contestarlo' : 'Cómo te fue en la semana',
+      icon: ClipboardCheck,
+      tone: 'bg-info-soft text-info-soft-foreground',
+      badge: pendingQ ? 1 : null,
+    },
+    { to: '/portal/fotos', label: 'Mis fotos', hint: 'Fotos de progreso', icon: Camera, tone: 'bg-attention-soft text-attention-soft-foreground' },
+    { to: '/portal/guias', label: 'Guías', hint: 'Porciones, medidas y agua', icon: BookOpen, tone: 'bg-accent-soft text-accent-soft-foreground' },
+  ];
+  const more: Shortcut[] = [
+    { to: '/portal/avisos', label: 'Avisos', hint: 'Recordatorios y avisos', icon: Bell, tone: 'bg-muted text-muted-foreground' },
+    { to: '/portal/datos', label: 'Mis datos', hint: 'Descargar o pedir cambios', icon: ShieldCheck, tone: 'bg-muted text-muted-foreground' },
+    { to: '/portal/cuenta', label: 'Mi cuenta', hint: 'Contraseña y seguridad', icon: CircleUser, tone: 'bg-muted text-muted-foreground' },
+  ];
+
+  return (
+    <div className="stagger space-y-5">
+      <div>
+        <p className="text-sm font-medium text-muted-foreground first-letter:uppercase">{dateFmt.format(new Date())}</p>
+        <h1 className="text-2xl font-bold tracking-tight">
+          {greeting()}, {session.user.firstName}
+        </h1>
+      </div>
+
+      <TodayCard />
+
+      {(pendingQ || next) && (
+        <div className="space-y-2">
+          {pendingQ && (
+            <Link
+              to="/portal/cuestionario"
+              className="flex items-center gap-3 rounded-2xl border border-warning-soft-foreground/20 bg-warning-soft px-4 py-3 text-warning-soft-foreground transition-colors hover:border-warning-soft-foreground/40"
+            >
+              <ClipboardCheck aria-hidden className="size-5 shrink-0" />
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="block font-semibold">Cuestionario de la semana</span>
+                <span className="block text-xs">Contestalo antes del {formatDateTime(pendingQ.dueAt)}.</span>
+              </span>
+              <ChevronRight aria-hidden className="size-5 shrink-0" />
+            </Link>
+          )}
+          {next && (
+            <Link to="/portal/citas" className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 shadow-sm transition-colors hover:border-primary/30">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-ink text-ink-foreground">
+                <CalendarDays aria-hidden className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="block font-semibold">{next.status === 'confirmed' ? 'Tu próxima cita' : 'Cita por confirmar'}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {formatDateTime(next.startsAt)} · {next.professionalName}
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+            </Link>
+          )}
+        </div>
       )}
 
-      {day.error && !day.data && <Alert>No pudimos cargar tu día. Probá de nuevo en un momento.</Alert>}
-      {day.data && (
-        <>
-          <DayNav date={day.data.date} today={day.data.today} onChange={(d) => setDate(d === day.data!.today ? '' : d)} />
-          <ChecklistDayView
-            day={day.data}
-            audience="client"
-            busy={actions.isPending || day.isPlaceholderData}
-            error={actions.error}
-            onAction={(a) => actions.mutate(a)}
-          />
-        </>
-      )}
-      {day.isPending && <p className="text-sm text-muted-foreground">Cargando tu día…</p>}
+      <section aria-labelledby="accesos" className="space-y-3">
+        <h2 id="accesos" className="text-base font-bold">
+          Todo lo tuyo
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {main.map((s) => (
+            <ShortcutTile key={s.to} s={s} />
+          ))}
+        </div>
+      </section>
+
+      <section aria-label="Tu cuenta" className="overflow-hidden rounded-3xl border bg-card">
+        <ul className="divide-y">
+          {more.map((l) => (
+            <li key={l.to}>
+              <Link to={l.to} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">
+                <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', l.tone)}>
+                  <l.icon aria-hidden className="size-5" strokeWidth={1.9} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{l.label}</span>
+                  <span className="block text-sm text-muted-foreground">{l.hint}</span>
+                </span>
+                <ChevronRight aria-hidden className="size-5 text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <ProfileSwitcher />
+        <button
+          type="button"
+          disabled={logout.isPending}
+          onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/ingresar', { replace: true }) })}
+          className="flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        >
+          <LogOut aria-hidden className="size-5" />
+          Salir
+        </button>
+      </div>
     </div>
   );
 }

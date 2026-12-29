@@ -363,6 +363,8 @@ export interface MealPlanItem {
   id: string;
   foodId: string | null;
   foodName: string | null;
+  /** Grupo de intercambio del alimento (para su ícono en el portal, D163). */
+  foodGroup?: FoodGroupCode | null;
   portionId: string | null;
   portionName: string | null;
   description: string | null;
@@ -405,6 +407,13 @@ export interface MealPlanSupplement {
   timingNote: string | null;
   scheduledTime: string | null;
   daysOfWeek: number;
+}
+
+/** Plan vigente del cliente en su portal, para bajarlo en PDF (D163). */
+export interface PortalMealPlan {
+  plan: MealPlan | null;
+  /** Medicamentos y suplementos con días, que salen con el plan (D156). */
+  supplements: MealPlanSupplement[];
 }
 
 /** Un alimento del plan que choca con una alergia, intolerancia o restricción del cliente. */

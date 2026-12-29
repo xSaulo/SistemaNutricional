@@ -111,7 +111,7 @@ describe('Recordatorios y avisos', () => {
       for (const r of rules) expect(new Date(r.nextFireAt!).getTime()).toBeGreaterThan(Date.now());
 
       const notices = await inbox(ana.portal);
-      expect(notices[0]).toMatchObject({ category: 'plans', title: 'Tenés un plan alimenticio nuevo', url: '/portal', readAt: null });
+      expect(notices[0]).toMatchObject({ category: 'plans', title: 'Tenés un plan alimenticio nuevo', url: '/portal/dieta', readAt: null });
     });
 
     it('el cliente los ajusta en su portal: apaga, da margen y agrega uno propio; los del plan no se borran ni se renombran', async () => {

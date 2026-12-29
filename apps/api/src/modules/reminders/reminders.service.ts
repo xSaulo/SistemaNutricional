@@ -66,13 +66,13 @@ function messageFor(r: RuleRow): { body: string | null; url: string | null } {
   const late = r.graceMinutes > 0;
   switch (r.itemType) {
     case 'meal':
-      return { body: late ? `Todavía no marcaste «${r.title}» de hoy en tu checklist.` : `Es hora de «${r.title}». Marcalo en tu checklist cuando terminés.`, url: '/portal' };
+      return { body: late ? `Todavía no marcaste «${r.title}» de hoy en tu checklist.` : `Es hora de «${r.title}». Marcalo en tu checklist cuando terminés.`, url: '/portal/dieta' };
     case 'supplement':
-      return { body: late ? `Todavía no marcaste tu suplemento «${r.title}» de hoy.` : `Es hora de tu suplemento «${r.title}».`, url: '/portal' };
+      return { body: late ? `Todavía no marcaste tu suplemento «${r.title}» de hoy.` : `Es hora de tu suplemento «${r.title}».`, url: '/portal/dieta' };
     case 'workout':
       return { body: late ? `Todavía no registraste «${r.title}» de hoy.` : `Hoy toca «${r.title}». Registralo cuando terminés.`, url: '/portal/entrenamiento' };
     case 'water':
-      return { body: 'Acordate de tomar agua y anotarla en tu checklist.', url: '/portal' };
+      return { body: 'Acordate de tomar agua y anotarla en tu checklist.', url: '/portal/dieta' };
     case 'questionnaire':
       return { body: 'Tenés el cuestionario semanal por contestar.', url: '/portal/cuestionario' };
     default:
@@ -106,7 +106,7 @@ export class RemindersService implements OnModuleInit {
   onModuleInit(): void {
     this.plans.onActivePlanChanged(async (orgId, clientId, published) => {
       await this.syncFromPlans(orgId, clientId);
-      if (published) await this.announce(orgId, clientId, 'Tenés un plan alimenticio nuevo', 'Ya podés verlo en tu portal.', '/portal');
+      if (published) await this.announce(orgId, clientId, 'Tenés un plan alimenticio nuevo', 'Ya podés verlo en tu portal.', '/portal/dieta');
     });
     // Los suplementos y medicamentos del checklist viven en el expediente (D156).
     this.records.onMedicationsChanged((orgId, clientId) => this.syncFromPlans(orgId, clientId));

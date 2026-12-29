@@ -46,6 +46,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AllowKinds, CurrentActor, RequirePermission } from '../../common/auth/decorators';
 import type { Actor } from '../../common/context/request-context';
+import { ApiError } from '../../common/http/api-error';
 import { ZodBody } from '../../common/http/zod-body.pipe';
 import { ExercisesService } from './exercises.service';
 import { RoutinesService } from './routines.service';
@@ -276,7 +277,17 @@ export class RoutinesController {
 @AllowKinds('client')
 @Controller('portal/training')
 export class PortalTrainingController {
-  constructor(private readonly workouts: WorkoutsService) {}
+  constructor(
+    private readonly workouts: WorkoutsService,
+    private readonly routines: RoutinesService,
+  ) {}
+
+  /** Rutina vigente, para bajarla en PDF (D163). */
+  @Get('routine')
+  async routine(@CurrentActor() actor: Actor): Promise<{ routine: Routine | null }> {
+    if (!actor.clientId) throw ApiError.forbidden();
+    return { routine: await this.routines.activeFor(actor.orgId, actor.clientId) };
+  }
 
   @Get()
   day(@CurrentActor() actor: Actor, @Query(new ZodBody(workoutDayQuerySchema)) query: DayQuery): Promise<WorkoutDay> {

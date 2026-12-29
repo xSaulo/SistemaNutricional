@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Permission } from '@sn/shared';
 import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, createMemoryRouter, Outlet, RouterProvider, matchRoutes, type RouteObject } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, Navigate, Outlet, RouterProvider, matchRoutes, type RouteObject } from 'react-router';
 import { FullPageMessage } from './components/full-page-message';
 import { RequireSession } from './features/auth/require-session';
 import { OrganizationProvider } from './features/organization/organization';
@@ -15,7 +15,8 @@ import { ForgotPasswordPage } from './pages/forgot-password';
 import { LoginPage } from './pages/login';
 import { NotificationsPage } from './pages/notifications';
 import { PortalHomePage } from './pages/portal-home';
-import { PortalMorePage } from './pages/portal-more';
+import { PortalDietPage } from './pages/portal-diet';
+import { PortalPrintPlanPage, PortalPrintRoutinePage } from './pages/portal-print';
 import { PortalQuestionnairePage } from './pages/portal-questionnaire';
 import { PortalTrainingPage } from './pages/portal-training';
 import { PortalProgressPage } from './pages/portal-progress';
@@ -141,6 +142,19 @@ const routes: RouteObject[] = [
     ],
   },
   {
+    // PDF del cliente (D163): fuera del marco del portal para que la hoja salga limpia.
+    path: '/portal-imprimir',
+    element: (
+      <RequireSession kind="client">
+        <Outlet />
+      </RequireSession>
+    ),
+    children: [
+      { path: 'dieta', element: <PortalPrintPlanPage /> },
+      { path: 'entrenamiento', element: <PortalPrintRoutinePage /> },
+    ],
+  },
+  {
     path: '/portal',
     element: (
       <RequireSession kind="client">
@@ -149,6 +163,7 @@ const routes: RouteObject[] = [
     ),
     children: [
       { index: true, element: <PortalHomePage /> },
+      { path: 'dieta', element: <PortalDietPage /> },
       { path: 'entrenamiento', element: <PortalTrainingPage /> },
       { path: 'cuestionario', element: <PortalQuestionnairePage /> },
       { path: 'avance', element: <PortalProgressPage /> },
@@ -160,7 +175,8 @@ const routes: RouteObject[] = [
       { path: 'datos', element: <PortalDataPage /> },
       { path: 'avisos', element: <NotificationsPage portal /> },
       { path: 'cuenta', element: <AccountPage /> },
-      { path: 'mas', element: <PortalMorePage /> },
+      // «Más» pasó al inicio (D163).
+      { path: 'mas', element: <Navigate to="/portal" replace /> },
     ],
   },
   { path: '*', element: <FullPageMessage title="Página no encontrada" description="Revisá la dirección." /> },

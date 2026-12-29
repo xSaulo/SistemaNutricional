@@ -1,12 +1,12 @@
-import { ChartLine, Dumbbell, Ellipsis, House, type LucideIcon, MessageCircle } from 'lucide-react';
+import { Dumbbell, House, type LucideIcon, MessageCircle, Salad } from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { cn } from '@/lib/cn';
 import { NotificationBell } from '@/features/notifications/bell';
 import { OrganizationLogo, useOrganization } from '@/features/organization/organization';
 import { useUnreadMessages } from '@/features/messaging/queries';
 
-/** Pantallas que se abren desde «Más»: con ellas abiertas, «Más» queda marcado. */
-export const PORTAL_MORE_PATHS = ['/portal/mas', '/portal/cuestionario', '/portal/citas', '/portal/fotos', '/portal/guias', '/portal/datos', '/portal/avisos', '/portal/cuenta'];
+/** Pantallas que se abren desde los accesos del inicio: con ellas abiertas, «Inicio» queda marcado (D163). */
+export const PORTAL_HOME_PATHS = ['/portal/avance', '/portal/cuestionario', '/portal/citas', '/portal/fotos', '/portal/guias', '/portal/datos', '/portal/avisos', '/portal/cuenta'];
 
 type Tab = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: number };
 
@@ -15,13 +15,13 @@ export function PortalShell() {
   const org = useOrganization();
   const unread = useUnreadMessages(true);
   const { pathname } = useLocation();
-  const inMore = PORTAL_MORE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const inHome = PORTAL_HOME_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // Las cuatro principales (D163); lo demás está en los accesos del inicio.
   const tabs: Tab[] = [
-    { to: '/portal', label: 'Mi día', icon: House, end: true },
-    { to: '/portal/entrenamiento', label: 'Entreno', icon: Dumbbell },
-    { to: '/portal/avance', label: 'Avance', icon: ChartLine },
+    { to: '/portal', label: 'Inicio', icon: House, end: true },
+    { to: '/portal/dieta', label: 'Dieta', icon: Salad },
+    { to: '/portal/entrenamiento', label: 'Entrenamiento', icon: Dumbbell },
     { to: '/portal/mensajes', label: 'Mensajes', icon: MessageCircle, count: unread.data },
-    { to: '/portal/mas', label: 'Más', icon: Ellipsis },
   ];
   return (
     <div className="min-h-dvh bg-background">
@@ -42,14 +42,14 @@ export function PortalShell() {
       </main>
       {/* Barra blanca abajo (D141): lo activo en verde, al alcance del pulgar. */}
       <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <ul className="mx-auto grid max-w-md grid-cols-5 gap-1 px-2 py-1.5">
+        <ul className="mx-auto grid max-w-md grid-cols-4 gap-1 px-2 py-1.5">
           {tabs.map((t) => (
             <li key={t.to}>
               <NavLink
                 to={t.to}
                 end={t.end}
                 className={({ isActive }) => {
-                  const active = isActive || (t.to === '/portal/mas' && inMore);
+                  const active = isActive || (t.to === '/portal' && inHome);
                   return cn(
                     'group relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                     active ? 'font-semibold text-primary' : 'font-medium text-muted-foreground hover:text-foreground',
@@ -58,8 +58,8 @@ export function PortalShell() {
               >
                 {({ isActive }) => (
                   <>
-                    <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-colors', (isActive || (t.to === '/portal/mas' && inMore)) && 'bg-secondary')}>
-                      <t.icon aria-hidden className="size-5" strokeWidth={isActive || (t.to === '/portal/mas' && inMore) ? 2.3 : 1.9} />
+                    <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-colors', (isActive || (t.to === '/portal' && inHome)) && 'bg-secondary')}>
+                      <t.icon aria-hidden className="size-5" strokeWidth={isActive || (t.to === '/portal' && inHome) ? 2.3 : 1.9} />
                     </span>
                     {t.label}
                     {!!t.count && (

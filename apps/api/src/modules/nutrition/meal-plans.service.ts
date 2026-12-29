@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import {
   type Allergen,
   AllergenWarning,
+  dateInZone,
   ERROR_CODES,
   exchangeNutrition,
   type FoodGroupCode,
@@ -16,6 +17,7 @@ import {
   MealPlanMeal,
   MealPlanOption,
   MealPlanSummary,
+  type PortalMealPlan,
   type MealType,
   type Nutrients,
   type PlanStatus,
@@ -28,7 +30,7 @@ import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
 import { DatabaseService } from '../../database/database.service';
 import { ExportRow, forExport, groupRows } from '../../database/export-rows';
-import { foodPortions, foods, mealPlanItems, mealPlanMeals, mealPlanOptions, mealPlans, mealPlanSupplements } from '../../database/schema';
+import { foodGroups, foodPortions, foods, mealPlanItems, mealPlanMeals, mealPlanOptions, mealPlans, mealPlanSupplements } from '../../database/schema';
 import { ClientsService } from '../clients/clients.service';
 import { OrganizationsService } from '../platform/organizations.service';
 import { RecordsService } from '../records/records.service';
@@ -219,21 +221,23 @@ export class MealPlansService {
     const optionIds = options.map((o) => o.id);
     const items = optionIds.length
       ? await tx
-          .select({ item: mealPlanItems, foodName: foods.name, allergenCodes: foods.allergenCodes, portionName: foodPortions.name })
+          .select({ item: mealPlanItems, foodName: foods.name, allergenCodes: foods.allergenCodes, portionName: foodPortions.name, groupCode: foodGroups.code })
           .from(mealPlanItems)
           .leftJoin(foods, eq(foods.id, mealPlanItems.foodId))
+          .leftJoin(foodGroups, eq(foodGroups.id, foods.foodGroupId))
           .leftJoin(foodPortions, eq(foodPortions.id, mealPlanItems.foodPortionId))
           .where(and(eq(mealPlanItems.organizationId, orgId), inArray(mealPlanItems.optionId, optionIds)))
           .orderBy(asc(mealPlanItems.optionId), asc(mealPlanItems.sortOrder))
       : [];
 
     const itemsByOption = new Map<string, MealPlanItem[]>();
-    for (const { item: i, foodName, allergenCodes, portionName } of items) {
+    for (const { item: i, foodName, allergenCodes, portionName, groupCode } of items) {
       const list = itemsByOption.get(i.optionId) ?? [];
       list.push({
         id: i.id,
         foodId: i.foodId ?? null,
         foodName: foodName ?? null,
+        foodGroup: (groupCode as FoodGroupCode | null) ?? null,
         portionId: i.foodPortionId ?? null,
         portionName: portionName ?? null,
         description: i.description ?? null,
@@ -304,6 +308,19 @@ export class MealPlansService {
   private async loadForClient(orgId: string, row: PlanRow): Promise<MealPlan> {
     const codes = row.clientId ? await this.records.foodAlertCodes(orgId, row.clientId) : [];
     return this.load(orgId, row, codes);
+  }
+
+  /** Portal (D163): el plan vigente del cliente de la sesión y lo de «Medicamentos y suplementos» que sale con él. */
+  async forPortal(actor: Actor): Promise<PortalMealPlan> {
+    if (actor.kind !== 'client' || !actor.clientId) throw ApiError.forbidden();
+    const plan = await this.activeFor(actor.orgId, actor.clientId);
+    const org = await this.organizations.getAccessInfo(actor.orgId);
+    const today = dateInZone(org?.timezone ?? 'America/Costa_Rica');
+    const meds = plan ? (await this.records.scheduledMedications(actor.orgId, actor.clientId, today, today)).filter((m) => m.isActive) : [];
+    return {
+      plan,
+      supplements: meds.map((m) => ({ id: m.id, name: m.name, dose: m.dose, timingNote: m.timingNote, scheduledTime: m.scheduledTime, daysOfWeek: m.daysOfWeek })),
+    };
   }
 
   /** Exportación (módulo privacy): todos los planes del cliente y sus versiones, con comidas, opciones, alimentos y suplementos. */

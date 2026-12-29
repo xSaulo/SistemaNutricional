@@ -129,7 +129,7 @@ Los alimentos que el cliente no consume (por gusto, religión o ética) van en `
 | `food_groups`, `foods`, `food_portions` | 1 | Base de alimentos, intercambios y medidas caseras |
 | `meal_plans` → `meal_plan_meals` → `meal_plan_options` → `meal_plan_items` | 1 | Plan alimenticio |
 | `meal_plan_supplements` | 1 | Suplementos indicados |
-| `checklist_entries` | 1 | Lo que el cliente marca cada día |
+| `checklist_entries` | 1 | Lo que el cliente marca cada día: comidas, suplementos, agua y, desde D163, cada alimento (`item_type = 'food'`) mientras la comida no está cumplida |
 | `daily_adherence` | 1 | Resumen diario de adherencia |
 | `learning_resources` | 2 | Guías de cómo pesar alimentos y medir porciones; las de la plataforma y las propias de cada organización |
 
@@ -323,6 +323,7 @@ Postgres maneja estas cifras con holgura en un servidor modesto si cada consulta
 | Checklist de un día | cliente y fecha | `checklist_entries_client_day_idx`, solo la partición del mes (0,46 ms con 1,8 millones de marcas) |
 | Marcar o corregir una comida | `INSERT … ON CONFLICT` | `checklist_entries_once_uq` como árbitro (1,3 ms) |
 | Quitar un registro de agua | cliente, fecha e id | `checklist_entries_client_day_idx` (0,03 ms) |
+| Check de un alimento (D163) | borrar los de la comida y marcar | `checklist_entries_client_day_idx` para borrar y `checklist_entries_once_uq` como árbitro, en la partición del mes |
 | Resumen del día al marcar | `INSERT … ON CONFLICT` | llave primaria de `daily_adherence` (1,4 ms) |
 | Adherencia de 90 días | cliente y rango de días | llave primaria de `daily_adherence` (4,9 ms en frío con 9,1 millones de filas) |
 | Planes que cubren un rango de días | cliente | `meal_plans_client_idx` (0,08 ms) |

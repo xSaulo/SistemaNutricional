@@ -6,6 +6,8 @@ import {
   ChecklistDay,
   ChecklistDayQuery,
   checklistDayQuerySchema,
+  ChecklistFood,
+  checklistFoodSchema,
   ChecklistMark,
   checklistMarkSchema,
   ChecklistUnmark,
@@ -43,6 +45,13 @@ export class PortalChecklistController {
   @Post('checklist/unmark')
   unmark(@CurrentActor() actor: Actor, @Body(new ZodBody(checklistUnmarkSchema)) body: ChecklistUnmark): Promise<ChecklistDay> {
     return this.checklist.unmark(actor, body);
+  }
+
+  /** Check de un alimento de una comida (D163). */
+  @HttpCode(200)
+  @Post('checklist/foods')
+  toggleFood(@CurrentActor() actor: Actor, @Body(new ZodBody(checklistFoodSchema)) body: ChecklistFood): Promise<ChecklistDay> {
+    return this.checklist.toggleFood(actor, body);
   }
 
   @HttpCode(200)

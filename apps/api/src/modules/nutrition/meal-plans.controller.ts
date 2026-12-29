@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
+  type PortalMealPlan,
   MealPlan,
   MealPlanContent,
   mealPlanContentSchema,
@@ -11,7 +12,7 @@ import {
   TemplateListQuery,
   templateListQuerySchema,
 } from '@sn/shared';
-import { CurrentActor, RequirePermission } from '../../common/auth/decorators';
+import { AllowKinds, CurrentActor, RequirePermission } from '../../common/auth/decorators';
 import type { Actor } from '../../common/context/request-context';
 import { ZodBody } from '../../common/http/zod-body.pipe';
 import { MealPlansService } from './meal-plans.service';
@@ -121,5 +122,17 @@ export class MealPlansController {
   @Post('meal-plan-templates/:id/restore')
   restoreTemplate(@CurrentActor() actor: Actor, @Param('id', uuid) id: string): Promise<MealPlan> {
     return this.plans.setTemplateArchived(actor, id, false);
+  }
+}
+
+/** Plan vigente en el portal del cliente, para bajarlo en PDF (D163). Siempre sobre el cliente de la sesión. */
+@AllowKinds('client')
+@Controller('portal/meal-plan')
+export class PortalMealPlanController {
+  constructor(private readonly plans: MealPlansService) {}
+
+  @Get()
+  current(@CurrentActor() actor: Actor): Promise<PortalMealPlan> {
+    return this.plans.forPortal(actor);
   }
 }
