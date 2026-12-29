@@ -422,6 +422,19 @@ describe('Entrenamiento', () => {
       expect((await ana.portal.put('/portal/training/log', { date: addDaysIso(today, -1), sessionId: free, status: 'completed' })).status).toBe(200);
     });
 
+    it('la semana trae lo registrado cada día, solo del cliente y con un rango corto (D164)', async () => {
+      const from = addDaysIso(today, -6);
+      const res = await ana.portal.get(`/portal/training/week?from=${from}&to=${today}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.today).toBe(today);
+      const logs = res.body.logs as Array<{ date: string; sessionId: string; status: string }>;
+      expect(logs.map((l) => l.date)).toEqual([addDaysIso(today, -1), today]);
+      expect(logs.find((l) => l.date === today)).toMatchObject({ sessionId: legs().session.id, sessionName: 'Día A · Pierna', status: 'skipped' });
+      expect((await ana.portal.get(`/portal/training/week?from=${addDaysIso(today, -20)}&to=${today}`)).status).toBe(400);
+      expect((await ana.portal.get(`/portal/training/week?from=${today}&to=${from}`)).status).toBe(400);
+      expect((await trainer.get(`/portal/training/week?from=${from}&to=${today}`)).status).toBe(403);
+    });
+
     it('el equipo ve el historial sin editarlo y otra organización no lo ve', async () => {
       const history = await trainer.get(`/clients/${ana.id}/workouts`);
       expect(history.status).toBe(200);
