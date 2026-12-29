@@ -68,7 +68,7 @@ Perfil de entrenador (D158), pedido por Saul el 29 dic: «Entrenamientos» muest
 
 Campos de los ejercicios (D162), pedidos por Saul el 29 dic: en el editor de rutinas, casillas para elegir qué campos lleva cada tarjeta de ejercicio (series, repeticiones, descanso, bloque, carga, tempo, esfuerzo, tiempo, distancia e indicaciones). Es por persona del equipo y vale para todas sus rutinas y plantillas; ocultar un campo no borra lo que ya tenía, y el cliente ve solo lo que tiene valor.
 
-Portal con inicio y «Dieta» (D163), pedido por Saul el 29 dic: abajo Inicio, Dieta, Entrenamiento y Mensajes. El inicio es el resumen de hoy y accesos directos a todo lo del cliente; «Dieta» (`/portal/dieta`) tiene la semana para ir a días anteriores, las calorías y los macros que se suman al marcar, y cada alimento con su ícono, porción, gramos, kcal y su propio check (al marcarlos todos la comida queda cumplida).
+Portal con inicio y «Dieta» (D163), pedido por Saul el 29 dic: abajo Inicio, Dieta, Entrenamiento y Mensajes. El inicio es el resumen de hoy y accesos directos a todo lo del cliente; «Dieta» (`/portal/dieta`) tiene la semana para ir a días anteriores, las calorías y los macros que se suman al marcar, y cada alimento con su ícono, porción, gramos, kcal y su propio check (al marcarlos todos la comida queda cumplida). El cliente baja en PDF su plan y su rutina vigentes desde «PDF» en Dieta y Entrenamiento (`/portal-imprimir/...`).
 
 Ventanas emergentes propias (D159), pedidas por Saul el 29 dic: las confirmaciones y los pedidos de texto ya no usan los cuadros del navegador sino `confirmDialog()` y `promptDialog()` (`components/confirm-dialog.tsx`). Toda confirmación nueva usa `confirmDialog`, nunca `window.confirm`.
 

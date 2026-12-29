@@ -409,6 +409,13 @@ export interface MealPlanSupplement {
   daysOfWeek: number;
 }
 
+/** Plan vigente del cliente en su portal, para bajarlo en PDF (D163). */
+export interface PortalMealPlan {
+  plan: MealPlan | null;
+  /** Medicamentos y suplementos con días, que salen con el plan (D156). */
+  supplements: MealPlanSupplement[];
+}
+
 /** Un alimento del plan que choca con una alergia, intolerancia o restricción del cliente. */
 export interface AllergenWarning {
   allergen: Allergen;

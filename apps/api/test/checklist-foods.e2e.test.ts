@@ -172,4 +172,19 @@ describe('Check por alimento y calorías del día', () => {
     res = await nutri.post('/portal/checklist/foods', { date: today, mealId: lunch().id, itemId: lunchItem.id, checked: true });
     expect(res.status).toBe(403);
   });
+
+  it('el cliente baja su plan vigente y su rutina para el PDF; el equipo no entra a esas rutas', async () => {
+    const plan = await eva.portal.get('/portal/meal-plan');
+    expect(plan.status, JSON.stringify(plan.body)).toBe(200);
+    expect(plan.body.plan).toMatchObject({ title: 'Plan con alimentos', status: 'active', energyKcal: 1800 });
+    expect(plan.body.plan.meals.map((m: { name: string }) => m.name)).toEqual(['Desayuno', 'Almuerzo']);
+    expect(plan.body.supplements).toEqual([]);
+
+    const routine = await eva.portal.get('/portal/training/routine');
+    expect(routine.status).toBe(200);
+    expect(routine.body).toEqual({ routine: null });
+
+    expect((await nutri.get('/portal/meal-plan')).status).toBe(403);
+    expect((await nutri.get('/portal/training/routine')).status).toBe(403);
+  });
 });

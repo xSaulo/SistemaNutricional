@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
 import { Loading } from '@/components/loading';
-import { DietDayView, mondayOf } from '@/features/checklist/diet-day';
+import { DietDayView, mondayOf, PdfButton } from '@/features/checklist/diet-day';
 import { useChecklistActions, usePortalAdherence, usePortalDay } from '@/features/checklist/queries';
 
 const titleFmt = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -27,12 +27,15 @@ export function PortalDietPage() {
           </p>
           <h1 className="text-2xl font-bold tracking-tight">Dieta</h1>
         </div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+        {day.data?.plan && <PdfButton to="/portal-imprimir/dieta" label="Bajar mi plan alimenticio en PDF" />}
         <Link
           to="/portal/guias"
           className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-card px-3 py-2 text-xs font-semibold text-primary shadow-sm ring-1 ring-border hover:bg-secondary"
         >
           <BookOpen aria-hidden className="size-4" /> Medir porciones
         </Link>
+        </div>
       </div>
       {day.error && !day.data && <Alert>No pudimos cargar tu día. Probá de nuevo en un momento.</Alert>}
       {day.data && (

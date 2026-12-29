@@ -21,7 +21,7 @@ const PAGE_CSS = '@page { size: A4 landscape; margin: 0; }';
  * horizontal con los tiempos de comida lado a lado. Va fuera del marco del
  * panel para que la hoja salga limpia.
  */
-function PrintSheet({
+export function PrintSheet({
   plan,
   clientName,
   error,

@@ -12,7 +12,7 @@ import {
   sumNutrients,
   weekdayMondayZero,
 } from '@sn/shared';
-import { Check, ChevronLeft, ChevronRight, Droplet, Ellipsis, Flame, Pill, RotateCcw, Utensils, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Droplet, Ellipsis, FileDown, Flame, Pill, RotateCcw, Utensils, X } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { celebrate } from '@/components/form/celebrate';
@@ -691,5 +691,20 @@ export function DietDayView({
       {(day.plan || day.water.totalMl > 0 || editable) && <WaterCard day={day} editable={editable} busy={false} onAction={onAction} className="rounded-3xl shadow-[0_1px_3px_rgb(16_24_40/0.06)]" />}
       {day.plan?.notes && <p className="rounded-3xl border bg-card p-4 text-sm text-muted-foreground">{day.plan.notes}</p>}
     </div>
+  );
+}
+
+/** Botón para bajar en PDF la dieta o la rutina (D163): abre la hoja en otra pestaña. */
+export function PdfButton({ to, label }: { to: string; label: string }) {
+  return (
+    <a
+      href={to}
+      target="_blank"
+      rel="noopener"
+      aria-label={label}
+      className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-card px-3 py-2 text-xs font-semibold text-primary shadow-sm ring-1 ring-border hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <FileDown aria-hidden className="size-4" /> PDF
+    </a>
   );
 }

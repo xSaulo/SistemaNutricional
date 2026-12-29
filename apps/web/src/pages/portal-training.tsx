@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { DayNav } from '@/features/checklist/checklist-day';
+import { PdfButton } from '@/features/checklist/diet-day';
 import { ExerciseMediaGallery } from '@/features/training/exercise-media';
 import { usePortalTraining, usePortalWorkoutHistory, useWorkoutActions, type WorkoutAction } from '@/features/training/queries';
 import { prescription, SessionExercises, sessionDays } from '@/features/training/routine-view';
@@ -36,9 +37,12 @@ export function PortalTrainingPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Entrenamiento</h1>
-        <p className="text-sm text-muted-foreground">Tu rutina y lo que vas haciendo.</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight">Entrenamiento</h1>
+          <p className="text-sm text-muted-foreground">Tu rutina y lo que vas haciendo.</p>
+        </div>
+        {day.data?.routine && <PdfButton to="/portal-imprimir/entrenamiento" label="Bajar mi rutina en PDF" />}
       </div>
       {day.error && !day.data && <Alert>No pudimos cargar tu entrenamiento. Probá de nuevo en un momento.</Alert>}
       {day.isPending && <Loading />}

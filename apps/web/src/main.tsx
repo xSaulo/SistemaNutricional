@@ -16,6 +16,7 @@ import { LoginPage } from './pages/login';
 import { NotificationsPage } from './pages/notifications';
 import { PortalHomePage } from './pages/portal-home';
 import { PortalDietPage } from './pages/portal-diet';
+import { PortalPrintPlanPage, PortalPrintRoutinePage } from './pages/portal-print';
 import { PortalQuestionnairePage } from './pages/portal-questionnaire';
 import { PortalTrainingPage } from './pages/portal-training';
 import { PortalProgressPage } from './pages/portal-progress';
@@ -138,6 +139,19 @@ const routes: RouteObject[] = [
       { path: 'clientes/:clientId/planes/:planId', element: guard('nutrition.plans.read', <PrintClientPlanPage />) },
       { path: 'plantillas/:id', element: guard('nutrition.plans.read', <PrintTemplatePage />) },
       { path: 'clientes/:clientId/avance', element: guard('clients.read', <PrintProgressReportPage />) },
+    ],
+  },
+  {
+    // PDF del cliente (D163): fuera del marco del portal para que la hoja salga limpia.
+    path: '/portal-imprimir',
+    element: (
+      <RequireSession kind="client">
+        <Outlet />
+      </RequireSession>
+    ),
+    children: [
+      { path: 'dieta', element: <PortalPrintPlanPage /> },
+      { path: 'entrenamiento', element: <PortalPrintRoutinePage /> },
     ],
   },
   {

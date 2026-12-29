@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import {
   type Allergen,
   AllergenWarning,
+  dateInZone,
   ERROR_CODES,
   exchangeNutrition,
   type FoodGroupCode,
@@ -16,6 +17,7 @@ import {
   MealPlanMeal,
   MealPlanOption,
   MealPlanSummary,
+  type PortalMealPlan,
   type MealType,
   type Nutrients,
   type PlanStatus,
@@ -306,6 +308,19 @@ export class MealPlansService {
   private async loadForClient(orgId: string, row: PlanRow): Promise<MealPlan> {
     const codes = row.clientId ? await this.records.foodAlertCodes(orgId, row.clientId) : [];
     return this.load(orgId, row, codes);
+  }
+
+  /** Portal (D163): el plan vigente del cliente de la sesión y lo de «Medicamentos y suplementos» que sale con él. */
+  async forPortal(actor: Actor): Promise<PortalMealPlan> {
+    if (actor.kind !== 'client' || !actor.clientId) throw ApiError.forbidden();
+    const plan = await this.activeFor(actor.orgId, actor.clientId);
+    const org = await this.organizations.getAccessInfo(actor.orgId);
+    const today = dateInZone(org?.timezone ?? 'America/Costa_Rica');
+    const meds = plan ? (await this.records.scheduledMedications(actor.orgId, actor.clientId, today, today)).filter((m) => m.isActive) : [];
+    return {
+      plan,
+      supplements: meds.map((m) => ({ id: m.id, name: m.name, dose: m.dose, timingNote: m.timingNote, scheduledTime: m.scheduledTime, daysOfWeek: m.daysOfWeek })),
+    };
   }
 
   /** Exportación (módulo privacy): todos los planes del cliente y sus versiones, con comidas, opciones, alimentos y suplementos. */
