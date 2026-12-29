@@ -333,7 +333,7 @@ function DayHero({ day, nut, week }: { day: ChecklistDay; nut: DayNutrition; wee
 // -----------------------------------------------------------------------------
 
 /** Botón redondo de check: vacío, marcado (verde con visto) o «no lo comí». */
-function CheckButton({
+export function CheckButton({
   checked,
   skipped = false,
   size = 'md',
