@@ -1,4 +1,4 @@
-import type { Exercise, MuscleGroup, Page, Routine, RoutineSummary, TrainingClientRow, TrainingClientsQuery, WorkoutDay, WorkoutLog, WorkoutLogDelete, WorkoutLogInput } from '@sn/shared';
+import type { Exercise, MuscleGroup, Page, Routine, RoutineEditorSettings, RoutineExerciseField, RoutineSummary, TrainingClientRow, TrainingClientsQuery, WorkoutDay, WorkoutLog, WorkoutLogDelete, WorkoutLogInput } from '@sn/shared';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -15,6 +15,7 @@ export const trainingKeys = {
   clientWorkouts: (clientId: string) => ['client', clientId, 'workouts'] as const,
   portalDay: (date: string) => ['portal', 'training', date] as const,
   portalHistory: ['portal', 'training', 'history'] as const,
+  editorSettings: ['training', 'editor-settings'] as const,
 };
 
 export function useMuscleGroups() {
@@ -132,5 +133,33 @@ export function useWorkoutActions(key: string) {
       qc.invalidateQueries({ queryKey: ['portal', 'adherence'] });
       qc.invalidateQueries({ queryKey: ['portal', 'checklist'] });
     },
+  });
+}
+
+/** Campos de los ejercicios que ve en el editor quien está trabajando (D162). */
+export function useRoutineEditorSettings() {
+  return useQuery({
+    queryKey: trainingKeys.editorSettings,
+    queryFn: () => api<RoutineEditorSettings>('/training/editor-settings'),
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** Se guarda al tocar cada casilla; la pantalla cambia de una y vuelve atrás si falla. */
+export function useSaveRoutineEditorSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (exerciseFields: RoutineExerciseField[]) =>
+      api<RoutineEditorSettings>('/training/editor-settings', { method: 'PUT', body: { exerciseFields } }),
+    onMutate: async (exerciseFields) => {
+      await qc.cancelQueries({ queryKey: trainingKeys.editorSettings });
+      const before = qc.getQueryData<RoutineEditorSettings>(trainingKeys.editorSettings);
+      qc.setQueryData<RoutineEditorSettings>(trainingKeys.editorSettings, { exerciseFields, isDefault: false });
+      return { before };
+    },
+    onError: (_err, _v, ctx) => {
+      if (ctx?.before) qc.setQueryData(trainingKeys.editorSettings, ctx.before);
+    },
+    onSuccess: (data) => qc.setQueryData(trainingKeys.editorSettings, data),
   });
 }

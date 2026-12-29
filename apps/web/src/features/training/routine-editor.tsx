@@ -1,5 +1,13 @@
-import { type Exercise, type Routine, type RoutineContent, routineContentSchema } from '@sn/shared';
-import { ChevronDown, Dumbbell, Plus, Search, Settings2, Trash2 } from 'lucide-react';
+import {
+  DEFAULT_ROUTINE_EXERCISE_FIELDS,
+  type Exercise,
+  ROUTINE_EXERCISE_FIELDS,
+  type Routine,
+  type RoutineContent,
+  routineContentSchema,
+  type RoutineExerciseField,
+} from '@sn/shared';
+import { Check, ChevronDown, Dumbbell, ListChecks, Plus, Search, Settings2, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type ActiveDrag, Board, BoardBox, BoardCard, BoardColumn, DragHandle, type HandleProps, LibraryItem, moveBetween } from '@/components/board/board';
 import { DaysPicker, daysLabel, EditorToolbar } from '@/components/board/editor-toolbar';
@@ -14,7 +22,8 @@ import { useDebounced } from '@/features/nutrition/queries';
 import { fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { zodFieldErrors } from '@/lib/zod-errors';
-import { useExerciseSearch, useMuscleGroups } from './queries';
+import { useExerciseSearch, useMuscleGroups, useRoutineEditorSettings, useSaveRoutineEditorSettings } from './queries';
+import { prescription } from './routine-view';
 import { confirmDialog } from '@/components/confirm-dialog';
 
 // -----------------------------------------------------------------------------
@@ -31,6 +40,9 @@ interface ExerciseDraft {
   load: string;
   restSeconds: string;
   tempo: string;
+  effort: string;
+  duration: string;
+  distance: string;
   notes: string;
 }
 interface SessionDraft {
@@ -79,6 +91,9 @@ function draftOf(r: Routine): Draft {
         load: s(e.load),
         restSeconds: s(e.restSeconds),
         tempo: s(e.tempo),
+        effort: s(e.effort),
+        duration: s(e.duration),
+        distance: s(e.distance),
         notes: s(e.notes),
       })),
     })),
@@ -106,6 +121,9 @@ function contentOf(d: Draft, withDates: boolean): unknown {
         load: e.load,
         restSeconds: e.restSeconds,
         tempo: e.tempo,
+        effort: e.effort,
+        duration: e.duration,
+        distance: e.distance,
         notes: e.notes,
       })),
     })),
@@ -113,16 +131,23 @@ function contentOf(d: Draft, withDates: boolean): unknown {
 }
 
 
-const blankExercise = (ex: Exercise): ExerciseDraft => ({
+/**
+ * Ejercicio recién agregado. Los valores de entrada (3 × 10, 60 s) solo van en
+ * los campos que la persona usa: un campo oculto no se llena solo (D162).
+ */
+const blankExercise = (ex: Exercise, fields: readonly RoutineExerciseField[]): ExerciseDraft => ({
   key: nextKey(),
   exerciseId: ex.id,
   exerciseName: ex.name,
   blockLabel: '',
-  sets: '3',
-  reps: '10',
+  sets: fields.includes('sets') ? '3' : '',
+  reps: fields.includes('reps') ? '10' : '',
   load: '',
-  restSeconds: '60',
+  restSeconds: fields.includes('restSeconds') ? '60' : '',
   tempo: '',
+  effort: '',
+  duration: '',
+  distance: '',
   notes: '',
 });
 
@@ -169,6 +194,8 @@ export function RoutineEditor({ routine, kind, onSave, onClose }: RoutineEditorP
   const [saving, setSaving] = useState(false);
   const [target, setTarget] = useState<string | null>(null);
   const [showData, setShowData] = useState(false);
+  const editorSettings = useRoutineEditorSettings();
+  const fields = editorSettings.data?.exerciseFields ?? DEFAULT_ROUTINE_EXERCISE_FIELDS;
 
   const update = (fn: (d: Draft) => Draft) => {
     setDraft(fn);
@@ -187,7 +214,7 @@ export function RoutineEditor({ routine, kind, onSave, onClose }: RoutineEditorP
       sessions: d.sessions.map((x) => {
         if (x.key !== sessionKey || x.exercises.length >= MAX_EXERCISES) return x;
         const exercises = [...x.exercises];
-        exercises.splice(index ?? exercises.length, 0, blankExercise(ex));
+        exercises.splice(index ?? exercises.length, 0, blankExercise(ex, fields));
         return { ...x, exercises };
       }),
     }));
@@ -355,6 +382,8 @@ export function RoutineEditor({ routine, kind, onSave, onClose }: RoutineEditorP
         </div>
       </Card>
 
+      <ExerciseFieldsPanel />
+
       <Board
         columns={draft.sessions.map((x) => x.key)}
         boxes={draft.sessions.map((x) => ({ id: x.key, items: x.exercises.map((e) => e.key) }))}
@@ -377,6 +406,7 @@ export function RoutineEditor({ routine, kind, onSave, onClose }: RoutineEditorP
                 key={x.key}
                 session={x}
                 index={si}
+                fields={fields}
                 errors={errors}
                 onChange={(fn) => setSession(x.key, fn)}
                 onRemove={async () => {
@@ -414,13 +444,21 @@ export function RoutineEditor({ routine, kind, onSave, onClose }: RoutineEditorP
   );
 }
 
+/** Resumen de la tarjeta con todo lo que tiene valor, también lo de campos ocultos. */
 function summaryOf(e: ExerciseDraft): string {
-  const parts: string[] = [];
-  if (e.sets || e.reps) parts.push(`${e.sets || '?'} × ${e.reps || '?'}`);
-  if (e.load) parts.push(e.load);
-  if (e.restSeconds) parts.push(`${e.restSeconds} s desc.`);
-  if (e.tempo) parts.push(`tempo ${e.tempo}`);
-  return parts.join(' · ') || 'Sin series';
+  const num = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
+  return (
+    prescription({
+      sets: num(e.sets),
+      reps: e.reps.trim() || null,
+      load: e.load.trim() || null,
+      restSeconds: num(e.restSeconds),
+      tempo: e.tempo.trim() || null,
+      effort: e.effort.trim() || null,
+      duration: e.duration.trim() || null,
+      distance: e.distance.trim() || null,
+    }) || 'Sin indicaciones todavía'
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -430,12 +468,14 @@ function summaryOf(e: ExerciseDraft): string {
 function SessionColumn({
   session: x,
   index: si,
+  fields,
   errors,
   onChange,
   onRemove,
 }: {
   session: SessionDraft;
   index: number;
+  fields: readonly RoutineExerciseField[];
   errors: Record<string, string>;
   onChange: (fn: (x: SessionDraft) => SessionDraft) => void;
   onRemove: () => void;
@@ -517,6 +557,7 @@ function SessionColumn({
                 {(h) => (
                   <ExerciseCard
                     exercise={e}
+                    fields={fields}
                     prefix={`${base}.exercises.${ei}`}
                     edge={tone.edge}
                     handle={h}
@@ -579,8 +620,27 @@ function MiniField({
   );
 }
 
+/** Cómo se escribe cada campo en la tarjeta. */
+const FIELD_INPUT: Record<RoutineExerciseField, { placeholder?: string; numeric?: boolean }> = {
+  sets: { numeric: true },
+  reps: { placeholder: '10-12' },
+  restSeconds: { numeric: true },
+  blockLabel: { placeholder: 'A1' },
+  load: { placeholder: '20 kg' },
+  tempo: { placeholder: '3-1-1' },
+  effort: { placeholder: 'RPE 8' },
+  duration: { placeholder: '20 min' },
+  distance: { placeholder: '5 km' },
+  notes: {},
+};
+const FIELD_SHORT = Object.fromEntries(ROUTINE_EXERCISE_FIELDS.map((f) => [f.key, f.short])) as Record<RoutineExerciseField, string>;
+
+/** Campos que salen siempre arriba de la tarjeta; el resto va en «Más detalles». */
+const TOP_FIELDS = 3;
+
 function ExerciseCard({
   exercise: e,
+  fields,
   prefix,
   edge,
   handle,
@@ -589,6 +649,7 @@ function ExerciseCard({
   onRemove,
 }: {
   exercise: ExerciseDraft;
+  fields: readonly RoutineExerciseField[];
   prefix: string;
   edge: string;
   handle: HandleProps;
@@ -596,14 +657,34 @@ function ExerciseCard({
   onChange: (patch: Partial<ExerciseDraft>) => void;
   onRemove: () => void;
 }) {
-  const err = (k: keyof ExerciseDraft) => errors[`${prefix}.${k}`];
-  const hiddenError = !!(err('blockLabel') ?? err('load') ?? err('tempo') ?? err('notes'));
+  const err = (k: RoutineExerciseField | 'exerciseId') => errors[`${prefix}.${k}`];
   const [open, setOpen] = useState(false);
-  const more = open || hiddenError;
-  const anyError = hiddenError || !!(err('sets') ?? err('reps') ?? err('restSeconds') ?? err('exerciseId'));
-  const f = (k: keyof ExerciseDraft, label: string, opts: { placeholder?: string; numeric?: boolean } = {}) => (
-    <MiniField id={`${prefix}.${k}`} label={label} value={e[k]} error={err(k)} placeholder={opts.placeholder} numeric={opts.numeric} onChange={(v) => onChange({ [k]: v })} />
+
+  // Lo que la persona usa, en el orden de la tarjeta. Un campo oculto que ya
+  // tiene datos (o un error) sigue a mano, marcado «oculto», para no perderlo.
+  const shown = ROUTINE_EXERCISE_FIELDS.map((f) => f.key).filter((k) => fields.includes(k));
+  const top = shown.filter((k) => k !== 'notes').slice(0, TOP_FIELDS);
+  const rest = shown.filter((k) => k !== 'notes' && !top.includes(k));
+  const hiddenWithData = ROUTINE_EXERCISE_FIELDS.map((f) => f.key).filter((k) => !fields.includes(k) && (e[k].trim() !== '' || !!err(k)));
+  const notesShown = shown.includes('notes');
+  const hasMore = rest.length > 0 || notesShown || hiddenWithData.length > 0;
+  const moreError = [...rest, ...hiddenWithData, ...(notesShown ? (['notes'] as const) : [])].some((k) => !!err(k));
+  const more = hasMore && (open || moreError);
+  const anyError = moreError || top.some((k) => !!err(k)) || !!err('exerciseId');
+
+  const f = (k: RoutineExerciseField) => (
+    <MiniField
+      key={k}
+      id={`${prefix}.${k}`}
+      label={FIELD_SHORT[k]}
+      value={e[k]}
+      error={err(k)}
+      placeholder={FIELD_INPUT[k].placeholder}
+      numeric={FIELD_INPUT[k].numeric}
+      onChange={(v) => onChange({ [k]: v })}
+    />
   );
+  const hiddenGrid = hiddenWithData.filter((k) => k !== 'notes');
   return (
     <article
       className={cn(
@@ -621,15 +702,17 @@ function ExerciseCard({
           </p>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">{summaryOf(e)}</p>
         </div>
-        <button
-          type="button"
-          aria-label={more ? 'Menos detalles' : 'Más detalles'}
-          aria-expanded={more}
-          onClick={() => setOpen((v) => !v)}
-          className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <ChevronDown className={cn('size-4 transition-transform duration-200', more && 'rotate-180')} aria-hidden />
-        </button>
+        {hasMore && (
+          <button
+            type="button"
+            aria-label={more ? 'Menos detalles' : 'Más detalles'}
+            aria-expanded={more}
+            onClick={() => setOpen((v) => !v)}
+            className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <ChevronDown className={cn('size-4 transition-transform duration-200', more && 'rotate-180')} aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           aria-label={`Quitar ${e.exerciseName}`}
@@ -639,22 +722,135 @@ function ExerciseCard({
           <Trash2 className="size-4" aria-hidden />
         </button>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-1.5">
-        {f('sets', 'Series', { numeric: true })}
-        {f('reps', 'Reps', { placeholder: '10-12' })}
-        {f('restSeconds', 'Desc. (s)', { numeric: true })}
-      </div>
-      <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', more ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
-        <div className="overflow-hidden">
-          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-            {f('blockLabel', 'Bloque', { placeholder: 'A1' })}
-            {f('load', 'Carga', { placeholder: '20 kg' })}
-            {f('tempo', 'Tempo', { placeholder: '3-1-1' })}
+      {top.length > 0 && <div className="mt-2 grid grid-cols-3 gap-1.5">{top.map((k) => f(k))}</div>}
+      {hasMore && (
+        <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', more ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+          <div className="overflow-hidden">
+            {rest.length > 0 && <div className="mt-1.5 grid grid-cols-3 gap-1.5">{rest.map((k) => f(k))}</div>}
+            {notesShown && <div className="mt-1.5">{f('notes')}</div>}
+            {hiddenWithData.length > 0 && (
+              <div role="group" aria-label="Campos ocultos con datos" className="mt-2.5 rounded-lg border border-dashed p-2">
+                <p className="mb-1 text-[11px] leading-tight text-muted-foreground">Ocultos, con datos que se conservan</p>
+                {hiddenGrid.length > 0 && <div className="grid grid-cols-3 gap-1.5">{hiddenGrid.map((k) => f(k))}</div>}
+                {hiddenWithData.includes('notes') && <div className={cn(hiddenGrid.length > 0 && 'mt-1.5')}>{f('notes')}</div>}
+              </div>
+            )}
           </div>
-          <div className="mt-1.5">{f('notes', 'Indicaciones')}</div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+// -----------------------------------------------------------------------------
+// Campos de los ejercicios (D162)
+// -----------------------------------------------------------------------------
+
+/**
+ * Casillas para elegir qué campos lleva cada tarjeta de ejercicio. Se guarda
+ * para la persona al tocar cada una y vale para todas sus rutinas y plantillas.
+ */
+function ExerciseFieldsPanel() {
+  const settings = useRoutineEditorSettings();
+  const save = useSaveRoutineEditorSettings();
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const fields = settings.data?.exerciseFields ?? DEFAULT_ROUTINE_EXERCISE_FIELDS;
+  const ready = !!settings.data;
+
+  const change = (next: RoutineExerciseField[]) => {
+    setSaved(false);
+    save.mutate(next, { onSuccess: () => setSaved(true) });
+  };
+  const toggle = (k: RoutineExerciseField) => change(fields.includes(k) ? fields.filter((x) => x !== k) : [...fields, k]);
+  const names = ROUTINE_EXERCISE_FIELDS.filter((f) => fields.includes(f.key)).map((f) => f.short.replace(' (s)', ''));
+  const hidden = ROUTINE_EXERCISE_FIELDS.length - names.length;
+
+  return (
+    <Card className="overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="exercise-fields"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-muted/40"
+      >
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
+            <ListChecks className="size-5" aria-hidden />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-semibold">Campos de los ejercicios</span>
+            <span className="block truncate text-sm text-muted-foreground">
+              {names.length ? names.join(' · ') : 'Ninguno: solo el nombre del ejercicio'}
+              {hidden > 0 && names.length > 0 ? ` · ${hidden} ${hidden === 1 ? 'oculto' : 'ocultos'}` : ''}
+            </span>
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="hidden text-sm font-medium text-primary sm:inline">{open ? 'Listo' : 'Configurar'}</span>
+          <ChevronDown className={cn('size-5 text-muted-foreground transition-transform duration-200', open && 'rotate-180')} aria-hidden />
+        </span>
+      </button>
+      <div id="exercise-fields" className={cn('grid transition-[grid-template-rows] duration-300 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
+        <div className="overflow-hidden">
+          <CardContent className="space-y-4 border-t pt-5">
+            <fieldset disabled={!ready} className="space-y-3">
+              <legend className="text-sm text-muted-foreground">
+                Marcá lo que usás al armar una rutina. Se guarda para vos y vale para todas tus rutinas y plantillas.
+              </legend>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                {ROUTINE_EXERCISE_FIELDS.map((f) => {
+                  const on = fields.includes(f.key);
+                  return (
+                    <label
+                      key={f.key}
+                      className={cn(
+                        'relative flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-[background-color,border-color,box-shadow] duration-200 select-none',
+                        'has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-primary/20',
+                        on ? 'border-primary bg-ink' : 'border-input bg-card hover:border-primary/50 hover:bg-secondary/40',
+                      )}
+                    >
+                      <input type="checkbox" className="peer sr-only" checked={on} onChange={() => toggle(f.key)} />
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors',
+                          on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-card',
+                        )}
+                      >
+                        {on && <Check className="animate-check size-3.5" strokeWidth={3} />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm leading-tight font-medium">{f.label}</span>
+                        <span className="block text-xs text-muted-foreground">Ej.: {f.example}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                Ocultar un campo no borra lo que ya tiene un ejercicio: queda en la tarjeta, aparte, y el cliente lo sigue viendo. El cliente solo ve
+                los campos que tienen algo escrito.
+              </p>
+              <div className="flex items-center gap-3">
+                <span role="status" className="text-xs text-muted-foreground">
+                  {save.isPending ? 'Guardando…' : saved ? 'Guardado' : ''}
+                </span>
+                {settings.data && !settings.data.isDefault && (
+                  <Button variant="ghost" size="sm" onClick={() => change([...DEFAULT_ROUTINE_EXERCISE_FIELDS])}>
+                    Volver a los de siempre
+                  </Button>
+                )}
+              </div>
+            </div>
+            {save.isError && <Alert>{save.error instanceof Error ? save.error.message : 'No se pudo guardar.'}</Alert>}
+          </CardContent>
         </div>
       </div>
-    </article>
+    </Card>
   );
 }
 

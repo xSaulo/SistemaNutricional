@@ -1115,6 +1115,9 @@ CREATE TABLE routine_exercises (
   load             text,                          -- '20 kg', 'RPE 8'
   rest_seconds     smallint,
   tempo            text,
+  effort           text,                          -- 'RPE 8', 'RIR 2' (D162)
+  duration         text,                          -- '30 s', '20 min' (D162)
+  distance         text,                          -- '400 m', '5 km' (D162)
   notes            text,
   PRIMARY KEY (organization_id, id),
   FOREIGN KEY (organization_id, session_id) REFERENCES routine_sessions(organization_id, id) ON DELETE CASCADE
@@ -1122,6 +1125,19 @@ CREATE TABLE routine_exercises (
 COMMENT ON TABLE routine_exercises IS 'Fase 2. Ejercicios de cada sesión con series, repeticiones y descanso.';
 CREATE INDEX routine_exercises_session_idx ON routine_exercises (organization_id, session_id, sort_order);
 CREATE INDEX routine_exercises_exercise_idx ON routine_exercises (exercise_id);
+
+CREATE TABLE routine_editor_settings (
+  organization_id  uuid NOT NULL,
+  id               uuid NOT NULL DEFAULT app.uuid_v7(),
+  membership_id    uuid NOT NULL,
+  exercise_fields  text[] NOT NULL,               -- campos que ve en las tarjetas del editor
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id),
+  UNIQUE (organization_id, membership_id),
+  FOREIGN KEY (organization_id, membership_id) REFERENCES memberships(organization_id, id) ON DELETE CASCADE,
+  CHECK (exercise_fields <@ ARRAY['sets','reps','restSeconds','blockLabel','load','tempo','effort','duration','distance','notes']::text[])
+);
+COMMENT ON TABLE routine_editor_settings IS 'Fase 2. Campos de los ejercicios que cada persona del equipo ve en el editor de rutinas (D162). Sin fila, los de siempre.';
 
 -- -----------------------------------------------------------------------------
 -- Registro de lo hecho

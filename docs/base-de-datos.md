@@ -140,6 +140,7 @@ Los alimentos que el cliente no consume (por gusto, religión o ética) van en `
 | `exercises`, `exercise_muscle_groups` | Biblioteca: la de la plataforma (`organization_id` NULL) y la propia de cada organización |
 | `exercise_media` | Imágenes (archivo propio) y videos de YouTube de cada ejercicio, por organización |
 | `training_routines` → `routine_sessions` → `routine_exercises` | Rutina del cliente o plantilla, con versiones; cada sesión tiene una máscara de días (0 = libre) |
+| `routine_editor_settings` | Campos de los ejercicios que cada persona del equipo ve en el editor de rutinas (D162) |
 | `workout_logs` → `workout_log_exercises` | Lo que el cliente registró: una fila por sesión y día, con las series hechas en JSON |
 
 ### Cuestionario semanal (fase 2, migración 0008)

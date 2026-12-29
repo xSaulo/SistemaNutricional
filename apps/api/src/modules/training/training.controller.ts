@@ -21,6 +21,9 @@ import {
   routineContentSchema,
   RoutineCreate,
   routineCreateSchema,
+  RoutineEditorSettings,
+  RoutineEditorSettingsInput,
+  routineEditorSettingsSchema,
   RoutineSaveAsTemplateInput,
   routineSaveAsTemplateSchema,
   RoutineSummary,
@@ -148,6 +151,19 @@ export class RoutinesController {
   @Post('training/assignments')
   assign(@CurrentActor() actor: Actor, @Body(new ZodBody(routineAssignSchema)) body: RoutineAssignInput): Promise<RoutineAssignResult> {
     return this.routines.assign(actor, body);
+  }
+
+  /** Campos de los ejercicios que ve en el editor quien consulta (D162). */
+  @RequirePermission('training.routines.read')
+  @Get('training/editor-settings')
+  editorSettings(@CurrentActor() actor: Actor): Promise<RoutineEditorSettings> {
+    return this.routines.editorSettings(actor);
+  }
+
+  @RequirePermission('training.routines.write')
+  @Put('training/editor-settings')
+  setEditorSettings(@CurrentActor() actor: Actor, @Body(new ZodBody(routineEditorSettingsSchema)) body: RoutineEditorSettingsInput): Promise<RoutineEditorSettings> {
+    return this.routines.setEditorSettings(actor, body);
   }
 
   @RequirePermission('training.routines.read')

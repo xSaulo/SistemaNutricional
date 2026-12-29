@@ -215,6 +215,9 @@ export const routineExerciseInputSchema = z.object({
   load: optionalText(40),
   restSeconds: optionalInt(0, 1800),
   tempo: optionalText(20),
+  effort: optionalText(20),
+  duration: optionalText(30),
+  distance: optionalText(30),
   notes: optionalText(500),
 });
 export type RoutineExerciseInput = z.infer<typeof routineExerciseInputSchema>;
@@ -284,6 +287,9 @@ export interface RoutineExercise {
   load: string | null;
   restSeconds: number | null;
   tempo: string | null;
+  effort: string | null;
+  duration: string | null;
+  distance: string | null;
   notes: string | null;
 }
 
@@ -300,6 +306,47 @@ export interface RoutineSession {
 export interface Routine extends RoutineSummary {
   notes: string | null;
   sessions: RoutineSession[];
+}
+
+// -----------------------------------------------------------------------------
+// Campos de los ejercicios en el editor (D162)
+// -----------------------------------------------------------------------------
+
+/**
+ * Campos de cada ejercicio de una rutina, en el orden en que salen en la
+ * tarjeta del editor. Cada persona del equipo elige cuáles ve.
+ */
+export const ROUTINE_EXERCISE_FIELDS = [
+  { key: 'sets', label: 'Series', short: 'Series', example: '4' },
+  { key: 'reps', label: 'Repeticiones', short: 'Reps', example: '10-12' },
+  { key: 'restSeconds', label: 'Descanso', short: 'Desc. (s)', example: '60 s' },
+  { key: 'blockLabel', label: 'Bloque', short: 'Bloque', example: 'A1' },
+  { key: 'load', label: 'Carga', short: 'Carga', example: '20 kg' },
+  { key: 'tempo', label: 'Tempo', short: 'Tempo', example: '3-1-1' },
+  { key: 'effort', label: 'Esfuerzo (RPE o RIR)', short: 'Esfuerzo', example: 'RPE 8' },
+  { key: 'duration', label: 'Tiempo', short: 'Tiempo', example: '20 min' },
+  { key: 'distance', label: 'Distancia', short: 'Distancia', example: '5 km' },
+  { key: 'notes', label: 'Indicaciones', short: 'Indicaciones', example: 'Codos pegados' },
+] as const;
+export type RoutineExerciseField = (typeof ROUTINE_EXERCISE_FIELDS)[number]['key'];
+export const ROUTINE_EXERCISE_FIELD_KEYS = ROUTINE_EXERCISE_FIELDS.map((f) => f.key) as [RoutineExerciseField, ...RoutineExerciseField[]];
+
+/** Lo que ve quien nunca configuró sus campos: lo de siempre, sin los tres nuevos. */
+export const DEFAULT_ROUTINE_EXERCISE_FIELDS: readonly RoutineExerciseField[] = ['sets', 'reps', 'restSeconds', 'blockLabel', 'load', 'tempo', 'notes'];
+
+export const routineEditorSettingsSchema = z.object({
+  exerciseFields: z
+    .array(z.enum(ROUTINE_EXERCISE_FIELD_KEYS, { error: 'Ese campo no existe.' }))
+    .max(ROUTINE_EXERCISE_FIELD_KEYS.length)
+    // Sin repetidos y en el orden de la tarjeta.
+    .transform((v) => ROUTINE_EXERCISE_FIELD_KEYS.filter((k) => v.includes(k))),
+});
+export type RoutineEditorSettingsInput = z.infer<typeof routineEditorSettingsSchema>;
+
+export interface RoutineEditorSettings {
+  exerciseFields: RoutineExerciseField[];
+  /** Todavía no los configuró: son los de siempre. */
+  isDefault: boolean;
 }
 
 // -----------------------------------------------------------------------------
