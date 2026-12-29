@@ -462,6 +462,30 @@ export interface WorkoutDaySession {
   log: WorkoutLog | null;
 }
 
+/** Semana del portal (D164): qué registró el cliente cada día, para la vista «Mi rutina semanal». */
+export const WORKOUT_WEEK_MAX_DAYS = 14;
+export const workoutWeekQuerySchema = z
+  .object({
+    from: z.string().refine(isRealDate, { error: 'La fecha no es válida.' }),
+    to: z.string().refine(isRealDate, { error: 'La fecha no es válida.' }),
+  })
+  .refine((v) => v.from <= v.to, { error: 'La fecha inicial va antes que la final.', path: ['from'] });
+export type WorkoutWeekQuery = z.infer<typeof workoutWeekQuerySchema>;
+
+export interface WorkoutWeekLog {
+  date: string;
+  sessionId: string;
+  sessionName: string;
+  status: WorkoutStatus;
+}
+
+export interface WorkoutWeek {
+  from: string;
+  to: string;
+  today: string;
+  logs: WorkoutWeekLog[];
+}
+
 /** Lo que ve el cliente en el portal para un día. */
 export interface WorkoutDay {
   date: string;

@@ -1,5 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import {
+  type WorkoutWeek,
+  type WorkoutWeekQuery,
+  workoutWeekQuerySchema,
   Exercise,
   ExerciseImageQuery,
   exerciseImageQuerySchema,
@@ -281,6 +284,12 @@ export class PortalTrainingController {
     private readonly workouts: WorkoutsService,
     private readonly routines: RoutinesService,
   ) {}
+
+  /** Lo registrado en la semana, para «Mi rutina semanal» (D164). */
+  @Get('week')
+  week(@CurrentActor() actor: Actor, @Query(new ZodBody(workoutWeekQuerySchema)) query: WorkoutWeekQuery): Promise<WorkoutWeek> {
+    return this.workouts.weekForClient(actor, query);
+  }
 
   /** Rutina vigente, para bajarla en PDF (D163). */
   @Get('routine')

@@ -1,4 +1,4 @@
-import type { Exercise, MuscleGroup, Page, Routine, RoutineEditorSettings, RoutineExerciseField, RoutineSummary, TrainingClientRow, TrainingClientsQuery, WorkoutDay, WorkoutLog, WorkoutLogDelete, WorkoutLogInput } from '@sn/shared';
+import type { Exercise, MuscleGroup, Page, Routine, RoutineEditorSettings, RoutineExerciseField, RoutineSummary, TrainingClientRow, TrainingClientsQuery, WorkoutDay, WorkoutLog, WorkoutWeek, WorkoutLogDelete, WorkoutLogInput } from '@sn/shared';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -15,6 +15,7 @@ export const trainingKeys = {
   clientWorkouts: (clientId: string) => ['client', clientId, 'workouts'] as const,
   portalDay: (date: string) => ['portal', 'training', date] as const,
   portalHistory: ['portal', 'training', 'history'] as const,
+  portalWeek: (from: string) => ['portal', 'training', 'week', from] as const,
   editorSettings: ['training', 'editor-settings'] as const,
 };
 
@@ -105,6 +106,16 @@ export function usePortalTraining(date: string) {
   });
 }
 
+/** Lo registrado en una semana (lunes a domingo), para «Mi rutina semanal» (D164). */
+export function usePortalTrainingWeek(from: string, to: string) {
+  return useQuery({
+    queryKey: trainingKeys.portalWeek(from),
+    queryFn: () => api<WorkoutWeek>(`/portal/training/week?from=${from}&to=${to}`),
+    enabled: !!from,
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function usePortalWorkoutHistory(enabled = true) {
   return useInfiniteQuery({
     queryKey: trainingKeys.portalHistory,
@@ -129,6 +140,7 @@ export function useWorkoutActions(key: string) {
       qc.setQueryData(trainingKeys.portalDay(key), day);
       if (key !== day.date) qc.setQueryData(trainingKeys.portalDay(day.date), day);
       qc.invalidateQueries({ queryKey: trainingKeys.portalHistory });
+      qc.invalidateQueries({ queryKey: ['portal', 'training', 'week'] });
       // El cumplimiento del día cambia con cada registro.
       qc.invalidateQueries({ queryKey: ['portal', 'adherence'] });
       qc.invalidateQueries({ queryKey: ['portal', 'checklist'] });

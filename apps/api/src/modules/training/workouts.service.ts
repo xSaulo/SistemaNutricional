@@ -1,5 +1,8 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import {
+  type WorkoutWeek,
+  type WorkoutWeekQuery,
+  WORKOUT_WEEK_MAX_DAYS,
   addDaysIso,
   CHECKLIST_BACKFILL_DAYS,
   coveringSpan,
@@ -261,6 +264,28 @@ export class WorkoutsService {
   async dayForClient(actor: Actor, date?: string): Promise<WorkoutDay> {
     const clientId = this.clientOf(actor);
     return this.assemble(actor.orgId, clientId, await this.dayRoutine(actor.orgId, clientId, date), true);
+  }
+
+  /** Semana del portal (D164): lo registrado cada día entre dos fechas (a lo sumo dos semanas). */
+  async weekForClient(actor: Actor, query: WorkoutWeekQuery): Promise<WorkoutWeek> {
+    const clientId = this.clientOf(actor);
+    if (daysBetween(query.from, query.to) + 1 > WORKOUT_WEEK_MAX_DAYS) throw invalid({ from: `Pedí como máximo ${WORKOUT_WEEK_MAX_DAYS} días.` });
+    const today = dateInZone(await this.routines.timeZone(actor.orgId));
+    // El nombre de la sesión deja reconocer lo registrado en una versión anterior de la rutina.
+    const rows = await this.db
+      .tx()
+      .select({ date: workoutLogs.performedOn, sessionId: workoutLogs.sessionId, sessionName: routineSessions.name, status: workoutLogs.status })
+      .from(workoutLogs)
+      .innerJoin(routineSessions, and(eq(routineSessions.organizationId, workoutLogs.organizationId), eq(routineSessions.id, workoutLogs.sessionId)))
+      .where(
+        and(
+          eq(workoutLogs.organizationId, actor.orgId),
+          eq(workoutLogs.clientId, clientId),
+          sql`${workoutLogs.performedOn} BETWEEN ${query.from}::date AND ${query.to}::date`,
+        ),
+      )
+      .orderBy(asc(workoutLogs.performedOn));
+    return { from: query.from, to: query.to, today, logs: rows };
   }
 
   async dayForMember(actor: Actor, clientId: string, date?: string): Promise<WorkoutDay> {
