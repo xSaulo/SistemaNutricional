@@ -27,6 +27,8 @@ export async function provisionOrganization(
     name: string;
     owner: PersonInput;
     nutritionist?: PersonInput;
+    /** Entrenador; si hay cliente, queda en su equipo de atención como apoyo. */
+    trainer?: PersonInput;
     client?: PersonInput;
     /** El profesional atiende al cliente (queda en su equipo de atención). */
     nutritionistAttendsClient?: boolean;
@@ -96,6 +98,17 @@ export async function provisionOrganization(
           .insert(clientCareTeam)
           .values({ organizationId: orgId, clientId, membershipId: membership.membershipId, role: 'primary', specialtyCode: 'nutrition' })
           .onConflictDoNothing();
+      }
+    }
+    if (input.trainer) {
+      const trainerId = await ensureUser(input.trainer);
+      let membershipId = (await iam.findActiveMembership(trainerId, orgId))?.membershipId;
+      if (!membershipId) {
+        await iam.addMember({ orgId, userId: trainerId, roleKey: 'trainer', status: 'active', specialtyCode: 'training' });
+        membershipId = (await iam.findActiveMembership(trainerId, orgId))?.membershipId;
+      }
+      if (clientId && membershipId) {
+        await tx.insert(clientCareTeam).values({ organizationId: orgId, clientId, membershipId, role: 'support', specialtyCode: 'training' }).onConflictDoNothing();
       }
     }
     return { orgId, ownerId, nutritionistId, clientUserId, clientId };

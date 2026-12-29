@@ -6,6 +6,7 @@ export const DEMO_PASSWORD = 'Demo12345!';
 export const DEMO = {
   owner: 'duena@demo.test',
   nutritionist: 'nutri@demo.test',
+  trainer: 'entrenador@demo.test',
   client: 'cliente@demo.test',
 } as const;
 

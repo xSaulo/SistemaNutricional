@@ -290,8 +290,13 @@ export class ClientsService {
   // Lista
   // ---------------------------------------------------------------------------
 
-  async list(actor: Actor, query: ClientListQuery): Promise<Page<ClientSummary>> {
-    const conditions: (SQL | undefined)[] = [eq(clients.organizationId, actor.orgId), this.scope(actor)];
+  /**
+   * `extra` agrega la condición de otro módulo (recibe la columna del id del
+   * cliente) y puede dejar solo a quienes siguen en atención.
+   */
+  async list(actor: Actor, query: ClientListQuery, extra: { where?: (clientId: AnyColumn) => SQL | undefined; inCareOnly?: boolean } = {}): Promise<Page<ClientSummary>> {
+    const conditions: (SQL | undefined)[] = [eq(clients.organizationId, actor.orgId), this.scope(actor), extra.where?.(clients.id)];
+    if (extra.inCareOnly) conditions.push(ne(clients.status, 'discharged'));
     if (query.status === 'current') conditions.push(inArray(clients.status, ['prospect', 'active', 'paused', 'discharged']));
     else if (query.status !== 'all') conditions.push(eq(clients.status, query.status as ClientStatus));
     if (query.mine && actor.membershipId) conditions.push(eq(clients.primaryMembershipId, actor.membershipId));

@@ -1,9 +1,11 @@
-import { CONSENT_KINDS, type ConsentKind, dateInZone } from '@sn/shared';
-import { ArrowRight, ArrowUpRight, CalendarDays, Check, ClipboardCheck, type LucideIcon, MessageCircle, UserPlus, Users } from 'lucide-react';
+import { CONSENT_KINDS, type ConsentKind, dateInZone, type TrainingClientRow } from '@sn/shared';
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, ClipboardCheck, Dumbbell, type LucideIcon, MessageCircle, UserPlus, Users } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
+import { Alert } from '@/components/ui/alert';
 import { Initials } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatTime } from '@/features/appointments/format';
 import { useAgenda, useAgendaOptions, useAppointmentRequests, useServices } from '@/features/appointments/queries';
@@ -16,6 +18,8 @@ import { useDataRequestCount } from '@/features/privacy/queries';
 import { useQuestionnaireReviews } from '@/features/questionnaires/queries';
 import { useConsentDocuments } from '@/features/records/queries';
 import { useNewLeadCount, useSiteSettings } from '@/features/site/queries';
+import { AssignSheet } from '@/features/training/assign-sheet';
+import { useTrainingClients } from '@/features/training/queries';
 import { Loading } from '@/components/loading';
 
 interface Pending {
@@ -39,6 +43,9 @@ export function DashboardPage() {
   const session = useCurrentSession();
   const can = useCan();
   const pending = usePending(can);
+  // Quien arma rutinas y no planes alimenticios: el inicio gira alrededor de asignar entrenamiento (D158).
+  const trains = can('clients.read') && can('training.routines.write') && !can('nutrition.plans.write');
+  const [assigning, setAssigning] = useState<TrainingClientRow[] | null>(null);
   const steps = useSetupSteps(can);
   const open = steps.filter((s) => !s.done);
   const today = new Intl.DateTimeFormat('es-CR', {
@@ -71,6 +78,12 @@ export function DashboardPage() {
                 Nuevo cliente
               </Link>
             )}
+            {trains && (
+              <Button onClick={() => setAssigning([])}>
+                <Dumbbell aria-hidden className="size-4" />
+                Asignar entrenamiento
+              </Button>
+            )}
             {can('appointments.manage') && (
               <Link
                 to="/app/agenda"
@@ -86,7 +99,8 @@ export function DashboardPage() {
 
       <ClientStats />
 
-      <div className="stagger grid items-start gap-6 lg:grid-cols-2">
+      <div className="stagger grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        {trains && <WithoutRoutine onAssign={(row) => setAssigning([row])} />}
         <TodayAgenda />
         {pending.items.length > 0 && (
           <Card>
@@ -168,7 +182,54 @@ export function DashboardPage() {
           </Card>
         )}
       </div>
+      {assigning && <AssignSheet clients={assigning} onClose={() => setAssigning(null)} />}
     </div>
+  );
+}
+
+/** Inicio del entrenador (D158): a quién le falta rutina, para asignársela de una vez. */
+function WithoutRoutine({ onAssign }: { onAssign: (row: TrainingClientRow) => void }) {
+  const list = useTrainingClients({ routine: 'without' });
+  const first = list.data?.pages[0];
+  const rows = first?.items.slice(0, 5) ?? [];
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-3">
+          <CardTitle>Sin rutina</CardTitle>
+          <Link to="/app/entrenamientos" className="text-sm font-semibold text-primary hover:underline">
+            Ver todos
+          </Link>
+        </div>
+        <CardDescription>Clientes que atendés y todavía no tienen entrenamiento.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {list.error ? (
+          <Alert>{list.error.message}</Alert>
+        ) : list.isPending ? (
+          <Loading />
+        ) : rows.length === 0 ? (
+          <div className="rounded-xl bg-muted/70 px-4 py-6 text-center text-sm text-muted-foreground">Nadie está esperando rutina.</div>
+        ) : (
+          <ul className="divide-y">
+            {rows.map((r) => {
+              const name = `${r.client.firstName} ${r.client.lastName}`;
+              return (
+                <li key={r.client.id} className="flex items-center gap-3 py-3">
+                  <Initials name={name} className="size-10 text-sm" />
+                  <Link to={`/app/clientes/${r.client.id}?seccion=entrenamiento`} className="min-w-0 flex-1 truncate font-semibold hover:text-primary">
+                    {name}
+                  </Link>
+                  <Button size="sm" variant="outline" aria-label={`Asignar rutina a ${name}`} onClick={() => onAssign(r)}>
+                    Asignar
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
