@@ -69,6 +69,12 @@ describe('Consulta desde la cita (D157)', () => {
     expect(links.body).toEqual([{ appointmentId: inProgress, consultationId: res.body.id, clientId, closedAt: null }]);
   });
 
+  it('con la cita de hoy atendida, la siguiente cuenta como «Próxima cita» en el arranque', async () => {
+    const res = await nutri.get(`/clients/${clientId}/onboarding`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.steps.find((s: { key: string }) => s.key === 'appointment')).toMatchObject({ state: 'done' });
+  });
+
   it('solo quien maneja esa agenda la inicia', async () => {
     const res = await trainer.post(`/clients/${clientId}/consultations`, { occurredAt: minutesFromNow(0), appointmentId: later });
     expect([403, 404]).toContain(res.status);

@@ -1,5 +1,6 @@
 import { type ClientOnboarding, ONBOARDING_STEPS, type OnboardingState, type OnboardingStep } from '@sn/shared';
-import { ArrowRight, Check, ChevronDown, Flag, PartyPopper } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Flag, PartyPopper, Stethoscope } from 'lucide-react';
+import type { VisitCard } from '@/features/appointments/current-appointment';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -25,7 +26,18 @@ const COLUMNS: OnboardingState[] = ['todo', 'doing', 'done'];
  * marcha, como un tablero de tres columnas (por hacer, en curso, listo), con el
  * paso que sigue destacado y un botón que lleva a cada uno.
  */
-export function OnboardingGuide({ onboarding, firstName, actions }: { onboarding: ClientOnboarding; firstName: string; actions: GuideActions }) {
+export function OnboardingGuide({
+  onboarding,
+  firstName,
+  actions,
+  visit,
+}: {
+  onboarding: ClientOnboarding;
+  firstName: string;
+  actions: GuideActions;
+  /** La consulta de hoy (D161): por hacer con su cita, en curso o lista. */
+  visit?: VisitCard | null;
+}) {
   const { steps, done, total, next, complete } = onboarding;
   // En el celular los pasos empiezan plegados: arriba ya está el que sigue, con su botón.
   const [open, setOpen] = useState(() => !complete && (typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches));
@@ -79,20 +91,26 @@ export function OnboardingGuide({ onboarding, firstName, actions }: { onboarding
           {COLUMNS.map((state) => {
             const items = steps.filter((s) => s.state === state);
             const look = STATE_LOOK[state];
+            const here = visit?.state === state ? visit : null;
             return (
               <section key={state} aria-label={look.label} className={cn('flex flex-col rounded-2xl border bg-muted/60 p-2', state === 'doing' && 'order-first md:order-none')}>
                 <header className="flex items-center gap-2 px-2 pb-2 pt-1">
                   <look.icon aria-hidden className={cn('size-4', look.head)} />
                   <h3 className={cn('text-sm font-semibold', look.head)}>{look.label}</h3>
-                  <span className="ml-auto rounded-full bg-card px-2 py-0.5 text-xs font-semibold text-muted-foreground ring-1 ring-border">{items.length}</span>
+                  <span className="ml-auto rounded-full bg-card px-2 py-0.5 text-xs font-semibold text-muted-foreground ring-1 ring-border">{items.length + (here ? 1 : 0)}</span>
                 </header>
                 <ul className="stagger flex flex-1 flex-col gap-2">
+                  {here && (
+                    <li>
+                      <VisitCardView visit={here} />
+                    </li>
+                  )}
                   {items.map((s) => (
                     <li key={s.key}>
                       <StepCard step={s} number={s.optional ? null : required.indexOf(s) + 1} isNext={s.key === next} actions={actions} />
                     </li>
                   ))}
-                  {items.length === 0 && (
+                  {items.length === 0 && !here && (
                     <li className="flex min-h-20 items-center justify-center rounded-xl border border-dashed border-input px-3 text-center text-xs text-muted-foreground">
                       {state === 'done' ? 'Lo que termines aparece aquí.' : state === 'doing' ? 'Nada a medio camino.' : 'No queda nada por hacer.'}
                     </li>
@@ -126,6 +144,56 @@ function FinishCard({ finish }: { finish: NonNullable<GuideActions['finish']> })
         {finish.pending ? 'Finalizando…' : 'Finalizar consulta'}
       </Button>
     </div>
+  );
+}
+
+/** La consulta de hoy en el tablero (D161): su cita, la consulta en curso o la ya finalizada. */
+function VisitCardView({ visit }: { visit: VisitCard }) {
+  const done = visit.state === 'done';
+  return (
+    <article
+      aria-label={visit.title}
+      className={cn(
+        'rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-shadow hover:shadow-md',
+        !done && 'border-primary/40 ring-2 ring-primary/20',
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span className={cn('relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary', done && 'opacity-80')}>
+          <Stethoscope aria-hidden className="size-5" />
+          {done && (
+            <span className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-card">
+              <Check aria-hidden className="size-3" strokeWidth={3} />
+            </span>
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">{done ? 'Hoy' : visit.state === 'doing' ? 'Ahora' : 'Hoy'}</span>
+          <p className={cn('font-semibold leading-tight', done && 'text-muted-foreground')}>{visit.title}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{visit.note}</p>
+        </div>
+      </div>
+      {visit.primary &&
+        (done ? (
+          <button type="button" onClick={visit.primary.run} className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+            {visit.primary.label}
+            <ArrowRight aria-hidden className="size-3" />
+          </button>
+        ) : (
+          <div className="mt-2.5 grid gap-2">
+            <Button size="sm" className="w-full" onClick={visit.primary.run}>
+              {visit.state === 'todo' && <Stethoscope aria-hidden className="size-4" />}
+              {visit.primary.label}
+            </Button>
+            {visit.secondary && (
+              <Button size="sm" variant="outline" className="w-full" disabled={visit.secondary.pending} onClick={visit.secondary.run}>
+                <Flag aria-hidden className="size-4" />
+                {visit.secondary.pending ? 'Finalizando…' : visit.secondary.label}
+              </Button>
+            )}
+          </div>
+        ))}
+    </article>
   );
 }
 

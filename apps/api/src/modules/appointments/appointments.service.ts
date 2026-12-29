@@ -936,7 +936,8 @@ export class AppointmentsService {
           eq(appointments.organizationId, orgId),
           inArray(appointments.clientId, [...clientIds]),
           inArray(appointments.status, ['requested', 'confirmed']),
-          gte(appointments.startsAt, now),
+          // La que está en curso todavía cuenta, como en «Próximas» (D157).
+          gte(appointments.endsAt, now),
         ),
       )
       .orderBy(appointments.clientId, asc(appointments.startsAt));

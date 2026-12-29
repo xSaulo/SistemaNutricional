@@ -19,6 +19,7 @@ import { clientKey, memberName, useActiveMembers, useClient, useClientCustomFiel
 import { ConditionsSection, FoodAlerts, MedicationsSection } from '@/features/records/conditions-section';
 import { ConsentsSection, RecordAlerts } from '@/features/records/consents-section';
 import { ConsultationsSection } from '@/features/records/consultations-section';
+import { CurrentAppointmentBar, useCurrentAppointment, useVisitCard } from '@/features/appointments/current-appointment';
 import { OpenConsultationBar, confirmFinishConsultation, useFinishConsultation, useOpenConsultation } from '@/features/records/consultation-live';
 import { DocumentsSection } from '@/features/records/documents-section';
 import { IntakeSection } from '@/features/records/intake-section';
@@ -77,6 +78,19 @@ export function ClientDetailPage() {
   // Consulta en curso (D157): aviso con «Finalizar consulta» en toda la ficha.
   const openConsultation = useOpenConsultation(id, !!client.data && can('records.read'));
   const finish = useFinishConsultation(id);
+  // Cita vigente (D161): la que pidió o le agendaron, con «Iniciar consulta» arriba y en el tablero.
+  const current = useCurrentAppointment(id, !!client.data && can('appointments.manage') && !['archived', 'discharged'].includes(client.data.status));
+  const visit = useVisitCard({
+    clientId: id,
+    current,
+    open: openConsultation,
+    canConsult: can('records.write') && !!client.data && client.data.status !== 'archived',
+    onOpenConsultation: (consulta) => setParams({ seccion: 'consultas', consulta }, { replace: true }),
+    onFinish: async (c) => {
+      if (await confirmFinishConsultation()) finish.mutate(c.id);
+    },
+    finishing: finish.isPending,
+  });
   // Seguimiento del día (D160): el botón del encabezado dice cuántos movimientos lleva hoy.
   const canFollowDay = (['adherence.read', 'training.routines.read', 'photos.read', 'questionnaires.read', 'messages.manage'] as const).some((p) => can(p));
   const today = useClientDayActivity(id, '', !!client.data && canFollowDay);
@@ -226,6 +240,9 @@ export function ClientDetailPage() {
       {notice && <Alert tone="info">{notice}</Alert>}
       {(archive.error ?? invite.error) && <Alert>{(archive.error ?? invite.error)?.message}</Alert>}
 
+      {current && !openConsultation && (
+        <CurrentAppointmentBar current={current} canConsult={recordsEditable} onSeeAll={() => goTo('citas')} />
+      )}
       {openConsultation && !(tab === 'resumen' && guide?.complete) && (
         <OpenConsultationBar
           clientId={id}
@@ -240,6 +257,7 @@ export function ClientDetailPage() {
         <OnboardingGuide
           onboarding={guide}
           firstName={c.firstName}
+          visit={visit}
           actions={{
             goTo,
             invite: can('clients.write') && !archived ? { run: () => invite.mutate(), pending: invite.isPending } : undefined,
