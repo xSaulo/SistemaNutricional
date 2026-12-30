@@ -356,6 +356,45 @@ describe('Entrenamiento', () => {
     });
   });
 
+  describe('el entrenador crea sus rutinas y plantillas (D174)', () => {
+    it('crea la rutina de su cliente en blanco o copiando la vigente, y no la de un cliente ajeno', async () => {
+      const mine = await owner.post('/clients', { firstName: 'Eva', lastName: 'Crea' });
+      const ajeno = await owner.post('/clients', { firstName: 'Fito', lastName: 'Crea' });
+      expect((await owner.post(`/clients/${mine.body.id}/care-team`, { membershipId: team[0] })).status).toBeLessThan(300);
+      const me = (await trainer.get('/auth/me')).body.user.id as string;
+
+      const blank = await trainer.post(`/clients/${mine.body.id}/routines`, { name: null, fromId: null });
+      expect(blank.status, JSON.stringify(blank.body)).toBe(201);
+      expect(blank.body).toMatchObject({ name: 'Rutina de entrenamiento', status: 'draft', createdBy: me, sessions: [] });
+      const saved = await trainer.put(`/clients/${mine.body.id}/routines/${blank.body.id}`, {
+        name: 'Fuerza 3 días',
+        sessions: [{ name: 'Torso', exercises: [{ exerciseId: squat.id, sets: 3, reps: '12' }] }],
+      });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect((await trainer.post(`/clients/${mine.body.id}/routines/${blank.body.id}/publish`)).status).toBe(201);
+      const row = (await trainer.get('/training/clients?q=crea')).body.items.find((r: { client: { id: string } }) => r.client.id === mine.body.id);
+      expect(row.active).toMatchObject({ id: blank.body.id, name: 'Fuerza 3 días' });
+
+      const copy = await trainer.post(`/clients/${mine.body.id}/routines`, { name: 'Fuerza 4 días', fromId: blank.body.id });
+      expect(copy.body).toMatchObject({ name: 'Fuerza 4 días', status: 'draft', version: 2 });
+      expect(copy.body.sessions[0].exercises[0]).toMatchObject({ exerciseId: squat.id, reps: '12' });
+      expect((await trainer.post(`/clients/${ajeno.body.id}/routines`, { name: 'No' })).status).toBe(404);
+    });
+
+    it('las plantillas dicen quién las creó y el entrenador archiva y restaura las suyas', async () => {
+      const me = (await trainer.get('/auth/me')).body.user.id as string;
+      const tpl = await trainer.post('/routine-templates', { name: 'Base del entrenador' });
+      const ownerTpl = await owner.post('/routine-templates', { name: 'Base de la dueña' });
+      const list = (await trainer.get('/routine-templates')).body as Array<{ id: string; createdBy: string | null }>;
+      expect(list.find((t) => t.id === tpl.body.id)?.createdBy).toBe(me);
+      expect(list.find((t) => t.id === ownerTpl.body.id)?.createdBy).not.toBe(me);
+      expect((await trainer.post(`/routine-templates/${tpl.body.id}/archive`)).body.status).toBe('archived');
+      expect((await trainer.get('/routine-templates?archived=true')).body.map((t: { id: string }) => t.id)).toContain(tpl.body.id);
+      expect((await trainer.post(`/routine-templates/${tpl.body.id}/restore`)).body.status).toBe('draft');
+      expect((await nutri.post('/routine-templates', { name: 'No puede' })).status).toBe(403);
+    });
+  });
+
   describe('portal del cliente', () => {
     let day: WorkoutDay;
     const legs = () => day.sessions.find((s) => s.session.name === 'Día A · Pierna')!;

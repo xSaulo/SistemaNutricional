@@ -1,6 +1,6 @@
 import { type Routine, type RoutineContent, type RoutineSummary, ROUTINE_STATUS_LABELS, WORKOUT_STATUS_LABELS, type WorkoutLog } from '@sn/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,13 +24,32 @@ function period(p: Pick<RoutineSummary, 'validFrom' | 'validTo'>): string {
   return '';
 }
 
-/** Entrenamiento del cliente: la rutina vigente, los borradores, el historial y lo que registró. */
-export function RoutinesSection({ clientId, editable }: { clientId: string; editable: boolean }) {
+/**
+ * Entrenamiento del cliente: la rutina vigente, los borradores, el historial y lo que registró.
+ * Con `editId` abre directo el editor de ese borrador (D174: viene de «Nueva rutina» en Entrenamientos).
+ */
+export function RoutinesSection({
+  clientId,
+  editable,
+  editId = null,
+  onEditDone,
+}: {
+  clientId: string;
+  editable: boolean;
+  editId?: string | null;
+  onEditDone?: () => void;
+}) {
   const can = useCan();
   const qc = useQueryClient();
   const routines = useRoutines(clientId);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(editId);
+  const [editing, setEditing] = useState<string | null>(editable ? editId : null);
+  useEffect(() => {
+    if (!editId) return;
+    setSelected(editId);
+    if (editable) setEditing(editId);
+    requestAnimationFrame(() => document.getElementById('secciones-cliente')?.scrollIntoView({ block: 'start' }));
+  }, [editId, editable]);
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -72,7 +91,7 @@ export function RoutinesSection({ clientId, editable }: { clientId: string; edit
   });
   const error = create.error ?? action.error ?? toTemplate.error;
 
-  if (editing && shown.data && shown.data.id === editing) {
+  if (editing && shown.data && shown.data.id === editing && shown.data.status === 'draft') {
     return (
       <RoutineEditor
         key={editing}
@@ -83,7 +102,10 @@ export function RoutinesSection({ clientId, editable }: { clientId: string; edit
           await refresh(r);
           return r;
         }}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+          onEditDone?.();
+        }}
       />
     );
   }
