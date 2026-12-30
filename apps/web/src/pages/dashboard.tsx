@@ -1,5 +1,5 @@
 import { type CappedCount, CONSENT_KINDS, type ConsentKind, dateInZone, type TrainingClientRow } from '@sn/shared';
-import { ArrowRight, ArrowUpRight, CalendarDays, Check, ClipboardCheck, Dumbbell, type LucideIcon, MessageCircle, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, ClipboardCheck, Dumbbell, type LucideIcon, MessageCircle, PencilRuler, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/alert';
@@ -18,6 +18,7 @@ import { useDataRequestCount } from '@/features/privacy/queries';
 import { useConsentDocuments } from '@/features/records/queries';
 import { useNewLeadCount, useSiteSettings } from '@/features/site/queries';
 import { AssignSheet } from '@/features/training/assign-sheet';
+import { NewRoutineSheet } from '@/features/training/new-routine-sheet';
 import { useTrainingClients } from '@/features/training/queries';
 import { Loading } from '@/components/loading';
 import { EmptyState } from '@/components/empty-state';
@@ -47,6 +48,7 @@ export function DashboardPage() {
   // Quien arma rutinas y no planes alimenticios: el inicio gira alrededor de asignar entrenamiento (D158).
   const trains = can('clients.read') && can('training.routines.write') && !can('nutrition.plans.write');
   const [assigning, setAssigning] = useState<TrainingClientRow[] | null>(null);
+  const [creating, setCreating] = useState(false);
   const steps = useSetupSteps(can);
   const open = steps.filter((s) => !s.done);
   const today = new Intl.DateTimeFormat('es-CR', {
@@ -80,10 +82,16 @@ export function DashboardPage() {
               </Link>
             )}
             {trains && (
-              <Button onClick={() => setAssigning([])}>
-                <Dumbbell aria-hidden className="size-4" />
-                Asignar entrenamiento
-              </Button>
+              <>
+                <Button onClick={() => setAssigning([])}>
+                  <Dumbbell aria-hidden className="size-4" />
+                  Asignar entrenamiento
+                </Button>
+                <Button variant="outline" onClick={() => setCreating(true)}>
+                  <PencilRuler aria-hidden className="size-4" />
+                  Nueva rutina
+                </Button>
+              </>
             )}
             {can('appointments.manage') && (
               <Link
@@ -189,6 +197,7 @@ export function DashboardPage() {
         </div>
       </div>
       {assigning && <AssignSheet clients={assigning} onClose={() => setAssigning(null)} />}
+      {creating && <NewRoutineSheet onClose={() => setCreating(false)} />}
     </div>
   );
 }
