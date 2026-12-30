@@ -110,6 +110,9 @@ export class ChecklistService implements OnModuleInit {
   }
 
   async recomputeDay(orgId: string, clientId: string, date: string): Promise<void> {
+    // El mismo candado del día que las marcas: si no, un entrenamiento y un vaso de agua
+    // al mismo tiempo dejan daily_adherence con lo de solo uno de los dos.
+    await this.lockDay(clientId, date);
     await this.afterWrite(orgId, clientId, await this.dayPlan(orgId, clientId, date));
   }
 
@@ -290,6 +293,7 @@ export class ChecklistService implements OnModuleInit {
 
   async addWater(actor: Actor, input: WaterInput): Promise<ChecklistDay> {
     const clientId = this.clientOf(actor);
+    await this.lockDay(clientId, input.date);
     const dayPlan = await this.editableDay(actor.orgId, clientId, input.date, { requirePlan: false });
     await this.db
       .tx()
@@ -309,6 +313,7 @@ export class ChecklistService implements OnModuleInit {
 
   async removeWater(actor: Actor, date: string, id: string): Promise<ChecklistDay> {
     const clientId = this.clientOf(actor);
+    await this.lockDay(clientId, date);
     const dayPlan = await this.editableDay(actor.orgId, clientId, date, { requirePlan: false });
     const deleted = await this.db
       .tx()

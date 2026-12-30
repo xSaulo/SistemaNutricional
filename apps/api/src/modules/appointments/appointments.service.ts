@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
   addDaysIso,
   Agenda,
@@ -37,6 +37,7 @@ import {
 import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
+import { safeErrorSummary } from '../../common/http/db-errors';
 import { DatabaseService } from '../../database/database.service';
 import { ExportRow, forExport } from '../../database/export-rows';
 import { appointments, membershipAvailability, membershipBookingSettings, services } from '../../database/schema';
@@ -100,6 +101,8 @@ function decodeCursor(cursor: string): [string, string] | null {
  */
 @Injectable()
 export class AppointmentsService {
+  private readonly logger = new Logger('Citas');
+
   constructor(
     private readonly db: DatabaseService,
     private readonly clients: ClientsService,
@@ -755,6 +758,11 @@ export class AppointmentsService {
     const target = (await this.clients.portalTargets(actor.orgId, [clientId])).get(clientId);
     if (!target || !CLIENT_CAN_BOOK.has(target.status)) throw conflict('Tu cuenta no está activa para pedir citas. Escribile a tu profesional.');
     await this.portalProfessional(actor.orgId, clientId, input.membershipId);
+    // Candados hasta el final de la transacción (siempre en este orden): dos pedidos
+    // seguidos del mismo cliente no pasan el tope y dos clientes no toman el mismo espacio.
+    const requestedDay = dateInZone(await this.timeZone(actor.orgId), new Date(input.startsAt));
+    await this.db.tx().execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`appointment-request:${clientId}`}))`);
+    await this.db.tx().execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`appointment-day:${input.membershipId}:${requestedDay}`}))`);
     if ((await this.openCount(actor.orgId, clientId)) >= APPOINTMENT_RULES.maxOpenPerClient) {
       throw conflict(`Ya tenés ${APPOINTMENT_RULES.maxOpenPerClient} citas pendientes. Esperá a que pase una o cancelá alguna para pedir otra.`);
     }
@@ -891,17 +899,24 @@ export class AppointmentsService {
             const target = targets.get(r.clientId);
             if (orgOk && r.startsAt.getTime() > now.getTime() && target?.userId && CLIENT_CAN_BOOK.has(target.status)) {
               const where = r.mode === 'online' ? ' en línea' : r.location ? ` en ${r.location}` : '';
-              const ok = await this.notifications.notify({
-                orgId,
-                userId: target.userId,
-                clientId: r.clientId,
-                category: 'appointments',
-                title: 'Tu cita es pronto',
-                body: sentence(`Con ${members.get(r.membershipId) ?? 'tu profesional'} el ${formatAppointmentWhen(r.startsAt, tz)}${where}`),
-                url: '/portal/citas',
-                dedupeKey: `appointment:${r.id}:${r.startsAt.toISOString()}`,
-              });
-              if (ok) done++;
+              // En su savepoint: una cita que falla queda marcada igual y no traba el lote.
+              try {
+                const ok = await this.db.savepoint(() =>
+                  this.notifications.notify({
+                    orgId,
+                    userId: target.userId!,
+                    clientId: r.clientId,
+                    category: 'appointments',
+                    title: 'Tu cita es pronto',
+                    body: sentence(`Con ${members.get(r.membershipId) ?? 'tu profesional'} el ${formatAppointmentWhen(r.startsAt, tz)}${where}`),
+                    url: '/portal/citas',
+                    dedupeKey: `appointment:${r.id}:${r.startsAt.toISOString()}`,
+                  }),
+                );
+                if (ok) done++;
+              } catch (err) {
+                this.logger.error(`No se pudo recordar una cita: ${safeErrorSummary(err)}`);
+              }
             }
             await tx
               .update(appointments)

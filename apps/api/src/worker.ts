@@ -13,6 +13,7 @@ import { PrivacyService } from './modules/privacy/privacy.service';
 import { QuestionnairesService } from './modules/questionnaires/questionnaires.service';
 import { RemindersService } from './modules/reminders/reminders.service';
 import { SiteService } from './modules/site/site.service';
+import { safeErrorSummary } from './common/http/db-errors';
 
 /** Cada minuto: cuestionarios, recordatorios, citas y exportaciones de datos, y luego el envío de avisos. */
 const MINUTE_QUEUE = 'cada-minuto';
@@ -44,7 +45,7 @@ async function main(): Promise<void> {
 
   const pool = new Pool({ connectionString: env.DATABASE_URL, max: env.JOBS_POOL_MAX, options: '-c role=sn_system' });
   const boss = new PgBoss({ db: { executeSql: (text: string, values?: unknown[]) => pool.query(text, values) }, schema: 'pgboss', createSchema: false });
-  boss.on('error', (err: Error) => logger.error(`Cola: ${err.message}`));
+  boss.on('error', (err: Error) => logger.error(`Cola: ${safeErrorSummary(err)}`));
   await boss.start();
 
   // Una sola corrida a la vez por cola: si una vuelta tarda más de un minuto, la siguiente espera.
@@ -73,7 +74,7 @@ async function main(): Promise<void> {
         if (n) logger.log(`${name}: ${n}`);
       } catch (err) {
         // Un paso que falla no detiene los demás; la próxima vuelta lo reintenta.
-        logger.error(`${name}: ${(err as Error).message}`);
+        logger.error(`${name}: ${safeErrorSummary(err)}`);
       }
     }
   });

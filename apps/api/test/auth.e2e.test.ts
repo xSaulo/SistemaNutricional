@@ -152,6 +152,11 @@ describe('Ingreso y sesiones', () => {
     for (let i = 0; i < 5; i++) {
       expect((await b.post('/auth/login', { email, password: 'Incorrecta123' })).status).toBe(401);
     }
+    // Con una contraseña equivocada no se nota el bloqueo: responde igual que un correo que no existe.
+    const wrong = await b.post('/auth/login', { email, password: 'Incorrecta123' });
+    const unknown = await b.post('/auth/login', { email: `${uniq('nadie')}@prueba.test`, password: 'Incorrecta123' });
+    expect(wrong.status).toBe(401);
+    expect(wrong.body).toEqual(unknown.body);
     const locked = await b.post('/auth/login', { email, password: PASSWORD });
     expect(locked.status).toBe(403);
     expect(locked.body.error.code).toBe('account_locked');

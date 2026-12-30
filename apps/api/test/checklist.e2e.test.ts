@@ -261,4 +261,12 @@ describe('Checklist diario y adherencia', () => {
     res = await ana.portal.get('/portal/checklist');
     expect(res.body.supplements.map((s: { name: string }) => s.name)).toEqual(['Vitamina D']);
   });
+  it('varios vasos de agua al mismo tiempo quedan todos en el resumen del día', async () => {
+    const date = yesterday;
+    const before = (await ana.portal.get(`/portal/checklist?date=${date}`)).body.water.totalMl as number;
+    const results = await Promise.all([250, 250, 500, 250].map((ml) => ana.portal.post('/portal/checklist/water', { date, quantityMl: ml })));
+    for (const r of results) expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const adh = await nutri.get(`/clients/${ana.id}/adherence?from=${date}&to=${date}`);
+    expect(adh.body.days[0].waterMl).toBe(before + 1250);
+  });
 });

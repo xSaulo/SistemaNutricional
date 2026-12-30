@@ -48,5 +48,39 @@ export function apiErrorFromDb(err: unknown): ApiError | null {
   if (pg.code === '23505') {
     return new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Ya existe un registro con esos datos.');
   }
+  // Llave foránea: lo elegido ya no existe, o lo que se quiere borrar se sigue usando.
+  if (pg.code === '23503') {
+    return new ApiError(HttpStatus.CONFLICT, ERROR_CODES.CONFLICT, 'Uno de los datos elegidos ya no existe o se sigue usando en otro lado.');
+  }
+  // CHECK, NOT NULL y textos que no se pueden leer como número, fecha o id.
+  if (['23514', '23502', '22P02', '22007', '22008', '22003', '22001'].includes(pg.code ?? '')) {
+    return new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'Revisá los datos enviados.');
+  }
   return null;
+}
+
+/**
+ * Resumen de un error que se puede registrar sin datos personales. Los errores
+ * de Drizzle traen en el mensaje la consulta y sus parámetros (pueden ser datos
+ * de salud, correos o textos de avisos), así que de la base solo se registra el
+ * código, la restricción y la tabla. De los demás, el nombre y el mensaje sin
+ * parámetros, recortado.
+ */
+export function safeErrorSummary(err: unknown): string {
+  const pg = pgErrorOf(err) as (PgError & { table?: string }) | null;
+  if (pg) {
+    const where = [pg.table && `tabla ${pg.table}`, pg.constraint && `restricción ${pg.constraint}`].filter(Boolean).join(', ');
+    return `Error de la base ${pg.code}${where ? ` (${where})` : ''}`;
+  }
+  if (err instanceof Error) {
+    const message = (err.message.split(/\nparams:/)[0] ?? '').replace(/^Failed query: [\s\S]*/, 'Falló una consulta');
+    return `${err.name}: ${message.slice(0, 200)}`;
+  }
+  return 'Error sin detalle';
+}
+
+/** Las líneas del stack sin la primera (que repite el mensaje). */
+export function safeStack(err: unknown): string {
+  if (!(err instanceof Error) || !err.stack) return '';
+  return err.stack.split('\n').filter((l) => /^\s+at /.test(l)).slice(0, 8).join('\n');
 }

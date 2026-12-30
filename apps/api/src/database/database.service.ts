@@ -83,6 +83,27 @@ export class DatabaseService implements OnModuleDestroy {
     return active.tx;
   }
 
+  /**
+   * Corre fn dentro de un savepoint de la transacción activa. Si fn falla, se
+   * deshace solo lo suyo (la transacción sigue sirviendo) y el error sigue.
+   * Para lotes del trabajador: una fila mala no tumba a las demás.
+   */
+  async savepoint<T>(fn: () => Promise<T>): Promise<T> {
+    const tx = this.tx();
+    const name = sql.raw(`sp_${(this.savepoints = (this.savepoints + 1) % 1_000_000)}`);
+    await tx.execute(sql`SAVEPOINT ${name}`);
+    try {
+      const out = await fn();
+      await tx.execute(sql`RELEASE SAVEPOINT ${name}`);
+      return out;
+    } catch (err) {
+      await tx.execute(sql`ROLLBACK TO SAVEPOINT ${name}`);
+      throw err;
+    }
+  }
+
+  private savepoints = 0;
+
   async onModuleDestroy(): Promise<void> {
     await this.pool.end();
   }
