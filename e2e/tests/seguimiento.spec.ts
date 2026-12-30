@@ -17,13 +17,13 @@ test.describe('Seguimiento del día', () => {
 
     const hero = page.getByRole('region', { name: 'Resumen del día' });
     await expect(hero.getByText('Sofía no ha registrado nada hoy')).toBeVisible();
-    await expect(page.getByText('Todavía no hay movimientos de Sofía hoy.')).toBeVisible();
+    await expect(page.getByText('Todavía no hay movimientos de Sofía hoy')).toBeVisible();
     await expect(page.getByText('Fotos que envió')).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
     await page.getByRole('button', { name: 'Día anterior' }).click();
     await expect(hero.getByText('Sofía no ha registrado nada ayer')).toBeVisible();
-    await expect(page.getByText('No hubo movimientos ese día.')).toBeVisible();
+    await expect(page.getByText('No hubo movimientos ese día')).toBeVisible();
 
     // La dirección vieja de la sección sigue llevando aquí.
     await page.goto(`/app/clientes/${client.body.id}?seccion=cumplimiento`);

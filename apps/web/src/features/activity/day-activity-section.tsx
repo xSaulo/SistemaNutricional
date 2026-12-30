@@ -29,6 +29,7 @@ import { photoUrl } from '@/features/photos/queries';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { useClientDayActivity } from './queries';
+import { EmptyState } from '@/components/empty-state';
 
 const timeFmt = new Intl.DateTimeFormat('es-CR', { hour: 'numeric', minute: '2-digit' });
 
@@ -197,10 +198,7 @@ function Timeline({ events, extraMessages, isToday, firstName }: { events: DayEv
       </CardHeader>
       <CardContent>
         {events.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            <Sparkles aria-hidden className="size-6 text-primary" />
-            {isToday ? `Todavía no hay movimientos de ${firstName} hoy.` : 'No hubo movimientos ese día.'}
-          </div>
+          <EmptyState compact icon={Sparkles} title={isToday ? `Todavía no hay movimientos de ${firstName} hoy` : 'No hubo movimientos ese día'} />
         ) : (
           <ol className="stagger relative space-y-1 before:absolute before:bottom-4 before:left-[6.375rem] before:top-4 before:w-px before:bg-border">
             {events.map((e) => {

@@ -172,7 +172,32 @@
   }
 }
 
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
 @layer utilities {
+  /* El ícono de un estado vacío sube y baja despacio (D171). */
+  .empty-float {
+    animation: float 4s ease-in-out infinite;
+  }
+  /* Tarjeta que se puede tocar: se levanta un poco al pasar el mouse. */
+  .lift-hover {
+    transition:
+      transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 200ms ease,
+      border-color 200ms ease;
+  }
+  .lift-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -16px rgb(21 128 61 / 0.45);
+  }
   .animate-enter {
     animation: enter 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }

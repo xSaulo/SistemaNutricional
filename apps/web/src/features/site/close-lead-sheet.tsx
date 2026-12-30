@@ -30,6 +30,8 @@ import { fieldErrorsOf } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { zodFieldErrors } from '@/lib/zod-errors';
 import { useConvertLead, useTeamSlots } from './queries';
+import { EmptyState } from '@/components/empty-state';
+import { CalendarX } from 'lucide-react';
 
 const SPECIALTY_LABELS: Record<string, string> = { nutrition: 'Nutrición', training: 'Entrenamiento' };
 
@@ -258,9 +260,12 @@ export function CloseLeadSheet({ lead, options, onClose }: { lead: Lead; options
         ) : slots.error ? (
           <Alert>{slots.error.message}</Alert>
         ) : (slots.data?.slots.length ?? 0) === 0 ? (
-          <p className="rounded-lg bg-muted px-4 py-8 text-center text-sm text-muted-foreground">
-            {pro?.name} no tiene espacios libres en los próximos {APPOINTMENT_RULES.maxDaysAhead} días. Probá con otra persona.
-          </p>
+          <EmptyState
+            compact
+            icon={CalendarX}
+            title="Sin espacios libres"
+            description={`${pro?.name ?? 'Esa persona'} no tiene espacios libres en los próximos ${APPOINTMENT_RULES.maxDaysAhead} días. Probá con otra persona.`}
+          />
         ) : (
           <SlotCalendar
             key={`${membershipId}-${serviceId}`}
