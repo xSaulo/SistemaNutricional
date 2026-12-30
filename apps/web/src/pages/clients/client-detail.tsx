@@ -45,6 +45,7 @@ import { useClientOnboarding } from '@/features/onboarding/queries';
 import { ONBOARDING_STEPS } from '@sn/shared';
 import { BackButton } from '@/components/back-button';
 import { confirmDialog } from '@/components/confirm-dialog';
+import { ClientPulse } from '@/features/reports/client-pulse';
 
 function age(birthDate: string | null): string | null {
   if (!birthDate) return null;
@@ -325,6 +326,10 @@ export function ClientDetailPage() {
           <ExportsCard owner={{ kind: 'client', clientId: id }} />
           <RequestsCard owner={{ kind: 'client', clientId: id }} />
         </div>
+      )}
+
+      {tab === 'resumen' && (can('measurements.read') || can('adherence.read') || can('questionnaires.read')) && (
+        <ClientPulse clientId={id} onOpen={(key) => setParams({ seccion: key }, { replace: true })} />
       )}
 
       {tab === 'resumen' && (
