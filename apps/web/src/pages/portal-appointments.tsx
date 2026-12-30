@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { AppointmentPlace, StatusBadge } from '@/features/appointments/appointment-item';
 import { BookingFlow } from '@/features/appointments/booking';
-import { formatWhen } from '@/features/appointments/format';
+import { formatTime, formatWhen } from '@/features/appointments/format';
 import {
   useCancelPortalAppointment,
   usePortalAppointmentOptions,
@@ -16,8 +16,29 @@ import {
 import { Loading } from '@/components/loading';
 import { PortalHeader } from '@/components/portal-header';
 import { CalendarDays } from 'lucide-react';
+import { EmptyState } from '@/components/empty-state';
+import { cn } from '@/lib/cn';
 
 /** Una cita del cliente, con «Cancelar» cuando las reglas lo permiten. */
+/** Cuadro con el día de la semana y el número de la cita, en la zona de la organización. */
+function DateTile({ iso, timeZone, muted }: { iso: string; timeZone: string; muted?: boolean }) {
+  const d = new Date(iso);
+  const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-CR', { ...o, timeZone }).format(d);
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        'flex w-12 shrink-0 flex-col items-center rounded-2xl py-1.5',
+        muted ? 'bg-muted text-muted-foreground' : 'bg-warning-soft text-warning-soft-foreground',
+      )}
+    >
+      <span className="text-[10px] font-bold uppercase">{part({ weekday: 'short' }).replace('.', '')}</span>
+      <span className="font-display text-xl font-bold leading-none">{part({ day: 'numeric' })}</span>
+      <span className="text-[10px] font-semibold">{part({ month: 'short' }).replace('.', '')}</span>
+    </div>
+  );
+}
+
 function PortalAppointmentItem({ a, options }: { a: Appointment; options: PortalAppointmentOptions }) {
   const cancel = useCancelPortalAppointment();
   const [asking, setAsking] = useState(false);
@@ -29,9 +50,14 @@ function PortalAppointmentItem({ a, options }: { a: Appointment; options: Portal
 
   return (
     <li className="space-y-2 py-3">
-      <div className="flex flex-wrap items-start gap-2">
+      <div className="flex items-start gap-3">
+        <DateTile iso={a.startsAt} timeZone={tz} muted={!open || !future} />
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{formatWhen(a.startsAt, tz)}</p>
+          {/* El día va en el cuadro de la izquierda; aquí la hora, y la fecha completa para lectores de pantalla. */}
+          <p className="font-semibold">
+            <span className="sr-only">{formatWhen(a.startsAt, tz)}</span>
+            <span aria-hidden>{formatTime(a.startsAt, tz)}</span>
+          </p>
           <p className="text-sm text-muted-foreground">
             {[a.professionalName, a.serviceName].filter(Boolean).join(' · ')}
           </p>
@@ -148,7 +174,7 @@ export function PortalAppointmentsPage() {
         </CardHeader>
         <CardContent>
           {upcoming.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No tenés citas próximas.</p>
+            <EmptyState compact icon={CalendarDays} title="No tenés citas próximas" description="Pedí una arriba, cuando te quede bien." />
           ) : (
             <ul className="divide-y">
               {upcoming.map((a) => (
