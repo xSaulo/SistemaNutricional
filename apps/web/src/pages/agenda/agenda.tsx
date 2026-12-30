@@ -36,6 +36,7 @@ export function AgendaPage() {
   const [who, setWho] = useState<string | null>(null);
   const [form, setForm] = useState<{ editing?: Appointment; date?: string; time?: string } | null>(null);
   const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const [view, setView] = useState<'dia' | 'semana'>('dia');
   const formRef = useRef<HTMLDivElement>(null);
 
   const thisWeek = mondayOf(dateInZone(tz));
@@ -178,8 +179,24 @@ export function AgendaPage() {
           }}>
           Hoy
         </Button>
+        <div className="ml-auto hidden items-center rounded-xl bg-muted p-1 lg:flex" role="group" aria-label="Vista de la agenda">
+          {(['dia', 'semana'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              className={cn(
+                'min-h-9 rounded-lg px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                view === v ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {v === 'dia' ? 'Día' : 'Semana'}
+            </button>
+          ))}
+        </div>
         {opts.professionals.length > 1 && (
-          <Select aria-label="Agenda de" className="ml-auto w-auto" value={selected} onChange={(e) => setWho(e.target.value)}>
+          <Select aria-label="Agenda de" className="w-auto lg:ml-0 ml-auto" value={selected} onChange={(e) => setWho(e.target.value)}>
             {opts.professionals.map((p) => (
               <option key={p.membershipId} value={p.membershipId}>
                 {p.membershipId === opts.ownMembershipId ? `Mi agenda (${p.name})` : p.name}
@@ -190,6 +207,34 @@ export function AgendaPage() {
         )}
       </div>
 
+      {view === 'semana' && (
+        <div className="hidden lg:block">
+          {agenda.isLoading ? (
+            <Loading />
+          ) : (
+            <WeekGrid
+              from={from}
+              today={today}
+              timeZone={tz}
+              appointments={agenda.data?.appointments ?? []}
+              free={free}
+              lunch={!several ? lunch : null}
+              workDays={new Set((several ? [] : (availability.data?.windows ?? [])).map((w) => w.dayOfWeek))}
+              several={several}
+              onOpenDay={(d) => {
+                setPickedDay(d);
+                setView('dia');
+              }}
+              onBook={(d, startsAt) => {
+                setForm({ date: d, time: hhmmIn(startsAt, tz) });
+                requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      <div className={cn('space-y-6', view === 'semana' && 'lg:hidden')}>
       <WeekStrip
         from={from}
         today={today}
@@ -270,7 +315,161 @@ export function AgendaPage() {
           )}
         </section>
       )}
+      </div>
     </div>
+  );
+}
+
+const STATUS_LOOK: Record<string, string> = {
+  confirmed: 'border-primary bg-secondary text-secondary-foreground',
+  requested: 'border-warning-soft-foreground bg-warning-soft text-warning-soft-foreground',
+  completed: 'border-muted-foreground/40 bg-muted text-muted-foreground',
+  no_show: 'border-attention bg-attention-soft text-attention-soft-foreground',
+};
+const HOUR_PX = 52;
+
+/**
+ * La semana de un vistazo (computadora): una columna por día con las citas a su
+ * hora, los espacios libres para agendar con un toque y el almuerzo. Tocar una
+ * cita abre ese día en la vista por día, donde se maneja.
+ */
+function WeekGrid({
+  from,
+  today,
+  timeZone,
+  appointments,
+  free,
+  lunch,
+  workDays,
+  several,
+  onOpenDay,
+  onBook,
+}: {
+  from: string;
+  today: string;
+  timeZone: string;
+  appointments: Appointment[];
+  free: { startsAt: string; endsAt: string }[];
+  lunch: { startTime: string; endTime: string } | null;
+  workDays: Set<number>;
+  several: boolean;
+  onOpenDay: (day: string) => void;
+  onBook: (day: string, startsAt: string) => void;
+}) {
+  const days = Array.from({ length: 7 }, (_, i) => addDaysIso(from, i));
+  const minutesOf = (iso: string) => {
+    const [h, m] = hhmmIn(iso, timeZone).split(':').map(Number);
+    return h! * 60 + m!;
+  };
+  const shown = appointments.filter((a) => a.status !== 'cancelled');
+  const ranges = [...shown, ...free].map((x) => [minutesOf(x.startsAt), Math.max(minutesOf(x.endsAt), minutesOf(x.startsAt) + 15)] as const);
+  const startH = Math.min(7, ...ranges.map(([a]) => Math.floor(a / 60)));
+  const endH = Math.max(18, ...ranges.map(([, b]) => Math.ceil(b / 60)));
+  const hours = Array.from({ length: endH - startH }, (_, i) => startH + i);
+  const top = (min: number) => ((min - startH * 60) / 60) * HOUR_PX;
+  const toMin = (hhmm: string) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return h! * 60 + m!;
+  };
+  const now = new Date();
+  const nowMin = minutesOf(now.toISOString());
+
+  return (
+    <section aria-label="Semana" className="animate-enter overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="grid grid-cols-[4.75rem_repeat(7,minmax(0,1fr))] border-b">
+        <div />
+        {days.map((d) => {
+          const n = shown.filter((a) => dayOf(a.startsAt, timeZone) === d).length;
+          return (
+            <button
+              key={d}
+              type="button"
+              onClick={() => onOpenDay(d)}
+              className={cn(
+                'flex flex-col items-center gap-0.5 border-l py-2.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                d === today && 'bg-secondary',
+              )}
+              aria-label={`${dayPart(d, { weekday: 'long', day: 'numeric' })}${d === today ? ', hoy' : ''}, ${n === 1 ? '1 cita' : `${n} citas`}. Ver el día`}
+            >
+              <span className={cn('text-xs font-semibold uppercase', d === today ? 'text-primary' : 'text-muted-foreground')}>
+                {dayPart(d, { weekday: 'short' }).replace('.', '')}
+              </span>
+              <span className={cn('grid size-8 place-items-center rounded-full font-display text-lg font-bold', d === today && 'bg-primary text-primary-foreground')}>
+                {dayPart(d, { day: 'numeric' })}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="relative grid grid-cols-[4.75rem_repeat(7,minmax(0,1fr))]" style={{ height: hours.length * HOUR_PX }}>
+        <div className="relative">
+          {hours.map((h) => (
+            <span key={h} className="absolute right-2 -translate-y-2 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground" style={{ top: (h - startH) * HOUR_PX }}>
+              {h === startH ? '' : formatTime(zonedDateTimeToUtc(from, `${String(h).padStart(2, '0')}:00`, timeZone).toISOString(), timeZone)}
+            </span>
+          ))}
+        </div>
+        {days.map((d) => {
+          const weekday = ((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+          const dayFree = free.filter((s) => dayOf(s.startsAt, timeZone) === d);
+          const dayAppts = shown.filter((a) => dayOf(a.startsAt, timeZone) === d);
+          return (
+            <div key={d} className={cn('relative border-l', d === today && 'bg-secondary/30')}>
+              {hours.map((h) => (
+                <div key={h} aria-hidden className="absolute inset-x-0 border-t border-dashed border-border/70" style={{ top: (h - startH) * HOUR_PX }} />
+              ))}
+              {lunch && workDays.has(weekday) && (
+                <div
+                  className="absolute inset-x-1 flex items-start gap-1 overflow-hidden rounded-md bg-warning-soft/60 px-1.5 py-1 text-[11px] font-medium text-warning-soft-foreground"
+                  style={{ top: top(toMin(lunch.startTime)), height: top(toMin(lunch.endTime)) - top(toMin(lunch.startTime)) }}
+                >
+                  <Coffee aria-hidden className="mt-px size-3 shrink-0" /> Almuerzo
+                </div>
+              )}
+              {dayFree.map((f) => (
+                <button
+                  key={f.startsAt}
+                  type="button"
+                  onClick={() => onBook(d, f.startsAt)}
+                  aria-label={`Agendar el ${dayPart(d, { weekday: 'long', day: 'numeric' })} a las ${formatTime(f.startsAt, timeZone)}`}
+                  className="group absolute inset-x-1 flex items-center justify-center rounded-md border border-dashed border-primary/30 text-[11px] font-semibold text-primary opacity-70 transition hover:bg-secondary hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ top: top(minutesOf(f.startsAt)) + 1, height: Math.max(18, top(minutesOf(f.endsAt)) - top(minutesOf(f.startsAt)) - 2) }}
+                >
+                  <Plus aria-hidden className="size-3.5" />
+                  <span className="sr-only group-hover:not-sr-only group-focus-visible:not-sr-only">Agendar</span>
+                </button>
+              ))}
+              {dayAppts.map((a) => {
+                const t = top(minutesOf(a.startsAt));
+                const h = Math.max(22, top(minutesOf(a.endsAt)) - t - 2);
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => onOpenDay(d)}
+                    title={`${formatTime(a.startsAt, timeZone)} · ${a.clientName}${a.serviceName ? ` · ${a.serviceName}` : ''}`}
+                    className={cn(
+                      'absolute inset-x-1 overflow-hidden rounded-md border-l-4 px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      STATUS_LOOK[a.status] ?? STATUS_LOOK.confirmed,
+                    )}
+                    style={{ top: t + 1, height: h }}
+                  >
+                    <span className="block font-semibold tabular-nums">{formatTime(a.startsAt, timeZone)}</span>
+                    <span className="block truncate font-semibold">{a.clientName}</span>
+                    {h > 44 && <span className="block truncate opacity-80">{several ? a.professionalName : (a.serviceName ?? (a.status === 'requested' ? 'Por confirmar' : ''))}</span>}
+                  </button>
+                );
+              })}
+              {d === today && nowMin >= startH * 60 && nowMin <= endH * 60 && (
+                <div aria-hidden className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-attention" style={{ top: top(nowMin) }}>
+                  <span className="absolute -left-1 -top-1 size-2.5 rounded-full bg-attention" />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
