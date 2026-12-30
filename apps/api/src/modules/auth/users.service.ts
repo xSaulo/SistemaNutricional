@@ -127,6 +127,42 @@ export class UsersService {
     return !!row?.lockedUntil && row.lockedUntil.getTime() > Date.now();
   }
 
+  /**
+   * Fallo de ingreso desde una dirección (D170): a los `maxAttempts` seguidos queda
+   * bloqueada esa cuenta desde esa dirección, no desde todas.
+   */
+  async recordFailedLoginFrom(userId: string, ip: string, maxAttempts: number, lockMinutes: number): Promise<void> {
+    await this.db.tx().execute(sql`
+      INSERT INTO login_failures AS f (user_id, ip, failures, updated_at)
+      VALUES (${userId}::uuid, ${ip}, 1, now())
+      ON CONFLICT (user_id, ip) DO UPDATE SET
+        failures = CASE WHEN f.failures + 1 >= ${maxAttempts} THEN 0 ELSE f.failures + 1 END,
+        locked_until = CASE WHEN f.failures + 1 >= ${maxAttempts} THEN now() + make_interval(mins => ${lockMinutes}) ELSE f.locked_until END,
+        updated_at = now()`);
+  }
+
+  /** Hasta cuándo está bloqueada la cuenta desde esa dirección, o null. */
+  async lockedFrom(userId: string, ip: string): Promise<Date | null> {
+    const res = await this.db.tx().execute<{ locked_until: string | null }>(sql`
+      SELECT locked_until FROM login_failures WHERE user_id = ${userId}::uuid AND ip = ${ip} AND locked_until > now()`);
+    const at = res.rows[0]?.locked_until;
+    return at ? new Date(at) : null;
+  }
+
+  /** Trabajador, una vez al día: borra los fallos viejos que ya no bloquean. Corre en sn_system. */
+  async purgeLoginFailures(): Promise<number> {
+    return this.db.asSystem(async (tx) => {
+      const res = await tx.execute(sql`
+        DELETE FROM login_failures WHERE updated_at < now() - interval '1 day' AND (locked_until IS NULL OR locked_until < now())`);
+      return res.rowCount ?? 0;
+    });
+  }
+
+  /** Ingreso correcto desde una dirección: se olvidan sus fallos. */
+  async clearFailuresFrom(userId: string, ip: string): Promise<void> {
+    await this.db.tx().execute(sql`DELETE FROM login_failures WHERE user_id = ${userId}::uuid AND ip = ${ip}`);
+  }
+
   async recordSuccessfulLogin(userId: string): Promise<void> {
     await this.db
       .tx()
@@ -147,6 +183,7 @@ export class UsersService {
         emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())`,
       })
       .where(eq(users.id, userId));
+    await this.db.tx().execute(sql`DELETE FROM login_failures WHERE user_id = ${userId}::uuid`);
   }
 
   /** Solo en transacción de sistema: lo que hace falta para el segundo paso de ingresar. */
