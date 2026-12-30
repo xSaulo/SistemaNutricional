@@ -6,6 +6,7 @@ import {
   type ProgressReport,
   type ProgressReportQuery,
   progressReportQuerySchema,
+  type TeamOverview,
 } from '@sn/shared';
 import { AllowKinds, CurrentActor, RequirePermission } from '../../common/auth/decorators';
 import type { Actor } from '../../common/context/request-context';
@@ -23,6 +24,12 @@ export class ReportsController {
   @Get('reports/clients')
   clients(@CurrentActor() actor: Actor, @Query(new ZodBody(clientsReportQuerySchema)) query: ClientsReportQuery): Promise<ClientsReport> {
     return this.reports.clientsOverview(actor, query);
+  }
+
+  @RequirePermission('clients.read')
+  @Get('reports/overview')
+  overview(@CurrentActor() actor: Actor): Promise<TeamOverview> {
+    return this.reports.teamOverview(actor);
   }
 
   @RequirePermission('clients.read')

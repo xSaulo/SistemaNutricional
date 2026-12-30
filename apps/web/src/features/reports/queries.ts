@@ -1,4 +1,4 @@
-import type { ClientsReport, ProgressReport } from '@sn/shared';
+import type { ClientsReport, ProgressReport, TeamOverview } from '@sn/shared';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -53,4 +53,9 @@ export function useClientsReport(f: ClientsReportFilters, enabled = true) {
     },
     getNextPageParam: (last) => last.nextCursor,
   });
+}
+
+/** Cifras del Inicio sobre todos los clientes que la persona ve. */
+export function useTeamOverview(enabled = true) {
+  return useQuery({ enabled, queryKey: ['reports', 'overview'], queryFn: () => api<TeamOverview>('/reports/overview') });
 }

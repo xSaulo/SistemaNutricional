@@ -201,4 +201,38 @@ describe('Reportes de avance', () => {
       expect((await ana.portal.get('/reports/clients')).status).toBe(403);
     });
   });
+  describe('cifras del Inicio', () => {
+    it('cuentan todos los clientes y los cuestionarios igual que la lista por revisar', async () => {
+      const res = await nutri.get('/reports/overview');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const reviews = await nutri.get('/questionnaire-reviews?limit=50');
+      // Ana tiene dos semanas contestadas sin revisar: cuentan las dos, no solo la última.
+      expect(reviews.body.items).toHaveLength(2);
+      expect(res.body).toMatchObject({
+        to: addDaysIso(today, -1),
+        clientsInCare: { count: 2, more: false },
+        adherence: { averagePct: 75, clients: 1 },
+        questionnairesToReview: { count: 2, more: false },
+      });
+
+      const asis = await assistant.get('/reports/overview');
+      expect(asis.body).toMatchObject({ clientsInCare: { count: 2 }, adherence: null, questionnairesToReview: null });
+      expect((await other.get('/reports/overview')).body).toMatchObject({ clientsInCare: { count: 0 }, questionnairesToReview: { count: 0 } });
+      expect((await ana.portal.get('/reports/overview')).status).toBe(403);
+    });
+
+    it('dejan fuera a los dados de alta y archivados', async () => {
+      const { rows } = await pg.query(`SELECT status FROM clients WHERE id = $1`, [beto.id]);
+      await pg.query(`UPDATE clients SET status = 'discharged' WHERE id = $1`, [beto.id]);
+      await pg.query(`UPDATE clients SET status = 'archived' WHERE id = $1`, [ana.id]);
+      try {
+        const res = await nutri.get('/reports/overview');
+        expect(res.body).toMatchObject({ clientsInCare: { count: 0 }, adherence: { averagePct: null, clients: 0 }, questionnairesToReview: { count: 0 } });
+        expect((await nutri.get('/questionnaire-reviews')).body.items).toHaveLength(0);
+      } finally {
+        await pg.query(`UPDATE clients SET status = $2 WHERE id = $1`, [beto.id, rows[0].status]);
+        await pg.query(`UPDATE clients SET status = 'active' WHERE id = $1`, [ana.id]);
+      }
+    });
+  });
 });

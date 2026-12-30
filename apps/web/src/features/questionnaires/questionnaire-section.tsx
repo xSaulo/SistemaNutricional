@@ -484,6 +484,7 @@ function ResponseDetail({ clientId, id, editable, onBack }: { clientId: string; 
         qc.invalidateQueries({ queryKey: questionnaireKeys.overview(clientId), exact: true }),
         qc.invalidateQueries({ queryKey: questionnaireKeys.history(clientId) }),
         qc.invalidateQueries({ queryKey: questionnaireKeys.reviews }),
+        qc.invalidateQueries({ queryKey: ['reports'] }),
       ]);
     },
   });

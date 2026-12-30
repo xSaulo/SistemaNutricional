@@ -1,4 +1,4 @@
-import { CONSENT_KINDS, type ConsentKind, dateInZone, type TrainingClientRow } from '@sn/shared';
+import { type CappedCount, CONSENT_KINDS, type ConsentKind, dateInZone, type TrainingClientRow } from '@sn/shared';
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, ClipboardCheck, Dumbbell, type LucideIcon, MessageCircle, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -9,13 +9,12 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatTime } from '@/features/appointments/format';
 import { useAgenda, useAgendaOptions, useAppointmentRequests, useServices } from '@/features/appointments/queries';
-import { useClientsReport } from '@/features/reports/queries';
+import { useClientsReport, useTeamOverview } from '@/features/reports/queries';
 import { cn } from '@/lib/cn';
 import { useCan } from '@/features/auth/permissions';
 import { useCurrentSession } from '@/features/auth/require-session';
 import { useUnreadMessages } from '@/features/messaging/queries';
 import { useDataRequestCount } from '@/features/privacy/queries';
-import { useQuestionnaireReviews } from '@/features/questionnaires/queries';
 import { useConsentDocuments } from '@/features/records/queries';
 import { useNewLeadCount, useSiteSettings } from '@/features/site/queries';
 import { AssignSheet } from '@/features/training/assign-sheet';
@@ -99,9 +98,14 @@ export function DashboardPage() {
 
       <ClientStats />
 
-      <div className="stagger grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        {trains && <WithoutRoutine onAssign={(row) => setAssigning([row])} />}
-        <TodayAgenda />
+      {/* Dos columnas que crecen cada una a su ritmo: lo de hoy a la izquierda y lo pendiente a la derecha. */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <div className="stagger space-y-6">
+          {trains && <WithoutRoutine onAssign={(row) => setAssigning([row])} />}
+          <TodayAgenda />
+          <NeedsAttention />
+        </div>
+        <div className="stagger space-y-6">
         {pending.items.length > 0 && (
           <Card>
             <CardHeader className="pb-3">
@@ -128,7 +132,6 @@ export function DashboardPage() {
             </CardContent>
           </Card>
         )}
-        <NeedsAttention />
         {steps.length > 0 && open.length > 0 && (
           <Card>
             <CardHeader>
@@ -181,6 +184,7 @@ export function DashboardPage() {
             </CardContent>
           </Card>
         )}
+        </div>
       </div>
       {assigning && <AssignSheet clients={assigning} onClose={() => setAssigning(null)} />}
     </div>
@@ -197,7 +201,7 @@ function WithoutRoutine({ onAssign }: { onAssign: (row: TrainingClientRow) => vo
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between gap-3">
           <CardTitle>Sin rutina</CardTitle>
-          <Link to="/app/entrenamientos" className="text-sm font-semibold text-primary hover:underline">
+          <Link to="/app/entrenamientos" className="-m-2 rounded-lg p-2 text-sm font-semibold text-primary hover:bg-secondary">
             Ver todos
           </Link>
         </div>
@@ -233,6 +237,11 @@ function WithoutRoutine({ onAssign }: { onAssign: (row: TrainingClientRow) => vo
   );
 }
 
+/** Un contador con tope: «999+» si hay más. */
+function countText(c: CappedCount): string {
+  return `${c.count}${c.more ? '+' : ''}`;
+}
+
 /** Resumen de los clientes en seguimiento de los últimos 7 días, desde el reporte de clientes. */
 function useWeekReport(enabled: boolean) {
   return useClientsReport({ q: '', status: 'current', mine: false, days: 7 }, enabled);
@@ -240,28 +249,25 @@ function useWeekReport(enabled: boolean) {
 
 function ClientStats() {
   const can = useCan();
-  const enabled = can('clients.read') && (can('measurements.read') || can('adherence.read') || can('questionnaires.read'));
-  const report = useWeekReport(enabled);
+  const enabled = can('clients.read');
+  const overview = useTeamOverview(enabled);
   const messages = useUnreadMessages(false, can('messages.manage'));
   if (!enabled) return null;
-  const first = report.data?.pages[0];
-  const rows = first?.items ?? [];
-  const more = !!first?.nextCursor;
-  const withPct = rows.filter((r) => r.adherence?.averagePct != null);
-  const avg = withPct.length ? Math.round(withPct.reduce((t, r) => t + (r.adherence!.averagePct ?? 0), 0) / withPct.length) : null;
-  const toReview = rows.filter((r) => r.questionnaire?.toReview).length;
-  const loading = report.isPending;
+  const data = overview.data;
+  const loading = overview.isPending;
+  const toReview = data?.questionnairesToReview;
+  const avg = data?.adherence?.averagePct;
   return (
     <div className="stagger grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <Stat label="Clientes en seguimiento" value={loading ? '…' : `${rows.length}${more ? '+' : ''}`} icon={Users} to="/app/clientes" />
-      <AdherenceStat value={loading ? null : avg} />
-      {first?.sections.questionnaire && (
+      <Stat label="Clientes en seguimiento" value={loading || !data ? '…' : countText(data.clientsInCare)} icon={Users} to="/app/clientes" />
+      {(loading || data?.adherence) && <AdherenceStat value={avg == null ? null : Math.round(avg)} />}
+      {toReview && (
         <Stat
           label="Cuestionarios por revisar"
-          value={loading ? '…' : String(toReview)}
+          value={countText(toReview)}
           icon={ClipboardCheck}
           to="/app/cuestionarios"
-          tone={toReview ? 'attention' : undefined}
+          tone={toReview.count ? 'attention' : undefined}
         />
       )}
       {can('messages.manage') && (
@@ -384,7 +390,7 @@ function TodayAgenda() {
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between gap-3">
           <CardTitle>Agenda de hoy</CardTitle>
-          <Link to="/app/agenda" className="text-sm font-semibold text-primary hover:underline">
+          <Link to="/app/agenda" className="-m-2 rounded-lg p-2 text-sm font-semibold text-primary hover:bg-secondary">
             Ver todo
           </Link>
         </div>
@@ -393,7 +399,15 @@ function TodayAgenda() {
         {agenda.isPending ? (
           <Loading />
         ) : items.length === 0 ? (
-          <div className="rounded-xl bg-muted/70 px-4 py-6 text-center text-sm text-muted-foreground">No tenés citas hoy.</div>
+          <div className="flex flex-col items-center gap-3 rounded-xl bg-muted/70 px-4 py-6 text-center text-sm text-muted-foreground">
+            <span className="grid size-11 place-items-center rounded-xl bg-card text-primary">
+              <CalendarDays aria-hidden className="size-5" />
+            </span>
+            No tenés citas hoy.
+            <Link to="/app/agenda" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Agendar una cita
+            </Link>
+          </div>
         ) : (
           <ol className="space-y-2">
             {items.map((a) => (
@@ -417,7 +431,8 @@ function TodayAgenda() {
 function usePending(can: (p: Parameters<ReturnType<typeof useCan>>[0]) => boolean) {
   const messages = useUnreadMessages(false, can('messages.manage'));
   const appointments = useAppointmentRequests(can('appointments.manage'));
-  const reviews = useQuestionnaireReviews(can('questionnaires.read'));
+  // El mismo contador de la tarjeta, para que los dos digan lo mismo.
+  const overview = useTeamOverview(can('clients.read'));
   const leads = useNewLeadCount(can('leads.manage'));
   const requests = useDataRequestCount(can('privacy.manage'));
 
@@ -435,10 +450,9 @@ function usePending(can: (p: Parameters<ReturnType<typeof useCan>>[0]) => boolea
       text: plural(appts, 'solicitud de cita por confirmar', 'solicitudes de cita por confirmar'),
       to: '/app/agenda',
     });
-  const firstPage = reviews.data?.pages[0];
-  if (firstPage?.items.length) {
-    const n = firstPage.items.length;
-    const text = firstPage.nextCursor ? `Más de ${n} cuestionarios por revisar` : plural(n, 'cuestionario por revisar', 'cuestionarios por revisar');
+  const toReview = overview.data?.questionnairesToReview;
+  if (toReview?.count) {
+    const text = toReview.more ? `Más de ${toReview.count} cuestionarios por revisar` : plural(toReview.count, 'cuestionario por revisar', 'cuestionarios por revisar');
     items.push({ key: 'reviews', text, to: '/app/cuestionarios' });
   }
   if (leads.data)
@@ -455,7 +469,7 @@ function usePending(can: (p: Parameters<ReturnType<typeof useCan>>[0]) => boolea
       to: '/app/solicitudes',
     });
   }
-  const loading = [messages, appointments, reviews, leads, requests].some((q) => q.isLoading);
+  const loading = [messages, appointments, overview, leads, requests].some((q) => q.isLoading);
   return { items, loading };
 }
 
