@@ -21,6 +21,9 @@ import { clientCareTeam, clients, memberships, organizationSequences, users } fr
 import { AuditService } from '../audit/audit.service';
 import { CustomFieldsService } from './custom-fields.service';
 
+/** Quienes siguen en atención: ni dados de alta ni archivados. */
+const IN_CARE_STATUSES = ['prospect', 'active', 'paused'] as const;
+
 const summaryColumns = {
   id: clients.id,
   code: clients.code,
@@ -164,6 +167,36 @@ export class ClientsService {
     if (!scope) return undefined;
     return sql`EXISTS (SELECT 1 FROM ${clients}
                         WHERE ${clients.organizationId} = ${actor.orgId} AND ${clients.id} = ${clientIdColumn} AND ${scope})`;
+  }
+
+  /**
+   * Como `accessibleClientCondition`, pero deja fuera a los archivados. Para
+   * lo que hay por atender (cuestionarios por revisar, cifras del Inicio).
+   */
+  visibleClientCondition(actor: Actor, clientIdColumn: AnyColumn): SQL {
+    const scope = this.scope(actor);
+    return sql`EXISTS (SELECT 1 FROM ${clients}
+                        WHERE ${clients.organizationId} = ${actor.orgId} AND ${clients.id} = ${clientIdColumn}
+                          AND ${clients.status} <> 'archived'${scope ? sql` AND ${scope}` : sql``})`;
+  }
+
+  /** Condición: cliente visible para el actor y en atención (prospecto, activo o en pausa). */
+  inCareClientCondition(actor: Actor, clientIdColumn: AnyColumn): SQL {
+    const scope = this.scope(actor);
+    return sql`EXISTS (SELECT 1 FROM ${clients}
+                        WHERE ${clients.organizationId} = ${actor.orgId} AND ${clients.id} = ${clientIdColumn}
+                          AND ${inArray(clients.status, [...IN_CARE_STATUSES])}${scope ? sql` AND ${scope}` : sql``})`;
+  }
+
+  /** Cuántos clientes en atención ve el actor, con tope (para el Inicio). */
+  async countInCare(actor: Actor, cap: number): Promise<{ count: number; more: boolean }> {
+    const result = await this.db.tx().execute<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM (
+        SELECT 1 FROM ${clients}
+         WHERE ${and(eq(clients.organizationId, actor.orgId), inArray(clients.status, [...IN_CARE_STATUSES]), this.scope(actor))}
+         LIMIT ${cap + 1}) t`);
+    const n = result.rows[0]?.n ?? 0;
+    return { count: Math.min(n, cap), more: n > cap };
   }
 
   /**

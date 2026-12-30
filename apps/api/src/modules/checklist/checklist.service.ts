@@ -26,7 +26,7 @@ import {
   weekdayMondayZero,
   type ClientAdherenceSummary,
 } from '@sn/shared';
-import { and, asc, between, eq, inArray, sql } from 'drizzle-orm';
+import { and, AnyColumn, asc, between, eq, inArray, SQL, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
 import { uuidv7 } from '../../common/ids';
@@ -375,6 +375,25 @@ export class ChecklistService implements OnModuleInit {
       out.set(r.client_id, { averagePct: r.avg === null ? null : Number(r.avg), daysRecorded: r.days, workoutsPlanned: r.wp, workoutsDone: r.wd });
     }
     return out;
+  }
+
+  /**
+   * Promedio del cumplimiento de varios clientes entre dos fechas: primero el
+   * promedio de cada cliente y después el de todos (cada cliente pesa igual).
+   * `clientCondition` recibe la columna client_id y da el alcance.
+   */
+  async averageAcross(orgId: string, from: string, to: string, clientCondition: (clientIdColumn: AnyColumn) => SQL): Promise<{ averagePct: number | null; clients: number }> {
+    if (from > to) return { averagePct: null, clients: 0 };
+    const result = await this.db.tx().execute<{ avg: string | null; n: number }>(sql`
+      SELECT round(avg(client_avg), 1) AS avg, count(*)::int AS n FROM (
+        SELECT avg(score_pct) AS client_avg FROM ${dailyAdherence}
+         WHERE ${dailyAdherence.organizationId} = ${orgId}::uuid
+           AND ${dailyAdherence.day} BETWEEN ${from}::date AND ${to}::date
+           AND ${dailyAdherence.scorePct} IS NOT NULL
+           AND ${clientCondition(dailyAdherence.clientId)}
+         GROUP BY ${dailyAdherence.clientId}) t`);
+    const row = result.rows[0];
+    return { averagePct: row?.avg == null ? null : Number(row.avg), clients: row?.n ?? 0 };
   }
 
   // ---------------------------------------------------------------------------

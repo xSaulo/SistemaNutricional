@@ -192,3 +192,31 @@ export interface ClientsReport {
   items: ClientReportRow[];
   nextCursor: string | null;
 }
+
+// -----------------------------------------------------------------------------
+// Cifras del Inicio del equipo
+// -----------------------------------------------------------------------------
+
+/** Tope de los contadores del Inicio: más allá se muestra «999+». */
+export const OVERVIEW_COUNT_CAP = 999;
+
+export interface CappedCount {
+  count: number;
+  /** Hay más que el tope. */
+  more: boolean;
+}
+
+/**
+ * Cifras de la clínica para el Inicio, calculadas en la API sobre todos los
+ * clientes que la persona ve (no sobre una página de la lista).
+ */
+export interface TeamOverview {
+  from: string;
+  to: string;
+  /** Prospectos, activos y en pausa. */
+  clientsInCare: CappedCount;
+  /** Promedio de los clientes en atención con registro en el período; null sin permiso. */
+  adherence: { averagePct: number | null; clients: number } | null;
+  /** Lo mismo que lista «Cuestionarios por revisar»; null sin permiso. */
+  questionnairesToReview: CappedCount | null;
+}

@@ -494,12 +494,7 @@ export class QuestionnairesService {
 
   /** Lo contestado y no revisado de los clientes que el actor atiende, lo más reciente primero. */
   async toReview(actor: Actor, query: QuestionnaireHistoryQuery): Promise<Page<QuestionnaireReviewItem>> {
-    const where: (SQL | undefined)[] = [
-      eq(questionnaireResponses.organizationId, actor.orgId),
-      eq(questionnaireResponses.status, 'submitted'),
-      isNull(questionnaireResponses.reviewedAt),
-      this.clients.accessibleClientCondition(actor, questionnaireResponses.clientId),
-    ];
+    const where = this.toReviewWhere(actor);
     if (query.cursor) {
       const c = decodeCursor(query.cursor, INSTANT_RE);
       if (!c) throw new ApiError(HttpStatus.BAD_REQUEST, ERROR_CODES.VALIDATION_FAILED, 'La página pedida no es válida.');
@@ -525,6 +520,29 @@ export class QuestionnairesService {
       items: items.map((s) => ({ ...s, clientName: names.get(s.clientId) ?? 'Cliente' })),
       nextCursor: rows.length > query.limit && last?.submittedAt ? encodeCursor(last.submittedAt.toISOString(), last.id) : null,
     };
+  }
+
+  /**
+   * Lo que cuenta como «por revisar»: contestado, sin revisar y de un cliente
+   * que el actor ve y no está archivado. Lo usan la lista y el contador, para
+   * que den lo mismo.
+   */
+  private toReviewWhere(actor: Actor): (SQL | undefined)[] {
+    return [
+      eq(questionnaireResponses.organizationId, actor.orgId),
+      eq(questionnaireResponses.status, 'submitted'),
+      isNull(questionnaireResponses.reviewedAt),
+      this.clients.visibleClientCondition(actor, questionnaireResponses.clientId),
+    ];
+  }
+
+  /** Cuántos cuestionarios hay por revisar, con tope (usa el índice parcial de lo pendiente). */
+  async toReviewCount(actor: Actor, cap: number): Promise<{ count: number; more: boolean }> {
+    const result = await this.db.tx().execute<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM (
+        SELECT 1 FROM ${questionnaireResponses} WHERE ${and(...this.toReviewWhere(actor))} LIMIT ${cap + 1}) t`);
+    const n = result.rows[0]?.n ?? 0;
+    return { count: Math.min(n, cap), more: n > cap };
   }
 
   /**

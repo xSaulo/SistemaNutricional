@@ -13,6 +13,8 @@ import {
   REPORT_QUESTION_TYPES,
   type ReportQuestion,
   type ReportQuestionnaireWeek,
+  OVERVIEW_COUNT_CAP,
+  type TeamOverview,
   weeklyAdherence,
   zonedDateTimeToUtc,
 } from '@sn/shared';
@@ -111,6 +113,24 @@ export class ReportsService {
       adherence,
       questionnaire,
     };
+  }
+
+  /**
+   * Cifras del Inicio: clientes en atención, cumplimiento promedio de los
+   * últimos 7 días terminados y cuestionarios por revisar, sobre todos los
+   * clientes que la persona ve.
+   */
+  async teamOverview(actor: Actor): Promise<TeamOverview> {
+    const sections = this.sectionsOf(actor);
+    const today = dateInZone(await this.timeZone(actor.orgId));
+    const from = addDaysIso(today, -7);
+    const to = addDaysIso(today, -1);
+    const [clientsInCare, adherence, questionnairesToReview] = await Promise.all([
+      this.clients.countInCare(actor, OVERVIEW_COUNT_CAP),
+      sections.adherence ? this.checklist.averageAcross(actor.orgId, from, to, (col) => this.clients.inCareClientCondition(actor, col)) : null,
+      sections.questionnaire ? this.questionnaires.toReviewCount(actor, OVERVIEW_COUNT_CAP) : null,
+    ]);
+    return { from, to, clientsInCare, adherence, questionnairesToReview };
   }
 
   /**
