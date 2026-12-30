@@ -35,7 +35,7 @@ export function ClientPulse({ clientId, onOpen }: { clientId: string; onOpen: (s
           key={t.key}
           type="button"
           onClick={() => onOpen(t.section)}
-          className="group flex min-h-32 flex-col justify-between gap-3 rounded-xl border bg-card p-4 text-left shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="lift-hover group flex min-h-32 flex-col justify-between gap-3 rounded-xl border bg-card p-4 text-left shadow-[0_1px_2px_rgb(16_24_40/0.04)] hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div className="flex items-center gap-2">
             <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg', t.tone)}>

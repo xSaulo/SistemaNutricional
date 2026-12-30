@@ -14,6 +14,8 @@ import {
   usePortalAppointments,
 } from '@/features/appointments/queries';
 import { Loading } from '@/components/loading';
+import { PortalHeader } from '@/components/portal-header';
+import { CalendarDays } from 'lucide-react';
 
 /** Una cita del cliente, con «Cancelar» cuando las reglas lo permiten. */
 function PortalAppointmentItem({ a, options }: { a: Appointment; options: PortalAppointmentOptions }) {
@@ -81,10 +83,7 @@ export function PortalAppointmentsPage() {
   const [sent, setSent] = useState(false);
 
   const header = (
-    <div>
-      <h1 className="text-2xl font-bold tracking-tight">Citas</h1>
-      <p className="text-sm text-muted-foreground">Tus citas con el equipo y los espacios libres para pedir una.</p>
-    </div>
+    <PortalHeader icon={CalendarDays} tone="bg-warning-soft text-warning-soft-foreground" title="Citas" description="Tus citas con el equipo y los espacios libres para pedir una." />
   );
   if (options.isPending || list.isPending) {
     return (

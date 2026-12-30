@@ -1,13 +1,12 @@
 import { ExportsCard, RequestsCard } from '@/features/privacy/privacy-parts';
+import { PortalHeader } from '@/components/portal-header';
+import { ShieldCheck } from 'lucide-react';
 
 /** «Mis datos»: descargar todo y hacer solicitudes sobre los datos personales. */
 export function PortalDataPage() {
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Mis datos</h1>
-        <p className="text-sm text-muted-foreground">Tus datos son tuyos: podés descargarlos y pedirnos cambios cuando querás.</p>
-      </div>
+      <PortalHeader icon={ShieldCheck} tone="bg-muted text-muted-foreground" title="Mis datos" description="Tus datos son tuyos: podés descargarlos y pedirnos cambios cuando querás." />
       <ExportsCard owner={{ kind: 'portal' }} />
       <RequestsCard owner={{ kind: 'portal' }} />
     </div>

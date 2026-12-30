@@ -50,9 +50,10 @@ export const MACRO_LOOK = [
  * sumar (o restar al desmarcar). Corre también con «menos movimiento»: es un
  * conteo corto, sin desplazamientos.
  */
-export function useCountUp(value: number, ms = 600): number {
-  const [shown, setShown] = useState(value);
-  const from = useRef(value);
+export function useCountUp(value: number, ms = 600, fromZero = false): number {
+  // fromZero: la primera vez cuenta desde 0 (cifras del Inicio que «se llenan» al entrar).
+  const [shown, setShown] = useState(fromZero ? 0 : value);
+  const from = useRef(fromZero ? 0 : value);
   useEffect(() => {
     const start = from.current;
     if (start === value) {

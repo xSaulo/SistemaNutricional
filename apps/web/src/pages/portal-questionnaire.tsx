@@ -11,6 +11,8 @@ import { questionnaireKeys, usePortalQuestionnaire, usePortalQuestionnaireHistor
 import { api, fieldErrorsOf } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { Loading } from '@/components/loading';
+import { PortalHeader } from '@/components/portal-header';
+import { ClipboardCheck } from 'lucide-react';
 
 /** Cuestionario semanal en el portal: el de esta semana y los anteriores. */
 export function PortalQuestionnairePage() {
@@ -40,10 +42,7 @@ export function PortalQuestionnairePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Cuestionario semanal</h1>
-        <p className="text-sm text-muted-foreground">Contale a tu profesional cómo te fue en la semana.</p>
-      </div>
+      <PortalHeader icon={ClipboardCheck} tone="bg-info-soft text-info-soft-foreground" title="Cuestionario semanal" description="Contale a tu profesional cómo te fue en la semana." />
       {data.error && <Alert>No pudimos cargar tu cuestionario. Probá de nuevo en un momento.</Alert>}
       {data.isPending && <Loading />}
       {sent && !answering && <Alert tone="info">¡Gracias! Tu profesional ya puede ver tus respuestas.</Alert>}

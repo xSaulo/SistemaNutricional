@@ -21,6 +21,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/cn';
 import { dayOf, formatDay, formatTime } from './format';
 import { usePortalSlots, useRequestAppointment } from './queries';
+import { EmptyState } from '@/components/empty-state';
+import { CalendarX } from 'lucide-react';
 
 const SPECIALTY_LABELS: Record<string, string> = { nutrition: 'Nutrición', training: 'Entrenamiento' };
 const WEEK_HEAD = ['L', 'K', 'M', 'J', 'V', 'S', 'D'] as const;
@@ -358,9 +360,12 @@ export function BookingFlow({ options, onDone }: { options: PortalAppointmentOpt
       ) : slots.error ? (
         <Alert>{slots.error.message}</Alert>
       ) : byDay.size === 0 ? (
-        <p className="rounded-lg bg-muted px-4 py-8 text-center text-sm text-muted-foreground">
-          {pro.name} no tiene espacios libres en los próximos {options.rules.maxDaysAhead} días. Probá con otra persona o escribile a tu equipo.
-        </p>
+        <EmptyState
+          compact
+          icon={CalendarX}
+          title="Sin espacios libres"
+          description={`${pro.name} no tiene espacios libres en los próximos ${options.rules.maxDaysAhead} días. Probá con otra persona o escribile a tu equipo.`}
+        />
       ) : (
         <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_12.5rem]">
           <MonthCalendar

@@ -20,6 +20,8 @@ import { useNewLeadCount, useSiteSettings } from '@/features/site/queries';
 import { AssignSheet } from '@/features/training/assign-sheet';
 import { useTrainingClients } from '@/features/training/queries';
 import { Loading } from '@/components/loading';
+import { EmptyState } from '@/components/empty-state';
+import { useCountUp } from '@/features/checklist/diet-day';
 
 interface Pending {
   key: string;
@@ -213,7 +215,7 @@ function WithoutRoutine({ onAssign }: { onAssign: (row: TrainingClientRow) => vo
         ) : list.isPending ? (
           <Loading />
         ) : rows.length === 0 ? (
-          <div className="rounded-xl bg-muted/70 px-4 py-6 text-center text-sm text-muted-foreground">Nadie está esperando rutina.</div>
+          <EmptyState compact icon={Dumbbell} title="Nadie está esperando rutina" />
         ) : (
           <ul className="divide-y">
             {rows.map((r) => {
@@ -235,6 +237,13 @@ function WithoutRoutine({ onAssign }: { onAssign: (row: TrainingClientRow) => vo
       </CardContent>
     </Card>
   );
+}
+
+/** Un número que sube desde 0 al entrar; el texto que no es número («…», «999+») se deja igual. */
+function CountText({ text }: { text: string }) {
+  const m = /^(\d+)(\+?)$/.exec(text);
+  const n = useCountUp(m ? Number(m[1]) : 0, 700, true);
+  return <>{m ? `${Math.round(n)}${m[2]}` : text}</>;
 }
 
 /** Un contador con tope: «999+» si hay más. */
@@ -285,7 +294,7 @@ function ClientStats() {
 
 function Stat({ label, value, icon: Icon, to, tone }: { label: string; value: string; icon: LucideIcon; to: string; tone?: 'attention' }) {
   return (
-    <Link to={to} className="group block rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:border-primary/40 sm:p-5">
+    <Link to={to} className="lift-hover group block rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] hover:border-primary/40 sm:p-5">
       <div className="flex items-center justify-between">
         <span
           className={cn(
@@ -297,7 +306,9 @@ function Stat({ label, value, icon: Icon, to, tone }: { label: string; value: st
         </span>
         <ArrowUpRight aria-hidden className="size-4 text-muted-foreground transition-colors group-hover:text-primary" />
       </div>
-      <p className="mt-3 font-display text-3xl font-bold tracking-tight sm:mt-4 sm:text-4xl">{value}</p>
+      <p className="mt-3 font-display text-3xl font-bold tracking-tight tabular-nums sm:mt-4 sm:text-4xl">
+        <CountText text={value} />
+      </p>
       <p className="text-sm text-muted-foreground">{label}</p>
     </Link>
   );
@@ -307,9 +318,9 @@ function Stat({ label, value, icon: Icon, to, tone }: { label: string; value: st
 function AdherenceStat({ value }: { value: number | null }) {
   const r = 26;
   const c = 2 * Math.PI * r;
-  const pct = value ?? 0;
+  const pct = useCountUp(value ?? 0, 900, true);
   return (
-    <Link to="/app/reportes" className="col-span-2 flex items-center gap-4 rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors hover:border-primary/40 sm:col-span-1 sm:p-5">
+    <Link to="/app/reportes" className="lift-hover col-span-2 flex items-center gap-4 rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] hover:border-primary/40 sm:col-span-1 sm:p-5">
       <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden>
         <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" className="stroke-secondary" />
         <circle
@@ -325,7 +336,7 @@ function AdherenceStat({ value }: { value: number | null }) {
         />
       </svg>
       <div>
-        <p className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{value == null ? '—' : `${value} %`}</p>
+        <p className="font-display text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">{value == null ? '—' : `${Math.round(pct)} %`}</p>
         <p className="text-sm text-muted-foreground">Cumplimiento promedio, 7 días</p>
       </div>
     </Link>
@@ -399,15 +410,16 @@ function TodayAgenda() {
         {agenda.isPending ? (
           <Loading />
         ) : items.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-xl bg-muted/70 px-4 py-6 text-center text-sm text-muted-foreground">
-            <span className="grid size-11 place-items-center rounded-xl bg-card text-primary">
-              <CalendarDays aria-hidden className="size-5" />
-            </span>
-            No tenés citas hoy.
-            <Link to="/app/agenda" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              Agendar una cita
-            </Link>
-          </div>
+          <EmptyState
+            compact
+            icon={CalendarDays}
+            title="No tenés citas hoy"
+            action={
+              <Link to="/app/agenda" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                Agendar una cita
+              </Link>
+            }
+          />
         ) : (
           <ol className="space-y-2">
             {items.map((a) => (
