@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { provisionOrganization } from '../src/database/scripts/fixtures';
 import { memberships, organizations } from '../src/database/schema';
+import { AuthService } from '../src/modules/auth/auth.service';
 import { browser, cookiesOf, createTestApp, db, outbox, uniq } from './app';
 
 const PASSWORD = 'Prueba12345';
@@ -160,6 +161,22 @@ describe('Ingreso y sesiones', () => {
     const locked = await b.post('/auth/login', { email, password: PASSWORD });
     expect(locked.status).toBe(403);
     expect(locked.body.error.code).toBe('account_locked');
+
+    // El bloqueo es de esa dirección (D170): desde otra, la dueña entra igual.
+    const auth = app.get(AuthService);
+    const elsewhere = await auth.login(email, PASSWORD, { hostname: `${s}.localhost`, ip: '203.0.113.7' });
+    expect('sessionId' in elsewhere || 'mfa' in elsewhere).toBe(true);
+  });
+
+  it('bloquea la cuenta entera solo con muchos fallos desde varias direcciones', async () => {
+    const s = uniq('lockall');
+    const email = `${s}@prueba.test`;
+    await provisionOrganization(app, { slug: s, name: 'Bloqueo total', owner: { email, firstName: 'B', lastName: 'B', password: PASSWORD } });
+    const auth = app.get(AuthService);
+    const meta = (n: number) => ({ hostname: `${s}.localhost`, ip: `198.51.100.${n}` });
+    // 30 fallos repartidos en 7 direcciones (ninguna llega a 5): la cuenta se bloquea.
+    for (let i = 0; i < 30; i++) await expect(auth.login(email, 'Incorrecta123', meta(i % 7))).rejects.toMatchObject({ status: 401 });
+    await expect(auth.login(email, PASSWORD, meta(99))).rejects.toMatchObject({ status: 403 });
   });
 
   it('restablece la contraseña con el enlace del correo y cierra las sesiones', async () => {

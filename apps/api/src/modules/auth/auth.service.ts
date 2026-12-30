@@ -15,6 +15,12 @@ import { PasswordService } from './password.service';
 import { SessionsService } from './sessions.service';
 import { UsersService } from './users.service';
 
+/**
+ * La cuenta entera se bloquea con este múltiplo de los fallos que bloquean una
+ * dirección (D170): solo un ataque desde muchas direcciones la deja fuera.
+ */
+const ACCOUNT_LOCK_FACTOR = 6;
+
 export interface RequestMeta {
   hostname: string;
   ip?: string;
@@ -134,21 +140,33 @@ export class AuthService {
       const auditBase = { organizationId: org.id, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId };
 
       const ok = await this.passwords.verify(creds?.passwordHash ?? null, password);
+      // Los fallos se cuentan por cuenta y dirección (D170): quien prueba contraseñas queda
+      // fuera desde su dirección y la persona sigue entrando desde la suya. La cuenta entera
+      // se bloquea solo con muchos fallos desde varias direcciones.
+      const ip = meta.ip ?? 'sin-direccion';
+      const lockedUntil = creds
+        ? [creds.lockedUntil && creds.lockedUntil.getTime() > Date.now() ? creds.lockedUntil : null, await this.users.lockedFrom(creds.id, ip)]
+            .filter((d): d is Date => !!d)
+            .sort((a, b) => b.getTime() - a.getTime())[0]
+        : undefined;
       // Con la cuenta bloqueada, el aviso de bloqueo sale solo con la contraseña correcta.
       // Con una equivocada la respuesta es la misma que para un correo que no existe,
       // así no se puede averiguar qué cuentas hay probando correos.
-      if (creds?.lockedUntil && creds.lockedUntil.getTime() > Date.now()) {
+      if (creds && lockedUntil) {
         await this.audit.record({ ...auditBase, actorUserId: creds.id, action: 'login_failed', entityType: 'user', entityId: creds.id, changes: { reason: 'locked' } });
-        return ok ? { error: 'locked' as const, until: creds.lockedUntil } : { error: 'invalid' as const };
+        return ok ? { error: 'locked' as const, until: lockedUntil } : { error: 'invalid' as const };
       }
       if (!creds || !ok) {
         if (creds) {
-          await this.users.recordFailedLogin(creds.id, this.env.LOGIN_MAX_FAILED_ATTEMPTS, this.env.LOGIN_LOCK_MINUTES);
+          await this.users.recordFailedLoginFrom(creds.id, ip, this.env.LOGIN_MAX_FAILED_ATTEMPTS, this.env.LOGIN_LOCK_MINUTES);
+          await this.users.recordFailedLogin(creds.id, this.env.LOGIN_MAX_FAILED_ATTEMPTS * ACCOUNT_LOCK_FACTOR, this.env.LOGIN_LOCK_MINUTES);
         }
         // Sin correo en la bitácora: es un dato personal y puede ser de alguien que no es cliente.
         await this.audit.record({ ...auditBase, actorUserId: creds?.id ?? null, action: 'login_failed', entityType: 'user', entityId: creds?.id ?? null, changes: { reason: 'bad_credentials' } });
         return { error: 'invalid' as const };
       }
+      // La contraseña es correcta: se olvidan los fallos desde esta dirección.
+      await this.users.clearFailuresFrom(creds.id, ip);
       if (creds.status === 'disabled') return { error: 'denied' as const, denial: 'user_inactive' as AccessDenial };
 
       const grant = await this.access.evaluate(creds.id, org.id);
