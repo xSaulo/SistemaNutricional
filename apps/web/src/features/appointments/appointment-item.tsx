@@ -21,6 +21,41 @@ export function StatusBadge({ status }: { status: Appointment['status'] }) {
   return <Badge tone={STATUS_TONE[status]}>{APPOINTMENT_STATUS_LABELS[status]}</Badge>;
 }
 
+/**
+ * Cuándo es la cita, en un cuadro a la izquierda (D172): con fecha, el día de la
+ * semana, el número y el mes arriba y la hora abajo; sin fecha, la hora de inicio
+ * grande y la de fin chica. El color sigue el estado (por confirmar en ámbar,
+ * cancelada o no se presentó en gris tachado).
+ */
+function WhenTile({ a, timeZone, withDate }: { a: Appointment; timeZone: string; withDate: boolean }) {
+  const off = a.status === 'cancelled' || a.status === 'no_show';
+  const tone = off
+    ? 'bg-muted text-muted-foreground'
+    : a.status === 'requested'
+      ? 'bg-warning-soft text-warning-soft-foreground'
+      : a.status === 'completed'
+        ? 'bg-muted text-foreground'
+        : 'bg-secondary text-secondary-foreground';
+  const d = new Date(a.startsAt);
+  const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-CR', { ...o, timeZone }).format(d).replace('.', '');
+  return (
+    <div className={`flex w-36 shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-2 tabular-nums ${tone}`}>
+      <span className="sr-only">{formatWhen(a.startsAt, timeZone)}</span>
+      {withDate && (
+        <span aria-hidden className="flex w-10 shrink-0 flex-col items-center rounded-lg bg-card/70 py-1 leading-none">
+          <span className="text-[10px] font-bold uppercase">{part({ weekday: 'short' })}</span>
+          <span className="font-display text-lg font-bold">{part({ day: 'numeric' })}</span>
+          <span className="text-[10px] font-semibold">{part({ month: 'short' })}</span>
+        </span>
+      )}
+      <span aria-hidden className={`min-w-0 leading-tight ${off ? 'line-through' : ''}`}>
+        <span className="block text-sm font-bold">{formatTime(a.startsAt, timeZone)}</span>
+        <span className="block text-xs opacity-75">a {formatTime(a.endsAt, timeZone)}</span>
+      </span>
+    </div>
+  );
+}
+
 /** Dónde se inicia o se sigue la consulta de una cita (D157): la pestaña Consultas de la ficha. */
 export const consultationUrl = (a: Pick<Appointment, 'id' | 'clientId'>) => `/app/clientes/${a.clientId}?seccion=consultas&cita=${a.id}`;
 
@@ -80,11 +115,7 @@ export function AppointmentItem({
   return (
     <li className="space-y-2 py-3">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-        <p
-          className={`w-32 shrink-0 rounded-xl px-3 py-2 text-sm font-semibold tabular-nums ${a.status === 'cancelled' || a.status === 'no_show' ? 'bg-muted text-muted-foreground line-through' : 'bg-secondary text-secondary-foreground'}`}
-        >
-          {withDate ? formatWhen(a.startsAt, timeZone) : `${formatTime(a.startsAt, timeZone)} a ${formatTime(a.endsAt, timeZone)}`}
-        </p>
+        <WhenTile a={a} timeZone={timeZone} withDate={withDate} />
         <div className="min-w-0 flex-1 space-y-0.5 pt-1">
           <p className="font-semibold">
             {show !== 'professional' && (
@@ -108,7 +139,7 @@ export function AppointmentItem({
         </div>
       </div>
       {manageable && (
-        <div className="flex flex-wrap gap-2 sm:pl-35">
+        <div className="flex flex-wrap gap-2 sm:pl-39">
           {(canStart || canContinue) && (
             <Button size="sm" onClick={() => navigate(consultationUrl(a))}>
               <Stethoscope aria-hidden className="size-4" />
@@ -153,7 +184,7 @@ export function AppointmentItem({
       )}
       {cancelling && (
         <form
-          className="flex flex-wrap items-center gap-2 sm:pl-35"
+          className="flex flex-wrap items-center gap-2 sm:pl-39"
           onSubmit={(e) => {
             e.preventDefault();
             act('cancel', reason.trim() || null);

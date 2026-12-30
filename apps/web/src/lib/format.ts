@@ -74,3 +74,22 @@ export function formatWhenNear(iso: string | null | undefined, now: Date = new D
   if (at.getFullYear() === now.getFullYear()) return `${shortDateFmt.format(at)}, ${time}`;
   return formatDateTime(iso);
 }
+
+/**
+ * Cuándo fue algo, corto, para listas como la bandeja de mensajes: la hora si
+ * fue hoy, «Ayer», el día de la semana si fue esta semana, y si no «16 dic»
+ * (con el año solo si es otro).
+ */
+export function formatWhenShort(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return '';
+  const at = new Date(iso);
+  const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((dayStart(now) - dayStart(at)) / 86_400_000);
+  if (days <= 0) return timeFmt.format(at);
+  if (days === 1) return 'Ayer';
+  if (days < 7) {
+    const w = new Intl.DateTimeFormat('es-CR', { weekday: 'long' }).format(at);
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }
+  return at.getFullYear() === now.getFullYear() ? shortDateFmt.format(at) : dateFmt.format(at);
+}
