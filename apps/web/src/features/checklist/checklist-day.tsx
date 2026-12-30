@@ -343,17 +343,18 @@ export function WaterCard({
         {entries.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {entries.map((w) => (
-              <li key={w.id} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs">
+              <li key={w.id} className={cn('inline-flex items-center gap-1 rounded-full bg-muted py-1 pl-3 text-xs', editable && onAction ? 'pr-1' : 'pr-3')}>
                 {w.quantityMl} ml · {timeFmt.format(new Date(w.recordedAt))}
                 {editable && onAction && (
                   <button
                     type="button"
-                    className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+                    // Zona de toque de 44 px aunque el botón se vea chico.
+                    className="relative grid size-7 place-items-center rounded-full text-muted-foreground after:absolute after:-inset-2 hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label={`Quitar ${w.quantityMl} ml`}
                     disabled={busy}
                     onClick={() => onAction({ kind: 'removeWater', date: day.date, id: w.id })}
                   >
-                    <X className="size-3" />
+                    <X className="size-3.5" />
                   </button>
                 )}
               </li>

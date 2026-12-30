@@ -30,7 +30,7 @@ import { usePortalQuestionnaire } from '@/features/questionnaires/queries';
 import { usePortalTraining } from '@/features/training/queries';
 import { ProfileSwitcher } from '@/layouts/profile-switcher';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatNumber, formatWhenNear } from '@/lib/format';
 
 type Shortcut = { to: string; label: string; hint: string; icon: LucideIcon; tone: string; badge?: number | string | null };
 
@@ -123,15 +123,17 @@ function TodayCard() {
               {d.water.goalMl > 0 && (
                 <li className="flex items-center gap-2">
                   <Droplet aria-hidden className="size-4 text-accent" />
-                  {formatNumber(d.water.totalMl / 1000, 2)} de {formatNumber(d.water.goalMl / 1000, 1)} L de agua
+                  <span className="whitespace-nowrap">
+                    {formatNumber(d.water.totalMl / 1000, 2)} de {formatNumber(d.water.goalMl / 1000, 1)} L<span className="sr-only"> de agua</span>
+                  </span>
                 </li>
               )}
               {workout && (
-                <li className="flex items-center gap-2">
-                  <Dumbbell aria-hidden className="size-4 text-accent" />
-                  <span className="truncate">
+                <li className="flex items-start gap-2">
+                  <Dumbbell aria-hidden className="mt-0.5 size-4 shrink-0 text-accent" />
+                  <span className="line-clamp-2 leading-snug">
                     {workout.session.name}
-                    {workout.log ? ' · hecho' : ' · pendiente'}
+                    <span className="font-medium text-primary-foreground/75">{workout.log ? ' · hecho' : ' · pendiente'}</span>
                   </span>
                 </li>
               )}
@@ -219,7 +221,7 @@ export function PortalHomePage() {
               <ClipboardCheck aria-hidden className="size-5 shrink-0" />
               <span className="min-w-0 flex-1 text-sm">
                 <span className="block font-semibold">Cuestionario de la semana</span>
-                <span className="block text-xs">Contestalo antes del {formatDateTime(pendingQ.dueAt)}.</span>
+                <span className="block text-xs">Tenés hasta {formatWhenNear(pendingQ.dueAt).replace(/^./, (c) => c.toLowerCase())}.</span>
               </span>
               <ChevronRight aria-hidden className="size-5 shrink-0" />
             </Link>
@@ -232,7 +234,7 @@ export function PortalHomePage() {
               <span className="min-w-0 flex-1 text-sm">
                 <span className="block font-semibold">{next.status === 'confirmed' ? 'Tu próxima cita' : 'Cita por confirmar'}</span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {formatDateTime(next.startsAt)} · {next.professionalName}
+                  {formatWhenNear(next.startsAt)} · {next.professionalName}
                 </span>
               </span>
               <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />

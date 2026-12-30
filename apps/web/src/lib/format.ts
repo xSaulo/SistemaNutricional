@@ -50,3 +50,27 @@ export function formatNumber(value: number, decimals = 1): string {
   }
   return fmt.format(value);
 }
+
+const timeFmt = new Intl.DateTimeFormat('es-CR', { hour: 'numeric', minute: '2-digit' });
+const weekdayFmt = new Intl.DateTimeFormat('es-CR', { weekday: 'long', day: 'numeric' });
+const shortDateFmt = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'short' });
+
+/**
+ * Una fecha y hora cercana como se dice: «Hoy, 5:00 p. m.», «Mañana, 9:30 a. m.»,
+ * «Viernes 2, 7:00 a. m.» en la semana, y «15 ene, 8:00 a. m.» más adelante
+ * (con el año solo si es otro).
+ */
+export function formatWhenNear(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return '';
+  const at = new Date(iso);
+  const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((dayStart(at) - dayStart(now)) / 86_400_000);
+  const time = timeFmt.format(at);
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  if (days === 0) return `Hoy, ${time}`;
+  if (days === 1) return `Mañana, ${time}`;
+  if (days === -1) return `Ayer, ${time}`;
+  if (days > 1 && days < 7) return `${cap(weekdayFmt.format(at))}, ${time}`;
+  if (at.getFullYear() === now.getFullYear()) return `${shortDateFmt.format(at)}, ${time}`;
+  return formatDateTime(iso);
+}
