@@ -24,12 +24,12 @@ export function PortalShell() {
     { to: '/portal/mensajes', label: 'Mensajes', icon: MessageCircle, count: unread.data },
   ];
   return (
-    <div className="min-h-dvh bg-background">
-      <header className="sticky top-0 z-10 border-b bg-card/95 backdrop-blur">
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-10 border-b border-border/60 bg-card/70 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-xl items-center gap-3 px-4">
           <OrganizationLogo className="size-9 text-sm" />
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate font-semibold">{org.branding.displayName ?? org.name}</p>
+            <p className="truncate font-bold tracking-tight">{org.branding.displayName ?? org.name}</p>
             <p className="truncate text-xs text-muted-foreground">Tu portal</p>
           </div>
           <NotificationBell to="/portal/avisos" />
@@ -40,9 +40,9 @@ export function PortalShell() {
           <Outlet />
         </div>
       </main>
-      {/* Barra blanca abajo (D141): lo activo en verde, al alcance del pulgar. */}
-      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <ul className="mx-auto grid max-w-md grid-cols-4 gap-1 px-2 py-1.5">
+      {/* Barra flotante abajo (D173): una píldora blanca con lo activo en menta, al alcance del pulgar. */}
+      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <ul className="mx-auto grid max-w-md grid-cols-4 gap-1 rounded-[1.75rem] border border-border/70 bg-card/95 p-1.5 shadow-[0_16px_40px_-18px_rgb(47_58_74/0.35)] backdrop-blur-xl">
           {tabs.map((t) => (
             <li key={t.to}>
               <NavLink
@@ -51,14 +51,14 @@ export function PortalShell() {
                 className={({ isActive }) => {
                   const active = isActive || (t.to === '/portal' && inHome);
                   return cn(
-                    'group relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                    active ? 'font-semibold text-primary' : 'font-medium text-muted-foreground hover:text-foreground',
+                    'group relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.375rem] text-[11px] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                    active ? 'bg-linear-to-br from-secondary to-info-soft font-semibold text-secondary-foreground' : 'font-medium text-muted-foreground hover:text-foreground',
                   );
                 }}
               >
                 {({ isActive }) => (
                   <>
-                    <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-colors', (isActive || (t.to === '/portal' && inHome)) && 'bg-secondary')}>
+                    <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-[background-color,transform] duration-200', (isActive || (t.to === '/portal' && inHome)) && 'scale-110 bg-card/80 text-primary shadow-soft')}>
                       <t.icon aria-hidden className="size-5" strokeWidth={isActive || (t.to === '/portal' && inHome) ? 2.3 : 1.9} />
                     </span>
                     {t.label}

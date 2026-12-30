@@ -159,7 +159,7 @@ function FormFrame({
             sheet && (wide ? 'md:max-w-2xl' : 'md:max-w-xl'),
           )}
         >
-          <header className={cn('relative shrink-0 bg-gradient-to-br from-secondary via-card to-card px-5 pb-4 sm:px-6', sheet ? 'pt-3 md:pt-6' : 'rounded-t-2xl pt-5')}>
+          <header className={cn('relative shrink-0 bg-linear-to-br from-accent-soft via-info-soft/50 to-violet-soft/40 px-5 pb-4 sm:px-6', sheet ? 'pt-3 md:pt-6' : 'rounded-t-2xl pt-5')}>
             {sheet && <span aria-hidden className="mx-auto mb-3 block h-1.5 w-10 rounded-full bg-input md:hidden" />}
             <div className="flex items-start gap-3 sm:gap-4">
               {Icon && (

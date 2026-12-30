@@ -54,7 +54,7 @@ export function CelebrationHost() {
           {shown.big && <Confetti key={`c${shown.id}`} />}
           <div
             key={shown.id}
-            className="toast-in absolute bottom-24 left-1/2 flex w-[min(92vw,24rem)] -translate-x-1/2 items-center gap-3 rounded-2xl border bg-card p-3 pr-5 shadow-[0_12px_40px_-8px_rgb(16_24_40/0.25)] md:bottom-8"
+            className="toast-in absolute bottom-24 left-1/2 flex w-[min(92vw,24rem)] -translate-x-1/2 items-center gap-3 rounded-2xl border bg-card p-3 pr-5 shadow-[0_12px_40px_-8px_rgb(47_58_74/0.25)] md:bottom-8"
           >
             <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground animate-ring">
               {shown.big ? (

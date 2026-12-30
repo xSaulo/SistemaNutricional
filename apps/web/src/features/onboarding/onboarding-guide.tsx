@@ -47,7 +47,7 @@ export function OnboardingGuide({
 
   return (
     <section aria-label="Arranque del plan" className="animate-enter overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <div className="flex flex-col gap-5 bg-gradient-to-br from-secondary via-card to-card p-5 sm:p-6 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-5 bg-linear-to-br from-accent-soft via-info-soft/50 to-violet-soft/40 p-5 sm:p-6 lg:flex-row lg:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-5">
           <Sprout done={done} total={total} className="size-20 shrink-0 sm:size-24" />
           <div className="min-w-0 flex-1 space-y-2">
@@ -154,7 +154,7 @@ function VisitCardView({ visit }: { visit: VisitCard }) {
     <article
       aria-label={visit.title}
       className={cn(
-        'rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-shadow hover:shadow-md',
+        'rounded-xl border bg-card p-3 shadow-soft transition-shadow hover:shadow-md',
         !done && 'border-primary/40 ring-2 ring-primary/20',
       )}
     >
@@ -228,7 +228,7 @@ function StepCard({ step, number, isNext, actions }: { step: OnboardingStep; num
   return (
     <article
       className={cn(
-        'rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-shadow hover:shadow-md',
+        'rounded-xl border bg-card p-3 shadow-soft transition-shadow hover:shadow-md',
         isNext && 'border-primary/40 ring-2 ring-primary/20',
       )}
     >

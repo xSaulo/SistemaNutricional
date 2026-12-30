@@ -59,7 +59,7 @@ type NavItem = {
 
 type NavGroup = { title: string; icon: LucideIcon; tone: string; items: NavItem[] };
 
-/** Menú lateral agrupado (D136): lo de todos los días, la biblioteca y la clínica. Cada grupo tiene su ícono de color (D141). */
+/** Menú lateral agrupado (D136): lo de todos los días, la biblioteca y la clínica. Cada grupo tiene su ícono en un círculo pastel (D173). */
 function useNavGroups(): NavGroup[] {
   const can = useCan();
   const requests = useDataRequestCount(can('privacy.manage'));
@@ -69,7 +69,7 @@ function useNavGroups(): NavGroup[] {
     {
       title: 'Día a día',
       icon: Sun,
-      tone: 'bg-secondary text-primary',
+      tone: 'bg-accent-soft text-accent-soft-foreground',
       items: [
         { to: '/app', label: 'Inicio', icon: House, end: true, show: true },
         {
@@ -111,7 +111,7 @@ function useNavGroups(): NavGroup[] {
     {
       title: 'Biblioteca',
       icon: Library,
-      tone: 'bg-warning-soft text-warning-soft-foreground',
+      tone: 'bg-peach-soft text-peach-soft-foreground',
       items: [
         {
           to: '/app/plantillas',
@@ -149,7 +149,7 @@ function useNavGroups(): NavGroup[] {
     {
       title: 'Clínica',
       icon: Building2,
-      tone: 'bg-info-soft text-info-soft-foreground',
+      tone: 'bg-violet-soft text-violet-soft-foreground',
       items: [
         {
           to: '/app/reportes',
@@ -247,19 +247,19 @@ function Sidebar({ collapsed = false, onToggleCollapsed, onNavigate }: { collaps
   };
 
   return (
-    <div className="flex h-full flex-col border-r bg-sidebar text-sidebar-foreground">
-      <div className={cn('flex h-16 shrink-0 items-center gap-3 border-b', collapsed ? 'justify-center px-2' : 'px-4')}>
+    <div className="flex h-full flex-col border-r border-border/70 bg-sidebar/90 text-sidebar-foreground backdrop-blur-xl">
+      <div className={cn('flex h-16 shrink-0 items-center gap-3', collapsed ? 'justify-center px-2' : 'px-4')}>
         <OrganizationLogo className="size-9 shrink-0 text-sm" />
         {!collapsed && (
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate font-semibold">{org.branding.displayName ?? org.name}</p>
+            <p className="truncate font-bold tracking-tight">{org.branding.displayName ?? org.name}</p>
             <p className="truncate text-xs text-muted-foreground">Panel del equipo</p>
           </div>
         )}
       </div>
 
       {!collapsed && (
-        <div className="border-b p-3">
+        <div className="px-3 pb-2 pt-1">
           <label className="relative block">
             <span className="sr-only">Buscar en el menú</span>
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -268,7 +268,7 @@ function Sidebar({ collapsed = false, onToggleCollapsed, onNavigate }: { collaps
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar en el menú…"
-              className="h-10 w-full rounded-lg border border-input bg-muted/60 pl-9 pr-3 text-sm placeholder:text-muted-foreground focus-visible:border-primary focus-visible:bg-card focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
+              className="h-10 w-full rounded-full border border-transparent bg-muted pl-9 pr-3 text-sm placeholder:text-muted-foreground focus-visible:border-primary focus-visible:bg-card focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15"
             />
           </label>
         </div>
@@ -289,9 +289,9 @@ function Sidebar({ collapsed = false, onToggleCollapsed, onNavigate }: { collaps
                     onClick={() => toggleGroup(g.title)}
                     aria-expanded={open}
                     disabled={hasActive || !!q}
-                    className={cn('flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-[15px] font-semibold hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent lg:min-h-10', focusRing)}
+                    className={cn('flex min-h-11 w-full items-center gap-3 rounded-full px-2 text-left text-[15px] font-bold hover:bg-muted disabled:cursor-default disabled:hover:bg-transparent lg:min-h-10', focusRing)}
                   >
-                    <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', g.tone)}>
+                    <span className={cn('grid size-8 shrink-0 place-items-center rounded-full', g.tone)}>
                       <g.icon aria-hidden className="size-[18px]" strokeWidth={2} />
                     </span>
                     <span className="min-w-0 flex-1 truncate">{g.title}</span>
@@ -311,10 +311,12 @@ function Sidebar({ collapsed = false, onToggleCollapsed, onNavigate }: { collaps
                           aria-label={collapsed ? n.label : undefined}
                           className={({ isActive }) =>
                             cn(
-                              'relative flex min-h-11 items-center gap-3 rounded-lg text-sm transition-colors lg:min-h-9',
+                              'relative flex min-h-11 items-center gap-3 rounded-full text-sm transition-[background-color,color,box-shadow] duration-200 lg:min-h-9',
                               collapsed ? 'justify-center px-0' : 'px-2.5',
                               focusRing,
-                              isActive ? 'bg-secondary font-semibold text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                              isActive
+                                ? 'bg-linear-to-r from-secondary to-info-soft font-semibold text-secondary-foreground shadow-soft'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                             )
                           }
                         >
@@ -362,9 +364,9 @@ function Sidebar({ collapsed = false, onToggleCollapsed, onNavigate }: { collaps
           onClick={onNavigate}
           aria-label={`Mi cuenta: ${name}`}
           title={collapsed ? name : undefined}
-          className={({ isActive }) => cn('flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg p-1.5 hover:bg-muted', focusRing, isActive && 'bg-muted', collapsed && 'flex-none')}
+          className={({ isActive }) => cn('flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-full p-1.5 hover:bg-muted', focusRing, isActive && 'bg-muted', collapsed && 'flex-none')}
         >
-          <Initials name={name} className="size-9 bg-primary text-sm text-primary-foreground" />
+          <Initials name={name} className="size-9 bg-violet-soft text-sm text-violet-soft-foreground" />
           {!collapsed && (
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-sm font-semibold">{name}</span>
@@ -472,9 +474,9 @@ function UserChip() {
     <NavLink
       to="/app/cuenta"
       aria-label={`Mi cuenta: ${name}`}
-      className={({ isActive }) => cn('flex min-h-11 items-center gap-2.5 rounded-lg px-1.5 hover:bg-muted', focusRing, isActive && 'bg-muted')}
+      className={({ isActive }) => cn('flex min-h-11 items-center gap-2.5 rounded-full px-1.5 pr-3 hover:bg-muted', focusRing, isActive && 'bg-muted')}
     >
-      <Initials name={name} className="size-9 bg-primary text-sm text-primary-foreground" />
+      <Initials name={name} className="size-9 bg-violet-soft text-sm text-violet-soft-foreground" />
       <span className="hidden min-w-0 max-w-44 leading-tight md:block">
         <span className="block truncate text-sm font-semibold">{name}</span>
         <span className="block truncate text-[11px] uppercase tracking-wide text-muted-foreground">{session.membership?.roleName ?? 'Mi cuenta'}</span>
@@ -506,7 +508,7 @@ function FullShell() {
           <Sidebar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
         </aside>
         <MobileMenu open={menuOpen} onClose={closeMenu} />
-        <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
+        <header className="sticky top-0 z-20 border-b border-border/60 bg-card/70 backdrop-blur-xl">
           <div className="flex h-16 items-center gap-3 px-4 lg:px-6">
             <button
               type="button"
@@ -537,14 +539,14 @@ function FullShell() {
               </p>
               {crumb ? (
                 <p className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-base font-semibold">{crumb.label}</span>
+                  <span className="truncate text-base font-bold">{crumb.label}</span>
                   <span className="hidden shrink-0 items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground sm:inline-flex">
                     <crumb.icon aria-hidden className="size-3" />
                     {crumb.group}
                   </span>
                 </p>
               ) : (
-                <p className="truncate text-base font-semibold">{orgName}</p>
+                <p className="truncate text-base font-bold">{orgName}</p>
               )}
             </div>
             <Clock />

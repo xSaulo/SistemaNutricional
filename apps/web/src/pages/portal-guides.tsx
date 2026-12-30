@@ -47,7 +47,7 @@ export function PortalGuidesPage() {
                   <li key={g.id}>
                     <Link
                       to={`/portal/guias/${g.id}`}
-                      className="lift-hover group flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-[0_1px_3px_rgb(16_24_40/0.06)] hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="lift-hover group flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-[0_1px_3px_rgb(47_58_74/0.06)] hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span aria-hidden className={cn('grid size-11 shrink-0 place-items-center rounded-2xl', GUIDE_TONE[cat] ?? 'bg-secondary text-secondary-foreground')}>
                         <CategoryIcon className="size-5" />

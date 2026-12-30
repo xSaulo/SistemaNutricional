@@ -1,3 +1,4 @@
+import { BrandMark } from '@/components/brand-mark';
 import type { PublicOrganization } from '@sn/shared';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
@@ -33,20 +34,11 @@ export function useOrganization(): PublicOrganization {
   return org;
 }
 
-/** Logo de la organización o, si no tiene, sus iniciales sobre el color de la marca. */
+/** Logo de la organización o, si no tiene, el logo provisional del sistema. */
 export function OrganizationLogo({ className = 'size-12' }: { className?: string }) {
   const org = useOrganization();
   const name = org.branding.displayName ?? org.name;
-  if (org.branding.logoUrl) return <img src={org.branding.logoUrl} alt={name} className={`${className} rounded-lg object-contain`} />;
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('');
-  return (
-    <div aria-hidden className={`${className} grid place-items-center rounded-lg bg-primary font-semibold text-primary-foreground`}>
-      {initials}
-    </div>
-  );
+  if (org.branding.logoUrl) return <img src={org.branding.logoUrl} alt={name} className={`${className} rounded-xl object-contain`} />;
+  // Sin logo propio: el logo provisional del sistema (D173).
+  return <BrandMark className={className} />;
 }

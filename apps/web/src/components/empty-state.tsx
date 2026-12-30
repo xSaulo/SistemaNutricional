@@ -48,7 +48,7 @@ function EmptyArt({ icon: Icon, small }: { icon: LucideIcon; small: boolean }) {
       <span className="absolute right-3 top-0 size-2 rounded-full bg-accent ring-2 ring-card" />
       <span
         className={cn(
-          'empty-float relative grid place-items-center rounded-2xl bg-card text-primary shadow-[0_8px_20px_-10px_rgb(21_128_61/0.55)] ring-1 ring-primary/10',
+          'empty-float relative grid place-items-center rounded-2xl bg-card text-primary shadow-[0_8px_20px_-10px_rgb(var(--primary-rgb)/0.55)] ring-1 ring-primary/10',
           small ? 'size-11' : 'size-14',
         )}
       >

@@ -149,7 +149,7 @@ function ConfirmWindow({ req }: { req: Request }) {
       >
         <form
           onSubmit={submit}
-          className="confirm-window w-full rounded-t-3xl border bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-card-foreground shadow-[0_24px_60px_-12px_rgb(16_24_40/0.35)] sm:max-w-md sm:rounded-2xl sm:p-6"
+          className="confirm-window w-full rounded-t-3xl border bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-card-foreground shadow-[0_24px_60px_-12px_rgb(47_58_74/0.35)] sm:max-w-md sm:rounded-2xl sm:p-6"
         >
           <div className="flex items-start gap-4">
             <span

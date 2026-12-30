@@ -162,7 +162,7 @@ export function IntakeSection({ clientId, editable }: { clientId: string; editab
         />
       )}
       <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row items-center gap-4 space-y-0 bg-gradient-to-br from-secondary/70 via-card to-card">
+        <CardHeader className="flex flex-row items-center gap-4 space-y-0 bg-linear-to-br from-accent-soft via-info-soft/50 to-violet-soft/40">
           <ProgressRing value={done / parts.length} label="Hábitos anotados" />
           <div className="min-w-0 flex-1">
             <CardTitle>Objetivos y hábitos</CardTitle>

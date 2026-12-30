@@ -56,7 +56,7 @@ test.describe('Panel del equipo', () => {
     expect(created.status).toBe(201);
     await page.goto(`/app/clientes/${created.body.id}?seccion=expediente`);
 
-    const card = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Objetivos y hábitos' }) });
+    const card = page.locator('div.rounded-2xl', { has: page.getByRole('heading', { name: 'Objetivos y hábitos' }) });
     await card.getByRole('button', { name: 'Completar' }).click();
     const sheet = page.getByRole('dialog', { name: 'Objetivos y hábitos' });
     await expect(sheet.getByText('Paso 1 de 5')).toBeVisible();
@@ -86,7 +86,7 @@ test.describe('Panel del equipo', () => {
     expect(created.status).toBe(201);
     await page.goto(`/app/clientes/${created.body.id}?seccion=expediente`);
 
-    const card = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Objetivos y hábitos' }) });
+    const card = page.locator('div.rounded-2xl', { has: page.getByRole('heading', { name: 'Objetivos y hábitos' }) });
     await card.getByRole('button', { name: 'Completar' }).click();
     const habits = page.getByRole('dialog', { name: 'Objetivos y hábitos' });
     await habits.getByText('Bajar grasa', { exact: true }).click();
@@ -104,7 +104,7 @@ test.describe('Panel del equipo', () => {
     await expect(conditions.getByLabel('Nombre *')).toHaveValue('');
     await conditions.getByRole('button', { name: 'Terminar' }).click();
     await expect(conditions).toHaveCount(0);
-    const list = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Condiciones y antecedentes' }) });
+    const list = page.locator('div.rounded-2xl', { has: page.getByRole('heading', { name: 'Condiciones y antecedentes' }) });
     await expect(list.getByText('Lactosa', { exact: true })).toBeVisible();
 
     // Medicamentos y suplementos ya no están en el expediente, sino junto al plan.
@@ -113,7 +113,7 @@ test.describe('Panel del equipo', () => {
     await expect(page.getByRole('heading', { name: 'Medicamentos y suplementos' })).toBeVisible();
 
     // El suplemento lleva días y hora para el checklist; el editor del plan ya no tiene su propia lista (D156).
-    const meds = page.locator('div.rounded-xl', { has: page.getByRole('heading', { name: 'Medicamentos y suplementos' }) });
+    const meds = page.locator('div.rounded-2xl', { has: page.getByRole('heading', { name: 'Medicamentos y suplementos' }) });
     await meds.getByRole('button', { name: 'Agregar' }).click();
     const med = page.getByRole('dialog', { name: 'Nuevo medicamento o suplemento' });
     await med.getByText('Suplemento', { exact: true }).click();

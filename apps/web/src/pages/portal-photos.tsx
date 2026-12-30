@@ -6,7 +6,7 @@ import { Camera } from 'lucide-react';
 export function PortalPhotosPage() {
   return (
     <div className="space-y-4">
-      <PortalHeader icon={Camera} tone="bg-attention-soft text-attention-soft-foreground" title="Mis fotos" description="Fotos de tu progreso, para comparar cómo vas." />
+      <PortalHeader icon={Camera} tone="bg-rose-soft text-rose-soft-foreground" title="Mis fotos" description="Fotos de tu progreso, para comparar cómo vas." />
       <PhotoGallery owner={{ kind: 'portal' }} canUpload />
     </div>
   );

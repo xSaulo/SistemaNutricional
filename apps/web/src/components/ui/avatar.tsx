@@ -11,7 +11,8 @@ const TONES = [
   'bg-violet-soft text-violet-soft-foreground',
   'bg-warning-soft text-warning-soft-foreground',
   'bg-accent-soft text-accent-soft-foreground',
-  'bg-attention-soft text-attention-soft-foreground',
+  'bg-peach-soft text-peach-soft-foreground',
+  'bg-rose-soft text-rose-soft-foreground',
 ];
 
 function toneFor(name: string): string {

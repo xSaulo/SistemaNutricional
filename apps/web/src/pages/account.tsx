@@ -24,7 +24,7 @@ export function AccountPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Mi cuenta" description="Tus datos de ingreso y la seguridad de tu cuenta." />
-      <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-[0_1px_2px_rgb(16_24_40/0.04)] sm:flex-row sm:items-center">
+      <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-soft sm:flex-row sm:items-center">
         <Initials name={`${session.user.firstName} ${session.user.lastName}`} className="size-16 text-2xl ring-4 ring-secondary" />
         <div className="min-w-0 flex-1">
           <p className="font-display text-2xl font-bold tracking-tight">
