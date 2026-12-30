@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { DatabaseService } from './database.service';
+import { safeErrorSummary } from '../common/http/db-errors';
 
 /** Tablas particionadas por mes (crecen sin fin). */
 const PARTITIONED_TABLES = ['checklist_entries', 'audit_log', 'notifications', 'messages'] as const;
@@ -36,7 +37,7 @@ export class PartitionsService implements OnApplicationBootstrap, OnApplicationS
         }
       });
     } catch (err) {
-      this.logger.error(`No se pudieron crear las particiones: ${(err as Error).message}`);
+      this.logger.error(`No se pudieron crear las particiones: ${safeErrorSummary(err)}`);
     }
   }
 }

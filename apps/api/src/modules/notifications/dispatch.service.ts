@@ -10,6 +10,7 @@ import { layout } from '../mail/templates';
 import { OrganizationsService } from '../platform/organizations.service';
 import { NotificationsService } from './notifications.service';
 import { PushService } from './push.service';
+import { safeErrorSummary } from '../../common/http/db-errors';
 
 /** El aviso con su created_at como texto: Date pierde los microsegundos y la llave de la partición los necesita. */
 type NotificationRow = typeof notifications.$inferSelect & { createdAtRaw: string };
@@ -60,7 +61,7 @@ export class DispatchService {
         try {
           await this.deliver(n);
         } catch (err) {
-          this.logger.error(`No se pudo procesar un aviso: ${(err as Error).message}`);
+          this.logger.error(`No se pudo procesar un aviso: ${safeErrorSummary(err)}`);
         }
       }
       total += batch.length;

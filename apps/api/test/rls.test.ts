@@ -71,6 +71,42 @@ describe('Aislamiento entre organizaciones (RLS)', () => {
     expect(rows.length).toBeGreaterThan(30);
   });
 
+  it('toda tabla con client_id tiene la barrera del portal', async () => {
+    // client_scope (o sus variantes por operación), team_only o, en avisos, own_rows.
+    const { rows } = await pg.query<{ table: string }>(`
+      SELECT c.relname AS table
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+      WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
+        AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'client_id' AND NOT a.attisdropped)
+        AND NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid
+                         AND (p.polname LIKE 'client_scope%' OR p.polname IN ('team_only', 'own_rows')))`);
+    expect(rows.map((r) => r.table)).toEqual([]);
+  });
+
+  it('una sesión del portal no ve las tablas del equipo ni la bitácora de otros', async () => {
+    await as({ org: ORG_A, role: 'sn_system' }, async () => {
+      await pg.query(
+        `INSERT INTO leads (organization_id, id, full_name, email) VALUES ($1, '00000000-0000-7000-8000-0000000000c1', 'Interesada', 'i@x.test')`,
+        [ORG_A],
+      );
+      await pg.query(
+        `INSERT INTO audit_log (organization_id, action, entity_type, client_id) VALUES ($1, 'update', 'clients', $2), ($1, 'update', 'clients', $3)`,
+        [ORG_A, CLIENT_A1, CLIENT_A2],
+      );
+      await pg.query('SET LOCAL ROLE sn_app');
+      await pg.query("SELECT set_config('app.org_id', $1, true), set_config('app.user_id', $2, true)", [ORG_A, USER]);
+      expect((await pg.query('SELECT count(*)::int AS n FROM leads')).rows[0].n).toBe(1);
+      await pg.query("SELECT set_config('app.client_id', $1, true)", [CLIENT_A1]);
+      expect((await pg.query('SELECT count(*)::int AS n FROM leads')).rows[0].n).toBe(0);
+      const audit = await pg.query<{ client_id: string }>('SELECT client_id FROM audit_log');
+      expect(new Set(audit.rows.map((r) => r.client_id))).toEqual(new Set([CLIENT_A1]));
+      await expect(
+        pg.query(`INSERT INTO leads (organization_id, id, full_name, email) VALUES ($1, '00000000-0000-7000-8000-0000000000c2', 'Otra', 'o@x.test')`, [ORG_A]),
+      ).rejects.toThrow(/row-level security/);
+    });
+  });
+
   it('sin contexto de organización no se ve nada', async () => {
     const count = await as({}, async () => (await pg.query('SELECT count(*)::int AS n FROM clients')).rows[0].n);
     expect(count).toBe(0);

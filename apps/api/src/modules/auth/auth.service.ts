@@ -133,11 +133,14 @@ export class AuthService {
       const creds = await this.users.findCredentialsByEmail(email);
       const auditBase = { organizationId: org.id, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId };
 
+      const ok = await this.passwords.verify(creds?.passwordHash ?? null, password);
+      // Con la cuenta bloqueada, el aviso de bloqueo sale solo con la contraseña correcta.
+      // Con una equivocada la respuesta es la misma que para un correo que no existe,
+      // así no se puede averiguar qué cuentas hay probando correos.
       if (creds?.lockedUntil && creds.lockedUntil.getTime() > Date.now()) {
         await this.audit.record({ ...auditBase, actorUserId: creds.id, action: 'login_failed', entityType: 'user', entityId: creds.id, changes: { reason: 'locked' } });
-        return { error: 'locked' as const, until: creds.lockedUntil };
+        return ok ? { error: 'locked' as const, until: creds.lockedUntil } : { error: 'invalid' as const };
       }
-      const ok = await this.passwords.verify(creds?.passwordHash ?? null, password);
       if (!creds || !ok) {
         if (creds) {
           await this.users.recordFailedLogin(creds.id, this.env.LOGIN_MAX_FAILED_ATTEMPTS, this.env.LOGIN_LOCK_MINUTES);
@@ -401,7 +404,9 @@ export class AuthService {
       });
       return { to: email, subject: 'Restablecé tu contraseña', ...content };
     });
-    if (mail) await this.mail.send(mail);
+    // Sin esperar el envío: si se esperara, la demora diría qué correos tienen cuenta.
+    // Si falla, MailService ya lo registra (sin destinatario ni contenido).
+    if (mail) void this.mail.send(mail).catch(() => undefined);
   }
 
   async resetPassword(token: string, password: string, meta: RequestMeta): Promise<void> {

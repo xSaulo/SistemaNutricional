@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createTransport, Transporter } from 'nodemailer';
 import { ENV, Env } from '../../config/env';
+import { safeErrorSummary } from '../../common/http/db-errors';
 
 export interface OutgoingMail {
   to: string;
@@ -40,7 +41,7 @@ export class MailService {
       await this.transporter.sendMail({ from: this.env.MAIL_FROM, ...mail });
     } catch (err) {
       // No se registra el destinatario ni el contenido: puede traer datos personales.
-      this.logger.error(`No se pudo enviar un correo: ${(err as Error).message}`);
+      this.logger.error(`No se pudo enviar un correo: ${safeErrorSummary(err)}`);
       throw err;
     }
   }

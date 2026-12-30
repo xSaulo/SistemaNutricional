@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import webpush from 'web-push';
 import { ENV, Env } from '../../config/env';
+import { safeErrorSummary } from '../../common/http/db-errors';
 
 export interface PushTarget {
   endpoint: string;
@@ -70,7 +71,7 @@ export class PushService {
       const status = (err as { statusCode?: number }).statusCode;
       if (status === 404 || status === 410) return 'gone';
       // No se registra el dispositivo ni el contenido del aviso.
-      this.logger.warn(`El servicio de push respondió con error ${status ?? (err as Error).message}`);
+      this.logger.warn(`El servicio de push respondió con error ${status ?? safeErrorSummary(err)}`);
       return 'error';
     }
   }

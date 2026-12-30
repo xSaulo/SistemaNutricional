@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import {
   addDaysIso,
   answerFromStored,
@@ -31,6 +31,7 @@ import {
 import { and, asc, desc, eq, inArray, isNull, lte, sql, SQL } from 'drizzle-orm';
 import type { Actor } from '../../common/context/request-context';
 import { ApiError } from '../../common/http/api-error';
+import { safeErrorSummary } from '../../common/http/db-errors';
 import { DatabaseService } from '../../database/database.service';
 import { ExportRow, forExport, groupRows } from '../../database/export-rows';
 import { clientQuestionnaireSchedules, questionnaireAnswers, questionnaireQuestions, questionnaireResponses } from '../../database/schema';
@@ -91,6 +92,8 @@ const SEND_BATCH = 100;
  */
 @Injectable()
 export class QuestionnairesService {
+  private readonly logger = new Logger('Cuestionarios');
+
   constructor(
     private readonly db: DatabaseService,
     private readonly clients: ClientsService,
@@ -424,13 +427,15 @@ export class QuestionnairesService {
     return { ...summary!, questions, answers, professionalNotes: opts.forClient ? null : (row.professionalNotes ?? null) };
   }
 
-  private async responseRow(orgId: string, clientId: string, id: string): Promise<ResponseRow> {
-    const [row] = await this.db
+  /** `forUpdate` toma la fila hasta el final de la transacción (contestar y revisar no se pisan). */
+  private async responseRow(orgId: string, clientId: string, id: string, opts: { forUpdate?: boolean } = {}): Promise<ResponseRow> {
+    const query = this.db
       .tx()
       .select()
       .from(questionnaireResponses)
       .where(and(eq(questionnaireResponses.organizationId, orgId), eq(questionnaireResponses.clientId, clientId), eq(questionnaireResponses.id, id)))
       .limit(1);
+    const [row] = opts.forUpdate ? await query.for('update') : await query;
     if (!row) throw ApiError.notFound('No encontramos ese cuestionario.');
     return row;
   }
@@ -638,7 +643,7 @@ export class QuestionnairesService {
 
   async review(actor: Actor, clientId: string, id: string, input: QuestionnaireReviewInput): Promise<QuestionnaireResponse> {
     await this.clients.assertAccess(actor, clientId);
-    const row = await this.responseRow(actor.orgId, clientId, id);
+    const row = await this.responseRow(actor.orgId, clientId, id, { forUpdate: true });
     if (row.status !== 'submitted') throw conflict('Solo se revisa un cuestionario contestado.');
     const [updated] = await this.db
       .tx()
@@ -684,7 +689,7 @@ export class QuestionnairesService {
   /** El cliente contesta (o corrige) su cuestionario. Se guardan todas las respuestas juntas. */
   async submit(actor: Actor, id: string, input: QuestionnaireSubmit): Promise<QuestionnaireResponse> {
     const clientId = this.portalClientId(actor);
-    const row = await this.responseRow(actor.orgId, clientId, id);
+    const row = await this.responseRow(actor.orgId, clientId, id, { forUpdate: true });
     const now = new Date();
     if (row.status === 'submitted' && row.reviewedAt) throw conflict('Tu profesional ya revisó este cuestionario, así que no se puede cambiar.');
     if (row.status === 'expired' || row.dueAt.getTime() <= now.getTime()) throw conflict('Se cerró el plazo para contestar este cuestionario.');
@@ -756,7 +761,17 @@ export class QuestionnairesService {
               .where(and(eq(clientQuestionnaireSchedules.organizationId, r.organization_id), eq(clientQuestionnaireSchedules.clientId, r.client_id)));
             continue;
           }
-          await this.ensureCurrent(r.organization_id, r.client_id, now);
+          // Cada horario en su savepoint: si uno falla, los demás del lote siguen y ese se
+          // corre una hora para no repetir el mismo error cada minuto.
+          try {
+            await this.db.savepoint(() => this.ensureCurrent(r.organization_id, r.client_id, now));
+          } catch (err) {
+            this.logger.error(`No se pudo crear un cuestionario semanal: ${safeErrorSummary(err)}`);
+            await tx
+              .update(clientQuestionnaireSchedules)
+              .set({ nextSendAt: new Date(now.getTime() + 3_600_000) })
+              .where(and(eq(clientQuestionnaireSchedules.organizationId, r.organization_id), eq(clientQuestionnaireSchedules.clientId, r.client_id)));
+          }
         }
         return res.rows.length;
       });

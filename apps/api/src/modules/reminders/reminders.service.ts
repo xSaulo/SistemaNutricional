@@ -25,6 +25,7 @@ import { OrganizationsService } from '../platform/organizations.service';
 import { RecordsService } from '../records/records.service';
 import { RoutinesService } from '../training/routines.service';
 import { WorkoutsService } from '../training/workouts.service';
+import { safeErrorSummary } from '../../common/http/db-errors';
 
 type RuleRow = typeof reminderRules.$inferSelect;
 
@@ -366,22 +367,35 @@ export class RemindersService implements OnModuleInit {
             const fresh = now.getTime() - fireAt.getTime() <= STALE_MS;
             if (orgOk && fresh && target?.userId && target.status === 'active') {
               const date = reminderDateOf(fireAt, r.graceMinutes, tz);
-              if (!(await this.alreadyDone(r, date))) {
-                const { body, url } = messageFor(r);
-                const ok = await this.notifications.notify({
-                  orgId,
-                  userId: target.userId,
-                  clientId: r.clientId,
-                  category: 'reminders',
-                  title: r.title,
-                  body,
-                  url,
-                  dedupeKey: `reminder:${r.id}:${date}`,
+              // Cada recordatorio en su savepoint: si uno falla, se registra, se corre a su
+              // próxima hora igual y los demás del lote (de todas las organizaciones) siguen.
+              try {
+                const ok = await this.db.savepoint(async () => {
+                  if (await this.alreadyDone(r, date)) return false;
+                  const { body, url } = messageFor(r);
+                  return this.notifications.notify({
+                    orgId,
+                    userId: target.userId!,
+                    clientId: r.clientId,
+                    category: 'reminders',
+                    title: r.title,
+                    body,
+                    url,
+                    dedupeKey: `reminder:${r.id}:${date}`,
+                  });
                 });
                 if (ok) sent++;
+              } catch (err) {
+                this.logger.error(`No se pudo mandar un recordatorio: ${safeErrorSummary(err)}`);
               }
             }
-            const next = nextReminderFire(r, tz, now.getTime() > fireAt.getTime() ? now : fireAt);
+            let next: ReturnType<typeof nextReminderFire> = null;
+            try {
+              next = nextReminderFire(r, tz, now.getTime() > fireAt.getTime() ? now : fireAt);
+            } catch (err) {
+              // Una regla que no se puede calcular se apaga (next_fire_at NULL) en vez de repetirse cada minuto.
+              this.logger.error(`Un recordatorio no tiene próxima hora: ${safeErrorSummary(err)}`);
+            }
             await tx
               .update(reminderRules)
               .set({ nextFireAt: next?.fireAt ?? null, lastFiredAt: now })
@@ -409,7 +423,7 @@ export class RemindersService implements OnModuleInit {
           return false;
       }
     } catch (err) {
-      this.logger.warn(`No se pudo revisar si la casilla estaba marcada: ${(err as Error).message}`);
+      this.logger.warn(`No se pudo revisar si la casilla estaba marcada: ${safeErrorSummary(err)}`);
       return false;
     }
   }

@@ -2,7 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logge
 import { ThrottlerException } from '@nestjs/throttler';
 import { ApiErrorBody, ERROR_CODES } from '@sn/shared';
 import type { Request, Response } from 'express';
-import { apiErrorFromDb } from './db-errors';
+import { apiErrorFromDb, safeErrorSummary, safeStack } from './db-errors';
 
 function isApiErrorBody(value: unknown): value is ApiErrorBody {
   return typeof value === 'object' && value !== null && 'error' in value && typeof (value as ApiErrorBody).error?.code === 'string';
@@ -64,9 +64,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    this.logger.error(
-      `${req.method} ${req.path} [${req.requestId ?? '-'}]: ${exception instanceof Error ? (exception.stack ?? exception.message) : String(exception)}`,
-    );
+    // Nunca el mensaje crudo: en los errores de la base trae los parámetros de la consulta.
+    this.logger.error(`${req.method} ${req.path} [${req.requestId ?? '-'}]: ${safeErrorSummary(exception)}\n${safeStack(exception)}`);
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       error: { code: ERROR_CODES.INTERNAL, message: 'Algo salió mal. Probá de nuevo en un momento.' },
     } satisfies ApiErrorBody);
