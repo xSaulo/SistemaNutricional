@@ -313,7 +313,14 @@ export function ClientDetailPage() {
           {can('records.read') && <MedicationsSection clientId={id} editable={recordsEditable} />}
         </div>
       )}
-      {tab === 'entrenamiento' && <RoutinesSection clientId={id} editable={can('training.routines.write') && !archived} />}
+      {tab === 'entrenamiento' && (
+        <RoutinesSection
+          clientId={id}
+          editable={can('training.routines.write') && !archived}
+          editId={params.get('editar')}
+          onEditDone={() => params.get('editar') && setParams({ seccion: 'entrenamiento' }, { replace: true })}
+        />
+      )}
       {tab === 'documentos' && (
         <DocumentsSection clientId={id} canRead={can('records.read')} canUpload={can('files.upload') && !archived} canRetire={recordsEditable} />
       )}

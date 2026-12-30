@@ -69,6 +69,7 @@ function toSummary(r: RoutineRow, sessionCount: number): RoutineSummary {
     validTo: r.validTo ?? null,
     sessionCount,
     basedOnRoutineId: r.basedOnRoutineId ?? null,
+    createdBy: r.createdBy ?? null,
     publishedAt: iso(r.publishedAt),
     archivedAt: iso(r.archivedAt),
     createdAt: r.createdAt.toISOString(),

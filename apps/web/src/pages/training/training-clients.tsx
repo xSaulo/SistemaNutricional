@@ -1,5 +1,5 @@
 import type { TrainingClientRow, TrainingClientsQuery } from '@sn/shared';
-import { Dumbbell, Send } from 'lucide-react';
+import { Dumbbell, PencilRuler, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { DataPanel, PanelColumns, PanelFooter, PanelToolbar, SearchField } from '@/components/data-panel';
@@ -10,9 +10,10 @@ import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Initials } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useCan } from '@/features/auth/permissions';
 import { AssignSheet } from '@/features/training/assign-sheet';
+import { clientRoutineEditPath, NewRoutineSheet } from '@/features/training/new-routine-sheet';
 import { useTrainingClients } from '@/features/training/queries';
 import { formatDate } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
@@ -23,15 +24,17 @@ const FILTERS: Array<[TrainingClientsQuery['routine'], string]> = [
   ['with', 'Con rutina'],
 ];
 
-const COLS = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_7rem]';
+const COLS = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_auto]';
 
-/** «Entrenamientos» (D158): qué rutina tiene cada cliente, lo último que hizo y asignarle una. */
+/** «Entrenamientos» (D158): qué rutina tiene cada cliente, lo último que hizo, y crearle o asignarle una (D174). */
 export function TrainingClientsPage() {
   const can = useCan();
   const writable = can('training.routines.write');
   const [search, setSearch] = useState('');
   const [routine, setRoutine] = useState<TrainingClientsQuery['routine']>('all');
   const [assigning, setAssigning] = useState<TrainingClientRow[] | null>(null);
+  // undefined = cerrada; null = sin cliente elegido.
+  const [creating, setCreating] = useState<TrainingClientRow | null | undefined>(undefined);
   const q = useDebounced(search.trim(), 300);
   const list = useTrainingClients({ q, routine });
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
@@ -43,10 +46,16 @@ export function TrainingClientsPage() {
         description="Qué rutina tiene cada cliente y qué fue lo último que hizo."
         actions={
           writable && (
-            <Button onClick={() => setAssigning([])}>
-              <Send aria-hidden className="size-4" />
-              Asignar entrenamiento
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setAssigning([])}>
+                <Send aria-hidden className="size-4" />
+                Asignar entrenamiento
+              </Button>
+              <Button onClick={() => setCreating(null)}>
+                <PencilRuler aria-hidden className="size-4" />
+                Nueva rutina
+              </Button>
+            </>
           )
         }
       />
@@ -84,7 +93,12 @@ export function TrainingClientsPage() {
               </PanelColumns>
               <ul className="divide-y">
                 {rows.map((r) => (
-                  <Row key={r.client.id} row={r} onAssign={writable ? () => setAssigning([r]) : undefined} />
+                  <Row
+                    key={r.client.id}
+                    row={r}
+                    onAssign={writable ? () => setAssigning([r]) : undefined}
+                    onCreate={writable ? () => setCreating(r) : undefined}
+                  />
                 ))}
               </ul>
               <PanelFooter>
@@ -103,11 +117,20 @@ export function TrainingClientsPage() {
         )}
       </DataPanel>
       {assigning && <AssignSheet clients={assigning} onClose={() => setAssigning(null)} />}
+      {creating !== undefined && <NewRoutineSheet client={creating} onClose={() => setCreating(undefined)} />}
     </div>
   );
 }
 
-function Row({ row: { client: c, active, draft, lastWorkout }, onAssign }: { row: TrainingClientRow; onAssign?: () => void }) {
+function Row({
+  row: { client: c, active, draft, lastWorkout },
+  onAssign,
+  onCreate,
+}: {
+  row: TrainingClientRow;
+  onAssign?: () => void;
+  onCreate?: () => void;
+}) {
   const name = `${c.firstName} ${c.lastName}`;
   return (
     <li className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-5 py-3.5 transition-colors hover:bg-secondary/40 md:gap-4 ${COLS}`}>
@@ -141,10 +164,21 @@ function Row({ row: { client: c, active, draft, lastWorkout }, onAssign }: { row
           'Sin entrenamientos registrados'
         )}
       </span>
-      {onAssign ? (
-        <Button size="sm" variant="outline" className="justify-self-end" aria-label={`${active ? 'Cambiar la rutina de' : 'Asignar rutina a'} ${name}`} onClick={onAssign}>
-          {active ? 'Cambiar' : 'Asignar'}
-        </Button>
+      {onAssign && onCreate ? (
+        <span className="order-5 col-span-2 flex flex-wrap gap-1.5 md:order-none md:col-span-1 md:justify-end md:justify-self-end">
+          {draft ? (
+            <Link to={clientRoutineEditPath(c.id, draft.id)} className={buttonVariants({ size: 'sm', variant: 'ghost' })} aria-label={`Seguir el borrador de ${name}`}>
+              Seguir borrador
+            </Link>
+          ) : (
+            <Button size="sm" variant="ghost" aria-label={`Crear rutina para ${name}`} onClick={onCreate}>
+              Crear
+            </Button>
+          )}
+          <Button size="sm" variant="outline" aria-label={`${active ? 'Cambiar la rutina de' : 'Asignar rutina a'} ${name}`} onClick={onAssign}>
+            {active ? 'Cambiar' : 'Asignar'}
+          </Button>
+        </span>
       ) : (
         <span />
       )}

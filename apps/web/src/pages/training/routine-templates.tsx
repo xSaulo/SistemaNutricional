@@ -3,11 +3,13 @@ import { FilterPills } from '@/components/filter-pills';
 import { EmptyState } from '@/components/empty-state';
 import { Dumbbell, MousePointerClick, Send } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/page-header';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useCan } from '@/features/auth/permissions';
+import { useCurrentSession } from '@/features/auth/require-session';
 import { trainingKeys, useRoutineTemplate, useRoutineTemplates } from '@/features/training/queries';
 import { AssignSheet } from '@/features/training/assign-sheet';
 import { RoutineEditor } from '@/features/training/routine-editor';
@@ -19,15 +21,31 @@ import { cn } from '@/lib/cn';
 import { Badge } from '@/components/ui/badge';
 import { confirmDialog } from '@/components/confirm-dialog';
 
-/** Plantillas de rutinas de entrenamiento de la organización. */
+type Show = 'active' | 'mine' | 'archived';
+
+/**
+ * Plantillas de rutinas de entrenamiento de la organización. «Mías» deja solo
+ * las que creó quien entra; `?editar=` abre una directo en el editor (D174).
+ */
 export function RoutineTemplatesPage() {
   const can = useCan();
+  const session = useCurrentSession();
   const writable = can('training.routines.write');
   const qc = useQueryClient();
-  const [archived, setArchived] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [show, setShow] = useState<Show>('active');
+  const archived = show === 'archived';
   const list = useRoutineTemplates(archived);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
+  const items = show === 'mine' ? list.data?.filter((p) => p.createdBy === session.user.id) : list.data;
+  const [selected, setSelected] = useState<string | null>(params.get('editar'));
+  const [editing, setEditing] = useState(writable && !!params.get('editar'));
+  const editParam = params.get('editar');
+  useEffect(() => {
+    if (!editParam) return;
+    setSelected(editParam);
+    if (writable) setEditing(true);
+    setParams({}, { replace: true });
+  }, [editParam, writable, setParams]);
   const [assigning, setAssigning] = useState(false);
   const shown = useRoutineTemplate(selected);
 
@@ -39,7 +57,7 @@ export function RoutineTemplatesPage() {
     mutationFn: (fromId: string | null) => api<Routine>('/routine-templates', { method: 'POST', body: { fromId } }),
     onSuccess: async (t) => {
       await refresh(t);
-      setArchived(false);
+      if (show === 'archived') setShow('active');
       setSelected(t.id);
       setEditing(true);
     },
@@ -88,14 +106,15 @@ export function RoutineTemplatesPage() {
       <div className="grid gap-6 lg:grid-cols-[19rem_1fr]">
         <section aria-label="Lista" className="overflow-hidden rounded-xl border bg-card shadow-sm lg:self-start">
           <div className="border-b p-3">
-            <FilterPills
+            <FilterPills<Show>
               options={[
                 ['active', 'En uso'],
+                ['mine', 'Mías'],
                 ['archived', 'Archivadas'],
               ]}
-              value={archived ? 'archived' : 'active'}
+              value={show}
               onChange={(v) => {
-                setArchived(v === 'archived');
+                setShow(v);
                 setSelected(null);
               }}
               label="Qué ver"
@@ -103,13 +122,17 @@ export function RoutineTemplatesPage() {
           </div>
           {list.isPending && <Loading className="p-4" />}
           {list.error && <Alert className="m-3">{list.error.message}</Alert>}
-          {list.data?.length === 0 && (
+          {items?.length === 0 && (
             <p className="p-4 text-sm text-muted-foreground">
-              {archived ? 'No hay plantillas archivadas.' : 'Todavía no hay plantillas. Creá una o guardá la rutina de un cliente como plantilla.'}
+              {archived
+                ? 'No hay plantillas archivadas.'
+                : show === 'mine'
+                  ? 'Todavía no creaste plantillas. Tocá «Nueva plantilla» o guardá la rutina de un cliente como plantilla.'
+                  : 'Todavía no hay plantillas. Creá una o guardá la rutina de un cliente como plantilla.'}
             </p>
           )}
           <ul className="divide-y lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
-            {list.data?.map((p) => (
+            {items?.map((p) => (
               <li key={p.id}>
                 <button
                   type="button"
@@ -132,6 +155,7 @@ export function RoutineTemplatesPage() {
                     <span className={cn('block truncate font-medium', selected === p.id && 'text-secondary-foreground')}>{p.name}</span>
                     <span className="block text-xs text-muted-foreground">
                       {p.sessionCount === 1 ? '1 sesión' : `${p.sessionCount} sesiones`} · actualizada {formatDate(p.updatedAt)}
+                      {show !== 'mine' && p.createdBy === session.user.id && ' · tuya'}
                     </span>
                   </span>
                 </button>

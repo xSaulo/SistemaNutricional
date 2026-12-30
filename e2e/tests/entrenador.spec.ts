@@ -93,3 +93,68 @@ test.describe('Campos de los ejercicios (D162)', () => {
     await api(page, 'POST', `/routine-templates/${tpl.body.id}/archive`);
   });
 });
+
+test.describe('El entrenador crea rutinas (D174)', () => {
+  test('crea la rutina de su cliente desde Entrenamientos, la arma y la publica', async ({ page }) => {
+    await login(page, DEMO.owner, /\/app/);
+    const members = await api<{ id: string; role: { key: string | null } }[]>(page, 'GET', '/members');
+    const trainer = members.body.find((m) => m.role.key === 'trainer')!;
+    const lastName = uniq('Crea');
+    const created = await api<{ id: string }>(page, 'POST', '/clients', { firstName: 'Bruno', lastName });
+    expect(created.status).toBe(201);
+    expect((await api(page, 'POST', `/clients/${created.body.id}/care-team`, { membershipId: trainer.id })).status).toBeLessThan(300);
+    await page.context().clearCookies();
+
+    await login(page, DEMO.trainer, /\/app/);
+    await expect(page.getByRole('button', { name: 'Nueva rutina' })).toBeVisible();
+    await page.goto('/app/entrenamientos');
+    await page.getByRole('searchbox', { name: 'Buscar clientes' }).fill(lastName);
+    await page.getByRole('button', { name: `Crear rutina para Bruno ${lastName}` }).click();
+    const sheet = page.getByRole('dialog', { name: 'Nueva rutina' });
+    await expect(sheet.getByRole('group', { name: /Cliente/ })).toContainText(`Bruno ${lastName}`);
+    await sheet.getByLabel('Nombre (opcional)').fill('Fuerza 3 días');
+    await expectNoHorizontalOverflow(page);
+    await sheet.getByRole('button', { name: 'Crear y armar' }).click();
+
+    // Sigue directo en el editor de la ficha.
+    await expect(page).toHaveURL(/seccion=entrenamiento&editar=/);
+    await expect(page.getByRole('heading', { name: 'Fuerza 3 días' })).toBeVisible();
+    await page.getByLabel('Buscar ejercicio').fill('sentadilla');
+    await page.getByRole('button', { name: /^Agregar Sentadilla/ }).first().click();
+    await page.getByRole('button', { name: 'Guardar' }).first().click();
+    await expect(page.getByText('Cambios guardados')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.getByRole('button', { name: 'Cerrar' }).first().click();
+    await expect(page).not.toHaveURL(/editar=/);
+    await page.getByRole('button', { name: 'Publicar' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Publicar' }).click();
+    await expect(page.getByText('Rutina publicada')).toBeVisible();
+
+    await page.goto('/app/entrenamientos');
+    await page.getByRole('searchbox', { name: 'Buscar clientes' }).fill(lastName);
+    const row = page.getByRole('region', { name: 'Entrenamiento de los clientes' }).getByRole('listitem').filter({ hasText: `Bruno ${lastName}` });
+    await expect(row).toContainText('Fuerza 3 días');
+  });
+
+  test('crea una rutina base y la encuentra en «Mías»', async ({ page }) => {
+    await login(page, DEMO.trainer, /\/app/);
+    await page.goto('/app/entrenamientos');
+    await page.getByRole('button', { name: 'Nueva rutina' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Nueva rutina' });
+    await sheet.getByText('Rutina base', { exact: true }).click();
+    await expect(sheet.getByRole('group', { name: /Cliente/ })).toHaveCount(0);
+    const name = uniq('Base');
+    await sheet.getByLabel('Nombre (opcional)').fill(name);
+    await sheet.getByRole('button', { name: 'Crear y armar' }).click();
+
+    await expect(page).toHaveURL(/\/app\/rutinas$/);
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+    await page.getByRole('button', { name: 'Cerrar' }).first().click();
+    await page.getByRole('radiogroup', { name: 'Qué ver' }).getByRole('radio', { name: 'Mías' }).click();
+    await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    const list = await api<{ id: string; name: string }[]>(page, 'GET', '/routine-templates');
+    await api(page, 'POST', `/routine-templates/${list.body.find((t) => t.name === name)!.id}/archive`);
+  });
+});
