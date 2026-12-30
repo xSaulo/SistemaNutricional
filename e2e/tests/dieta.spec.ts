@@ -73,6 +73,11 @@ test.describe('Portal: inicio y dieta', () => {
     await expect(card.getByRole('checkbox', { name: `Desmarcar ${meal}` })).toHaveAttribute('aria-checked', 'true');
     await expect(card.getByText('2 de 2')).toBeVisible();
     await expectNoHorizontalOverflow(page);
+    // Ya cumplida, se pliega a una línea y se vuelve a abrir con «Ver».
+    const fold = card.getByRole('button', { name: /^Comiste/ });
+    await expect(fold).toBeVisible();
+    await fold.click();
+    await expect(card.getByText('2 de 2')).toBeVisible();
 
     // El check general la deja otra vez pendiente, con los alimentos sin marcar.
     await card.getByRole('checkbox', { name: `Desmarcar ${meal}` }).click();

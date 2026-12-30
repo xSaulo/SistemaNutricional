@@ -315,7 +315,7 @@ function SessionCard({
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="mt-1 inline-flex items-center gap-1 rounded text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="-mx-2 inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {open ? 'Ocultar ejercicios' : `Ver ${total} ${total === 1 ? 'ejercicio' : 'ejercicios'}`}
             <ChevronDown aria-hidden className={cn('size-3.5 transition-transform', open && 'rotate-180')} />
@@ -385,14 +385,14 @@ function SessionCard({
                             <div className="mt-2 animate-enter space-y-2">
                               {instructions && <p className="whitespace-pre-line">{instructions}</p>}
                               <ExerciseMediaGallery media={media} />
-                              <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => setHowTo(null)}>
+                              <button type="button" className="-mx-2 inline-flex min-h-10 items-center rounded-lg px-2 text-xs font-semibold text-primary hover:bg-secondary" onClick={() => setHowTo(null)}>
                                 Ocultar
                               </button>
                             </div>
                           ) : (
                             <button
                               type="button"
-                              className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                              className="-mx-2 mt-0.5 inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-primary hover:bg-secondary"
                               onClick={() => setHowTo(e.id)}
                             >
                               <PlayCircle aria-hidden className="size-3.5" />
