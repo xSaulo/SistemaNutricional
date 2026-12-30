@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatWhenNear } from './format';
+import { formatWhenNear, formatWhenShort } from './format';
 
 describe('formatWhenNear', () => {
   const now = new Date(2026, 11, 30, 14, 0); // miércoles 30 dic, 2:00 p. m.
@@ -15,5 +15,16 @@ describe('formatWhenNear', () => {
     expect(formatWhenNear(at(15, 8, 0, 0, 2027), now)).toMatch(/2027/);
     expect(formatWhenNear(at(31, 8, 0, 11, 2026), new Date(2026, 11, 1))).toMatch(/^31 dic, 8:00/);
     expect(formatWhenNear(null)).toBe('');
+  });
+});
+
+describe('formatWhenShort', () => {
+  const now = new Date(2026, 11, 30, 14, 0);
+  it('da la hora hoy, «Ayer», el día de la semana o la fecha', () => {
+    expect(formatWhenShort(new Date(2026, 11, 30, 9, 5).toISOString(), now)).toMatch(/^9:05\sa\.\s?m\.$/);
+    expect(formatWhenShort(new Date(2026, 11, 29, 20, 0).toISOString(), now)).toBe('Ayer');
+    expect(formatWhenShort(new Date(2026, 11, 26, 20, 0).toISOString(), now)).toBe('Sábado');
+    expect(formatWhenShort(new Date(2026, 11, 16, 8, 0).toISOString(), now)).toMatch(/^16 dic\.?$/);
+    expect(formatWhenShort(new Date(2025, 4, 2).toISOString(), now)).toMatch(/2025/);
   });
 });

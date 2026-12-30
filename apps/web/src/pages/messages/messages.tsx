@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ClientChat } from '@/features/messaging/client-chat';
 import { useConversations } from '@/features/messaging/queries';
 import { cn } from '@/lib/cn';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatWhenShort } from '@/lib/format';
 import { Loading } from '@/components/loading';
 
 const SCOPES = [
@@ -84,7 +84,9 @@ export function MessagesPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className={cn('truncate', c.unread ? 'font-bold' : 'font-semibold')}>{c.clientName}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">{formatDateTime(c.lastMessageAt)}</span>
+                          <time dateTime={c.lastMessageAt ?? undefined} title={formatDateTime(c.lastMessageAt)} className="shrink-0 text-xs text-muted-foreground">
+                            {formatWhenShort(c.lastMessageAt)}
+                          </time>
                         </div>
                         <div className="flex items-center gap-2">
                           <p className={cn('flex-1 truncate text-sm', c.unread ? 'text-foreground' : 'text-muted-foreground')}>
