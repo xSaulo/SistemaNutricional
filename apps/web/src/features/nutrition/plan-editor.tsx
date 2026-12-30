@@ -1043,7 +1043,7 @@ function ItemCard({ item: i, prefix, edge, handle, errors, food, alerts, nutrien
     </button>
   );
   const shell = cn(
-    'rounded-xl border border-l-4 bg-card p-2.5 shadow-[0_1px_2px_rgb(16_24_40/0.05)] transition-shadow hover:shadow-md',
+    'rounded-xl border border-l-4 bg-card p-2.5 shadow-[0_1px_2px_rgb(47_58_74/0.05)] transition-shadow hover:shadow-md',
     edge,
     (lineError || clash.length > 0) && 'border-destructive',
   );

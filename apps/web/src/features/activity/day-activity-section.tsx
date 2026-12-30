@@ -130,7 +130,7 @@ function DayHero({ activity: a, totals: t, firstName }: { activity: ClientDayAct
 
   return (
     <section aria-label="Resumen del día" className="animate-enter overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <div className="flex flex-col gap-5 bg-gradient-to-br from-secondary via-card to-card p-5 sm:flex-row sm:items-center sm:p-6">
+      <div className="flex flex-col gap-5 bg-linear-to-br from-accent-soft via-info-soft/50 to-violet-soft/40 p-5 sm:flex-row sm:items-center sm:p-6">
         {t.scorePct !== null ? (
           <ProgressRing value={t.scorePct} size={88} className="text-primary" />
         ) : (

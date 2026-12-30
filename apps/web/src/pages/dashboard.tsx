@@ -64,14 +64,16 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl border bg-card p-5 shadow-[0_1px_2px_rgb(16_24_40/0.04)] sm:p-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+      <section className="tint-hero relative overflow-hidden rounded-3xl border p-5 shadow-soft sm:p-7">
+        <span aria-hidden className="pointer-events-none absolute -right-10 -top-16 hidden size-56 rounded-full border-[22px] border-card/50 lg:block" />
+        <span aria-hidden className="empty-float pointer-events-none absolute bottom-4 right-[38%] hidden size-8 rounded-full bg-peach-soft lg:block" />
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-4">
-            <Initials name={`${session.user.firstName} ${session.user.lastName}`} className="hidden size-14 text-lg sm:inline-flex" />
+            <Initials name={`${session.user.firstName} ${session.user.lastName}`} className="hidden size-14 text-lg ring-4 ring-card/70 sm:inline-flex" />
             <div className="min-w-0">
-              <p className="text-sm text-muted-foreground first-letter:uppercase">{today}</p>
+              <p className="text-sm font-medium text-ink-muted first-letter:uppercase">{today}</p>
               <h1 className="text-2xl font-bold sm:text-3xl">Hola, {session.user.firstName}</h1>
-              <p className="mt-0.5 text-muted-foreground">{pendingText}</p>
+              <p className="mt-0.5 text-ink-muted">{pendingText}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -277,7 +279,7 @@ function ClientStats() {
   const avg = data?.adherence?.averagePct;
   return (
     <div className="stagger grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <Stat label="Clientes en seguimiento" value={loading || !data ? '…' : countText(data.clientsInCare)} icon={Users} to="/app/clientes" />
+      <Stat label="Clientes en seguimiento" value={loading || !data ? '…' : countText(data.clientsInCare)} icon={Users} to="/app/clientes" tint="tint-mint" />
       {(loading || data?.adherence) && <AdherenceStat value={avg == null ? null : Math.round(avg)} />}
       {toReview && (
         <Stat
@@ -285,7 +287,7 @@ function ClientStats() {
           value={countText(toReview)}
           icon={ClipboardCheck}
           to="/app/cuestionarios"
-          tone={toReview.count ? 'attention' : undefined}
+          tint={toReview.count ? 'tint-rose' : 'tint-lilac'}
         />
       )}
       {can('messages.manage') && (
@@ -294,31 +296,29 @@ function ClientStats() {
           value={messages.isPending ? '…' : String(messages.data ?? 0)}
           icon={MessageCircle}
           to="/app/mensajes"
-          tone={messages.data ? 'attention' : undefined}
+          tint={messages.data ? 'tint-rose' : 'tint-peach'}
         />
       )}
     </div>
   );
 }
 
-function Stat({ label, value, icon: Icon, to, tone }: { label: string; value: string; icon: LucideIcon; to: string; tone?: 'attention' }) {
+type Tint = 'tint-mint' | 'tint-sky' | 'tint-lilac' | 'tint-peach' | 'tint-butter' | 'tint-rose';
+
+/** Cifra del Inicio en una tarjeta pastel (D173): cada una con su color y el ícono en un círculo blanco. */
+function Stat({ label, value, icon: Icon, to, tint }: { label: string; value: string; icon: LucideIcon; to: string; tint: Tint }) {
   return (
-    <Link to={to} className="lift-hover group block rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] hover:border-primary/40 sm:p-5">
+    <Link to={to} className={cn('lift-hover group block rounded-3xl border p-4 shadow-soft sm:p-5', tint)}>
       <div className="flex items-center justify-between">
-        <span
-          className={cn(
-            'grid size-10 place-items-center rounded-xl',
-            tone ? 'bg-attention-soft text-attention-soft-foreground' : 'bg-secondary text-secondary-foreground',
-          )}
-        >
+        <span className="tint-chip grid size-11 place-items-center rounded-full">
           <Icon aria-hidden className="size-5" />
         </span>
-        <ArrowUpRight aria-hidden className="size-4 text-muted-foreground transition-colors group-hover:text-primary" />
+        <ArrowUpRight aria-hidden className="tint-text size-4 opacity-60 transition-opacity group-hover:opacity-100" />
       </div>
       <p className="mt-3 font-display text-3xl font-bold tracking-tight tabular-nums sm:mt-4 sm:text-4xl">
         <CountText text={value} />
       </p>
-      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="text-sm font-medium text-foreground/70">{label}</p>
     </Link>
   );
 }
@@ -329,9 +329,9 @@ function AdherenceStat({ value }: { value: number | null }) {
   const c = 2 * Math.PI * r;
   const pct = useCountUp(value ?? 0, 900, true);
   return (
-    <Link to="/app/reportes" className="lift-hover col-span-2 flex items-center gap-4 rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(16_24_40/0.04)] hover:border-primary/40 sm:col-span-1 sm:p-5">
+    <Link to="/app/reportes" className="tint-sky lift-hover col-span-2 flex items-center gap-4 rounded-3xl border p-4 shadow-soft sm:col-span-1 sm:p-5">
       <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden>
-        <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" className="stroke-secondary" />
+        <circle cx="32" cy="32" r={r} fill="none" strokeWidth="8" className="stroke-card" />
         <circle
           cx="32"
           cy="32"

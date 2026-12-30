@@ -180,7 +180,7 @@ function DesktopBar({
   };
 
   return (
-    <div ref={bar} className="hidden flex-wrap items-center gap-0.5 rounded-xl border bg-card p-1 @4xl:gap-1 @4xl:p-1.5 shadow-[0_1px_2px_rgb(16_24_40/0.04)] md:flex">
+    <div ref={bar} className="hidden flex-wrap items-center gap-0.5 rounded-xl border bg-card p-1 @4xl:gap-1 @4xl:p-1.5 shadow-soft md:flex">
       {summary && (
         <button type="button" aria-current={current === 'resumen' ? 'page' : undefined} onClick={() => pick('resumen')} className={barButton(current === 'resumen')}>
           <House aria-hidden className="hidden size-4 @4xl:block" />
@@ -250,7 +250,7 @@ function GroupMenu({ group, current, next, onPick }: { group: Built; current: st
       ref={ref}
       id={`menu-${group.key}`}
       className={cn(
-        'animate-pop absolute top-full z-30 mt-2 w-80 rounded-xl border bg-card p-2 shadow-[0_12px_32px_rgb(16_24_40/0.14)]',
+        'animate-pop absolute top-full z-30 mt-2 w-80 rounded-xl border bg-card p-2 shadow-[0_12px_32px_rgb(47_58_74/0.14)]',
         alignRight ? 'right-0 origin-top-right' : 'left-0 origin-top-left',
       )}
     >
@@ -325,7 +325,7 @@ function MobileSwitcher({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-colors active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left shadow-soft transition-colors active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
           <CurrentIcon aria-hidden className="size-5" />

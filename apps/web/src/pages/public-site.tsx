@@ -261,7 +261,7 @@ function SiteView({ site }: { site: PublicSite }) {
                 const { Icon, box } = SERVICE_ICONS[i % SERVICE_ICONS.length]!;
                 const meta = [s.durationMin ? `${s.durationMin} min` : null, price(s)].filter(Boolean).join(' · ');
                 return (
-                  <article key={s.id} className="flex flex-col gap-3 rounded-xl border bg-card p-6 shadow-[0_1px_2px_rgb(16_24_40/0.04)]">
+                  <article key={s.id} className="flex flex-col gap-3 rounded-xl border bg-card p-6 shadow-soft">
                     <div className={`grid size-12 place-items-center rounded-xl ${box}`}>
                       <Icon className="size-6" aria-hidden />
                     </div>

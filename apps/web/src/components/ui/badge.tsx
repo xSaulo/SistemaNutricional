@@ -13,6 +13,8 @@ const TONES = {
   danger: 'bg-destructive/10 text-destructive',
   info: 'bg-info-soft text-info-soft-foreground',
   violet: 'bg-violet-soft text-violet-soft-foreground',
+  peach: 'bg-peach-soft text-peach-soft-foreground',
+  rose: 'bg-rose-soft text-rose-soft-foreground',
 } as const;
 
 export function Badge({ className, tone = 'neutral', ...props }: HTMLAttributes<HTMLSpanElement> & { tone?: keyof typeof TONES }) {

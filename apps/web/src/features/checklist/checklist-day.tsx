@@ -70,7 +70,7 @@ export function ProgressRing({ value, size = 96, className }: { value: number | 
   return (
     <div className={cn('relative shrink-0', className)} style={{ width: size, height: size }}>
       <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
-        <circle cx="50" cy="50" r={r} fill="none" strokeWidth="12" className="stroke-current opacity-20" />
+        <circle cx="50" cy="50" r={r} fill="none" strokeWidth="12" className="stroke-current opacity-15" />
         <circle
           cx="50"
           cy="50"
@@ -78,7 +78,7 @@ export function ProgressRing({ value, size = 96, className }: { value: number | 
           fill="none"
           strokeWidth="12"
           strokeLinecap="round"
-          className="stroke-accent transition-[stroke-dashoffset] duration-500"
+          className="stroke-primary transition-[stroke-dashoffset] duration-500"
           strokeDasharray={c}
           strokeDashoffset={c - (c * pct) / 100}
         />
@@ -101,12 +101,12 @@ function DaySummary({ day }: { day: ChecklistDay }) {
       `${formatNumber(s.waterMl / 1000, 2)} ${s.waterGoalMl > 0 ? `de ${formatNumber(s.waterGoalMl / 1000, 1)} ` : ''}litros de agua`,
   ].filter(Boolean) as string[];
   return (
-    <section className="relative overflow-hidden rounded-xl bg-primary p-5 text-primary-foreground" aria-label="Cumplimiento del día">
-      <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-accent/25 blur-2xl" />
+    <section className="tint-hero relative overflow-hidden rounded-3xl border p-5 text-ink-foreground shadow-soft" aria-label="Cumplimiento del día">
+      <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 size-36 rounded-full border-[16px] border-card/50" />
       <div className="relative flex items-center gap-5">
         <ProgressRing value={s.scorePct} />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-primary-foreground/80">Cumplimiento del día</p>
+          <p className="text-sm font-medium text-ink-muted">Cumplimiento del día</p>
           <ul className="mt-1 space-y-0.5 text-sm font-semibold">
             {lines.map((l) => (
               <li key={l}>{l}</li>

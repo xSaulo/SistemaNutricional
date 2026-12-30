@@ -213,7 +213,7 @@ export function ClientDetailPage() {
   return (
     <div className="space-y-6">
       <BackButton to="/app/clientes" where="a Clientes" />
-      <section className="rounded-xl border bg-card p-5 shadow-[0_1px_2px_rgb(16_24_40/0.04)] sm:p-6">
+      <section className="rounded-xl border bg-card p-5 shadow-soft sm:p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <Initials name={`${c.firstName} ${c.lastName}`} className="size-16 text-2xl ring-4 ring-secondary sm:size-20 sm:text-3xl" />
           <div className="min-w-0 flex-1">

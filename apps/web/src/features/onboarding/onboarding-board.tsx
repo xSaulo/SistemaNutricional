@@ -44,7 +44,7 @@ export function OnboardingBoard({ rows }: { rows: ClientOnboardingRow[] }) {
                   <li key={client.id}>
                     <Link
                       to={`/app/clientes/${client.id}`}
-                      className="block rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition-[box-shadow,border-color] hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="block rounded-xl border bg-card p-3 shadow-soft transition-[box-shadow,border-color] hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="flex items-center gap-2.5">
                         <Initials name={`${client.firstName} ${client.lastName}`} className="size-8 text-xs" />

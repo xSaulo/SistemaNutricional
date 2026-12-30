@@ -145,7 +145,7 @@ export function PortalPrintRoutinePage() {
           <tbody>
             <tr>
               <td className="space-y-3 px-[11mm] py-0 align-top">
-                <header className="flex items-center gap-4 rounded-2xl bg-gradient-to-br from-primary to-primary-hover px-5 py-4 text-primary-foreground">
+                <header className="tint-hero flex items-center gap-4 rounded-2xl border px-5 py-4 text-ink-foreground">
                   <OrganizationLogo className="size-12 shrink-0 rounded-xl bg-card" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-semibold tracking-wide uppercase opacity-80">{orgName} · Rutina de entrenamiento</p>
@@ -204,7 +204,7 @@ export function PortalPrintRoutinePage() {
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <div className="min-w-[22mm] rounded-xl bg-primary-foreground/15 px-2 py-1.5">
+    <div className="min-w-[22mm] rounded-xl bg-card/80 px-2 py-1.5">
       <p className="text-lg leading-none font-extrabold tabular-nums">{value}</p>
       <p className="mt-0.5 text-[10px] leading-tight opacity-85">{label}</p>
     </div>

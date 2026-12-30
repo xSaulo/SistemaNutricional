@@ -256,7 +256,7 @@ function DayHero({ day, nut, week }: { day: ChecklistDay; nut: DayNutrition; wee
   return (
     <section
       aria-label="Resumen del día"
-      className="relative overflow-hidden rounded-3xl border border-primary/10 bg-gradient-to-b from-secondary via-card to-card p-4 shadow-[0_8px_30px_-12px_rgb(21_128_61/0.25)]"
+      className="relative overflow-hidden rounded-3xl border border-primary/10 bg-gradient-to-b from-secondary via-card to-card p-4 shadow-[0_8px_30px_-12px_rgb(var(--primary-rgb)/0.25)]"
     >
       <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-accent/20 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute -left-20 top-24 size-48 rounded-full bg-primary/10 blur-3xl" />
@@ -387,19 +387,27 @@ function FoodRow({ item, checked, editable, onToggle }: { item: MealPlanItem; ch
   return (
     <li className={cn('flex items-center gap-3 rounded-2xl px-2 py-2 transition-colors', checked && 'bg-secondary/70')}>
       <FoodIcon name={item.foodName ?? item.description} group={item.foodGroup} />
+      {/* El nombre nunca se corta: baja de línea y la porción va debajo, para cualquier ancho. */}
       <div className="min-w-0 flex-1">
-        <p className={cn('line-clamp-2 font-semibold leading-tight', checked && 'text-secondary-foreground')}>{p.food || 'Alimento'}</p>
-        {p.note && <p className="truncate text-xs text-muted-foreground">{p.note}</p>}
-      </div>
-      <div className="shrink-0 text-right leading-tight">
+        <p className={cn('font-semibold leading-tight [overflow-wrap:anywhere]', checked && 'text-secondary-foreground')}>{p.food || 'Alimento'}</p>
         {measure.length > 0 && (
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
             {measure[0]}
-            {measure[1] && <span className="tabular-nums"> ({measure[1]})</span>}
+            {measure[1] && <span className="whitespace-nowrap tabular-nums"> · {measure[1]}</span>}
           </p>
         )}
-        <p className="text-sm font-bold tabular-nums">{item.energyKcal != null ? `${formatNumber(item.energyKcal, 0)} kcal` : '—'}</p>
+        {p.note && <p className="text-xs leading-snug text-muted-foreground">{p.note}</p>}
       </div>
+      <p className="shrink-0 whitespace-nowrap text-right text-sm font-bold leading-tight tabular-nums">
+        {item.energyKcal != null ? (
+          <>
+            {formatNumber(item.energyKcal, 0)}
+            <span className="block text-[11px] font-medium text-muted-foreground">kcal</span>
+          </>
+        ) : (
+          '—'
+        )}
+      </p>
       <CheckButton
         checked={checked}
         label={`${checked ? 'Desmarcar' : 'Marcar'} ${p.food || 'alimento'}`}
@@ -545,19 +553,19 @@ export function DietMealCard({
   return (
     <article
       className={cn(
-        'overflow-hidden rounded-3xl border bg-card shadow-[0_1px_3px_rgb(16_24_40/0.06)] transition-all duration-300',
-        done && 'border-primary/30 shadow-[0_8px_24px_-14px_rgb(21_128_61/0.45)]',
+        'overflow-hidden rounded-3xl border bg-card shadow-[0_1px_3px_rgb(47_58_74/0.06)] transition-all duration-300',
+        done && 'border-primary/30 shadow-[0_8px_24px_-14px_rgb(var(--primary-rgb)/0.45)]',
         skipped && 'opacity-80',
       )}
       aria-label={meal.name}
     >
       <header className={cn('flex items-center gap-3 p-4 pb-3', done && 'bg-gradient-to-r from-secondary to-card')}>
-        <span aria-hidden className={cn('grid size-11 shrink-0 place-items-center rounded-2xl', look.tone)}>
+        <span aria-hidden className={cn('grid size-11 shrink-0 place-items-center rounded-full', look.tone)}>
           <look.icon className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-bold leading-tight">{meal.name}</h3>
-          <p className="truncate text-xs text-muted-foreground">
+          <h3 className="text-base font-bold leading-tight [overflow-wrap:anywhere]">{meal.name}</h3>
+          <p className="text-xs leading-snug text-muted-foreground">
             {[meal.scheduledTime, MEAL_TYPES[meal.mealType]?.label !== meal.name ? MEAL_TYPES[meal.mealType]?.label : null].filter(Boolean).join(' · ')}
             {total.energyKcal > 0 && (
               <>
@@ -761,7 +769,7 @@ export function DietDayView({
       </div>
 
       {(day.supplements.length > 0 || others.length > 0) && (
-        <section className="rounded-3xl border bg-card p-4 shadow-[0_1px_3px_rgb(16_24_40/0.06)]" aria-label="Medicamentos y suplementos">
+        <section className="rounded-3xl border bg-card p-4 shadow-[0_1px_3px_rgb(47_58_74/0.06)]" aria-label="Medicamentos y suplementos">
           <h3 className="flex items-center gap-2 text-base font-bold">
             <span className="grid size-9 place-items-center rounded-2xl bg-violet-soft text-violet-soft-foreground">
               <Pill aria-hidden className="size-4" />
@@ -801,7 +809,7 @@ export function DietDayView({
         </section>
       )}
 
-      {(day.plan || day.water.totalMl > 0 || editable) && <WaterCard day={day} editable={editable} busy={false} onAction={onAction} className="rounded-3xl shadow-[0_1px_3px_rgb(16_24_40/0.06)]" />}
+      {(day.plan || day.water.totalMl > 0 || editable) && <WaterCard day={day} editable={editable} busy={false} onAction={onAction} className="rounded-3xl shadow-[0_1px_3px_rgb(47_58_74/0.06)]" />}
       {day.plan?.notes && <p className="rounded-3xl border bg-card p-4 text-sm text-muted-foreground">{day.plan.notes}</p>}
     </div>
   );

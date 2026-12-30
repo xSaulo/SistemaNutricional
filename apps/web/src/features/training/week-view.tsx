@@ -84,7 +84,7 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
   return (
     <div className="relative grid size-28 shrink-0 place-items-center">
       <svg viewBox="0 0 96 96" className="absolute inset-0 -rotate-90" aria-hidden>
-        <circle cx="48" cy="48" r={r} fill="none" strokeWidth="9" className="stroke-primary-foreground/20" />
+        <circle cx="48" cy="48" r={r} fill="none" strokeWidth="9" className="stroke-card" />
         <circle
           cx="48"
           cy="48"
@@ -92,14 +92,14 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
           fill="none"
           strokeWidth="9"
           strokeLinecap="round"
-          className="progress-motion stroke-primary-foreground transition-[stroke-dashoffset] duration-700 ease-out"
+          className="progress-motion stroke-primary transition-[stroke-dashoffset] duration-700 ease-out"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - Math.min(1, pct))}
         />
       </svg>
       <div className="text-center leading-none">
         <p className="text-2xl font-extrabold tabular-nums">{Math.round(shown)}%</p>
-        <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-primary-foreground/80">semana</p>
+        <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">semana</p>
       </div>
     </div>
   );
@@ -111,17 +111,16 @@ export function TrainingHero({ routine, doneWeek, doneToday }: { routine: WeekRo
   return (
     <section
       aria-label="Tu rutina"
-      className="relative animate-enter overflow-hidden rounded-3xl bg-gradient-to-br from-primary to-primary-hover p-5 text-primary-foreground shadow-[0_14px_40px_-16px_rgb(21_128_61/0.6)]"
+      className="tint-hero relative animate-enter overflow-hidden rounded-3xl border p-5 text-ink-foreground shadow-soft"
     >
-      <div aria-hidden className="pointer-events-none absolute -right-14 -top-16 size-52 rounded-full bg-accent/40 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-20 left-10 size-44 rounded-full bg-primary-foreground/10 blur-2xl" />
-      <Dumbbell aria-hidden className="pointer-events-none absolute -bottom-6 right-4 size-28 rotate-[-20deg] text-primary-foreground/10" />
+      <div aria-hidden className="pointer-events-none absolute -right-14 -top-16 size-48 rounded-full border-[18px] border-card/50" />
+      <Dumbbell aria-hidden className="pointer-events-none absolute -bottom-6 right-4 size-28 rotate-[-20deg] text-card/70" />
       <div className="relative flex items-center gap-4">
         <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary-foreground/80">Mi rutina</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Mi rutina</p>
           <h2 className="text-xl font-extrabold leading-tight tracking-tight">{routine.name}</h2>
           {routine.goal && (
-            <p className="flex items-start gap-1.5 text-sm text-primary-foreground/90">
+            <p className="flex items-start gap-1.5 text-sm text-ink-muted">
               <Trophy aria-hidden className="mt-0.5 size-4 shrink-0" />
               <span>{routine.goal}</span>
             </p>
@@ -140,10 +139,10 @@ export function TrainingHero({ routine, doneWeek, doneToday }: { routine: WeekRo
 
 function HeroStat({ icon: Icon, value, label }: { icon: LucideIcon; value: string; label: string }) {
   return (
-    <div className="rounded-2xl bg-primary-foreground/15 px-3 py-2.5 ring-1 ring-primary-foreground/15 backdrop-blur-sm">
-      <Icon aria-hidden className="size-4 text-primary-foreground/80" />
+    <div className="rounded-2xl bg-card/75 px-3 py-2.5 shadow-soft ring-1 ring-card backdrop-blur-sm">
+      <Icon aria-hidden className="size-4 text-primary" />
       <p className="mt-1 text-lg font-extrabold leading-none tabular-nums">{value}</p>
-      <p className="mt-0.5 text-[11px] leading-tight text-primary-foreground/80">{label}</p>
+      <p className="mt-0.5 text-[11px] leading-tight text-ink-muted">{label}</p>
     </div>
   );
 }

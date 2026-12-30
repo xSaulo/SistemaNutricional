@@ -27,7 +27,7 @@ export function PortalHeader({
     <div className="space-y-3">
       <BackButton to="/portal" where="al inicio" />
       <div className="flex items-start gap-3">
-        <span aria-hidden className={cn('grid size-12 shrink-0 place-items-center rounded-2xl shadow-[0_6px_16px_-10px_rgb(16_24_40/0.35)]', tone)}>
+        <span aria-hidden className={cn('grid size-12 shrink-0 place-items-center rounded-full shadow-soft ring-4 ring-card', tone)}>
           <Icon className="size-6" strokeWidth={2} />
         </span>
         <div className="min-w-0 flex-1">
