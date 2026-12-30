@@ -94,7 +94,7 @@ test.describe('Campos de los ejercicios (D162)', () => {
   });
 });
 
-test.describe('El entrenador crea rutinas (D173)', () => {
+test.describe('El entrenador crea rutinas (D174)', () => {
   test('crea la rutina de su cliente desde Entrenamientos, la arma y la publica', async ({ page }) => {
     await login(page, DEMO.owner, /\/app/);
     const members = await api<{ id: string; role: { key: string | null } }[]>(page, 'GET', '/members');

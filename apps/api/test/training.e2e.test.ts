@@ -356,7 +356,7 @@ describe('Entrenamiento', () => {
     });
   });
 
-  describe('el entrenador crea sus rutinas y plantillas (D173)', () => {
+  describe('el entrenador crea sus rutinas y plantillas (D174)', () => {
     it('crea la rutina de su cliente en blanco o copiando la vigente, y no la de un cliente ajeno', async () => {
       const mine = await owner.post('/clients', { firstName: 'Eva', lastName: 'Crea' });
       const ajeno = await owner.post('/clients', { firstName: 'Fito', lastName: 'Crea' });

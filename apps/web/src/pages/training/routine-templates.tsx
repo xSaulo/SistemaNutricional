@@ -25,7 +25,7 @@ type Show = 'active' | 'mine' | 'archived';
 
 /**
  * Plantillas de rutinas de entrenamiento de la organización. «Mías» deja solo
- * las que creó quien entra; `?editar=` abre una directo en el editor (D173).
+ * las que creó quien entra; `?editar=` abre una directo en el editor (D174).
  */
 export function RoutineTemplatesPage() {
   const can = useCan();

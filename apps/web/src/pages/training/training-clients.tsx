@@ -26,7 +26,7 @@ const FILTERS: Array<[TrainingClientsQuery['routine'], string]> = [
 
 const COLS = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_auto]';
 
-/** «Entrenamientos» (D158): qué rutina tiene cada cliente, lo último que hizo, y crearle o asignarle una (D173). */
+/** «Entrenamientos» (D158): qué rutina tiene cada cliente, lo último que hizo, y crearle o asignarle una (D174). */
 export function TrainingClientsPage() {
   const can = useCan();
   const writable = can('training.routines.write');

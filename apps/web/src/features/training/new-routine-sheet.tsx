@@ -22,12 +22,12 @@ type Kind = 'client' | 'template';
 
 const nameOf = (r: TrainingClientRow) => `${r.client.firstName} ${r.client.lastName}`;
 
-/** Dirección del editor de la rutina de un cliente (D173). */
+/** Dirección del editor de la rutina de un cliente (D174). */
 export const clientRoutineEditPath = (clientId: string, routineId: string) =>
   `/app/clientes/${clientId}?seccion=entrenamiento&editar=${routineId}`;
 
 /**
- * Nueva rutina (D173): el entrenador arma desde «Entrenamientos» la rutina de
+ * Nueva rutina (D174): el entrenador arma desde «Entrenamientos» la rutina de
  * un cliente o una rutina base para varios, en blanco o a partir de una
  * plantilla, y sigue directo al editor. Queda como borrador hasta publicarla.
  */

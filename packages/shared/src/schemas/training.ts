@@ -270,7 +270,7 @@ export interface RoutineSummary {
   validTo: string | null;
   sessionCount: number;
   basedOnRoutineId: string | null;
-  /** Usuario que la creó (D173): «Mías» en Rutinas. */
+  /** Usuario que la creó (D174): «Mías» en Rutinas. */
   createdBy: string | null;
   publishedAt: string | null;
   archivedAt: string | null;

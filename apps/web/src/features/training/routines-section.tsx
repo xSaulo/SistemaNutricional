@@ -26,7 +26,7 @@ function period(p: Pick<RoutineSummary, 'validFrom' | 'validTo'>): string {
 
 /**
  * Entrenamiento del cliente: la rutina vigente, los borradores, el historial y lo que registró.
- * Con `editId` abre directo el editor de ese borrador (D173: viene de «Nueva rutina» en Entrenamientos).
+ * Con `editId` abre directo el editor de ese borrador (D174: viene de «Nueva rutina» en Entrenamientos).
  */
 export function RoutinesSection({
   clientId,
